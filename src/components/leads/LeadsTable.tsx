@@ -1,0 +1,254 @@
+import { cn } from '@/lib/utils';
+import { Lead, LeadStatus } from '@/types/crm';
+import { Phone, MessageCircle, Mail, FileText, Clock, User, ChevronRight, Bot } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+
+interface LeadsTableProps {
+  leads: Lead[];
+  onCall?: (lead: Lead) => void;
+  onWhatsApp?: (lead: Lead) => void;
+  onEmail?: (lead: Lead) => void;
+  onSendBrochure?: (lead: Lead) => void;
+  className?: string;
+}
+
+const statusColors: Record<LeadStatus, string> = {
+  New: 'bg-info/10 text-info border-info/20',
+  Contacted: 'bg-accent/10 text-accent border-accent/20',
+  Qualified: 'bg-success/10 text-success border-success/20',
+  Meeting: 'bg-primary/10 text-primary border-primary/20',
+  Negotiation: 'bg-warning/10 text-warning border-warning/20',
+  Won: 'bg-success/10 text-success border-success/20',
+  Lost: 'bg-destructive/10 text-destructive border-destructive/20',
+};
+
+function LeadTimer({ createdAt }: { createdAt: string }) {
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    const created = new Date(createdAt).getTime();
+    
+    const updateElapsed = () => {
+      const now = Date.now();
+      setElapsed(Math.floor((now - created) / 1000));
+    };
+
+    updateElapsed();
+    const interval = setInterval(updateElapsed, 1000);
+
+    return () => clearInterval(interval);
+  }, [createdAt]);
+
+  const minutes = Math.floor(elapsed / 60);
+  const seconds = elapsed % 60;
+
+  const getTimerColor = () => {
+    if (minutes < 3) return 'text-success bg-success/10';
+    if (minutes < 10) return 'text-warning bg-warning/10';
+    return 'text-destructive bg-destructive/10';
+  };
+
+  return (
+    <div className={cn('flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono', getTimerColor())}>
+      <Clock className="h-3 w-3" />
+      {minutes}:{seconds.toString().padStart(2, '0')}
+    </div>
+  );
+}
+
+export function LeadsTable({
+  leads,
+  onCall,
+  onWhatsApp,
+  onEmail,
+  onSendBrochure,
+  className,
+}: LeadsTableProps) {
+  const navigate = useNavigate();
+
+  const formatBudget = (min?: number, max?: number) => {
+    if (!min && !max) return '-';
+    const format = (n: number) => {
+      if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+      if (n >= 1000) return `${(n / 1000).toFixed(0)}K`;
+      return n.toString();
+    };
+    if (min && max) return `AED ${format(min)} - ${format(max)}`;
+    if (min) return `AED ${format(min)}+`;
+    return `Up to AED ${format(max!)}`;
+  };
+
+  return (
+    <div className={cn('rounded-xl border bg-card overflow-hidden', className)}>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="border-b bg-muted/30">
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Lead
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Age
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Source
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Budget
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Status
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                AI
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Agent
+              </th>
+              <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {leads.map((lead) => (
+              <tr
+                key={lead.id}
+                className="hover:bg-muted/30 transition-colors cursor-pointer group"
+                onClick={() => navigate(`/leads/${lead.id}`)}
+              >
+                <td className="py-3 px-4">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-9 w-9">
+                      <AvatarFallback className="bg-primary/10 text-primary text-sm">
+                        {lead.full_name.split(' ').map(n => n[0]).join('')}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <p className="font-medium text-sm">{lead.full_name}</p>
+                      <p className="text-xs text-muted-foreground">{lead.phone}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="py-3 px-4">
+                  <LeadTimer createdAt={lead.created_at} />
+                </td>
+                <td className="py-3 px-4">
+                  <Badge variant="outline" className="font-normal">
+                    {lead.source}
+                  </Badge>
+                </td>
+                <td className="py-3 px-4">
+                  <span className="text-sm">{formatBudget(lead.budget_min, lead.budget_max)}</span>
+                </td>
+                <td className="py-3 px-4">
+                  <Badge variant="outline" className={cn('font-normal', statusColors[lead.status])}>
+                    {lead.status}
+                  </Badge>
+                </td>
+                <td className="py-3 px-4">
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <div className={cn(
+                        'flex items-center gap-1 px-2 py-1 rounded-md text-xs',
+                        lead.ai_state === 'AIEngaging' && 'bg-accent/10 text-accent',
+                        lead.ai_state === 'TimerRunning' && 'bg-info/10 text-info',
+                        lead.ai_state === 'HumanTookOver' && 'bg-success/10 text-success',
+                        (lead.ai_state === 'Idle' || lead.ai_state === 'Disabled') && 'bg-muted text-muted-foreground',
+                      )}>
+                        <Bot className="h-3 w-3" />
+                        {lead.ai_state === 'AIEngaging' && 'Active'}
+                        {lead.ai_state === 'TimerRunning' && 'Timer'}
+                        {lead.ai_state === 'HumanTookOver' && 'Human'}
+                        {(lead.ai_state === 'Idle' || lead.ai_state === 'Disabled') && 'Off'}
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>AI State: {lead.ai_state}</TooltipContent>
+                  </Tooltip>
+                </td>
+                <td className="py-3 px-4">
+                  {lead.assigned_user ? (
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-6 w-6">
+                        <AvatarFallback className="text-[10px] bg-muted">
+                          {lead.assigned_user.full_name.split(' ').map(n => n[0]).join('')}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className="text-sm text-muted-foreground">
+                        {lead.assigned_user.full_name.split(' ')[0]}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">Unassigned</span>
+                  )}
+                </td>
+                <td className="py-3 px-4">
+                  <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onCall?.(lead); }}
+                        >
+                          <Phone className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Call</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onWhatsApp?.(lead); }}
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>WhatsApp</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onEmail?.(lead); }}
+                        >
+                          <Mail className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Email</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onSendBrochure?.(lead); }}
+                        >
+                          <FileText className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Send Brochure</TooltipContent>
+                    </Tooltip>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground ml-1" />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
