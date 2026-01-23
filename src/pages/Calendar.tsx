@@ -10,6 +10,7 @@ import {
   CalendarDays,
   User,
   Phone,
+  Download,
 } from 'lucide-react';
 import {
   format,
@@ -26,6 +27,7 @@ import {
 } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
+import { CalendarExportButton } from '@/components/calendar/CalendarExportButton';
 
 // Define callbacks for leads (mock data - in real app this would come from DB)
 interface ScheduledCallback {
@@ -246,34 +248,51 @@ const Calendar = () => {
                       {selectedDateCallbacks.map((callback) => (
                         <div
                           key={callback.leadId}
-                          className="p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors cursor-pointer"
-                          onClick={() => navigate(`/leads/${callback.leadId}`)}
+                          className="p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
                         >
-                          <div className="flex items-center gap-2 mb-1">
-                            <User className="h-4 w-4 text-muted-foreground" />
-                            <span className="font-medium text-sm">{callback.leadName}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <Phone className="h-3 w-3" />
-                            {callback.phone}
-                          </div>
-                          {callback.temperature && (
-                            <div className="mt-2">
-                              <span className={cn(
-                                'text-xs px-2 py-0.5 rounded-full',
-                                callback.temperature === 'Hot' && 'bg-destructive/10 text-destructive',
-                                callback.temperature === 'Warm' && 'bg-warning/10 text-warning',
-                                callback.temperature === 'Cold' && 'bg-info/10 text-info',
-                              )}>
-                                {callback.temperature}
-                              </span>
+                          <div 
+                            className="cursor-pointer"
+                            onClick={() => navigate(`/leads/${callback.leadId}`)}
+                          >
+                            <div className="flex items-center gap-2 mb-1">
+                              <User className="h-4 w-4 text-muted-foreground" />
+                              <span className="font-medium text-sm">{callback.leadName}</span>
                             </div>
-                          )}
-                          {callback.notes && (
-                            <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                              {callback.notes}
-                            </p>
-                          )}
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <Phone className="h-3 w-3" />
+                              {callback.phone}
+                            </div>
+                            {callback.temperature && (
+                              <div className="mt-2">
+                                <span className={cn(
+                                  'text-xs px-2 py-0.5 rounded-full',
+                                  callback.temperature === 'Hot' && 'bg-destructive/10 text-destructive',
+                                  callback.temperature === 'Warm' && 'bg-warning/10 text-warning',
+                                  callback.temperature === 'Cold' && 'bg-info/10 text-info',
+                                )}>
+                                  {callback.temperature}
+                                </span>
+                              </div>
+                            )}
+                            {callback.notes && (
+                              <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
+                                {callback.notes}
+                              </p>
+                            )}
+                          </div>
+                          
+                          {/* Calendar Export Button */}
+                          <div className="mt-3 pt-2 border-t">
+                            <CalendarExportButton
+                              event={{
+                                title: `Callback: ${callback.leadName}`,
+                                description: `Phone: ${callback.phone}\n${callback.notes || ''}`,
+                                startDate: callback.scheduledDate,
+                              }}
+                              size="sm"
+                              variant="ghost"
+                            />
+                          </div>
                         </div>
                       ))}
                     </div>

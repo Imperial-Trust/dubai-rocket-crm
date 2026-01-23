@@ -14,11 +14,13 @@ import {
   HelpCircle,
   ChevronLeft,
   ChevronRight,
+  Shield,
   Crown,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAuth } from '@/hooks/useAuth';
 
 const navigationItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -40,9 +42,14 @@ const systemItems = [
   { name: 'Documentation', href: '/docs', icon: HelpCircle },
 ];
 
+const adminItems = [
+  { name: 'User Management', href: '/admin/users', icon: Shield },
+];
+
 export function AppSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
+  const { isAdmin } = useAuth();
 
   const NavItem = ({ item }: { item: typeof navigationItems[0] }) => {
     const isActive = location.pathname === item.href;
@@ -158,6 +165,27 @@ export function AppSidebar() {
             <NavItem key={item.name} item={item} />
           ))}
         </div>
+
+        {/* Admin Section - Only visible to admins */}
+        {isAdmin && (
+          <>
+            {!collapsed && (
+              <div className="my-4 border-t border-sidebar-border" />
+            )}
+            {collapsed && <div className="my-4" />}
+            
+            <div className="space-y-1">
+              {!collapsed && (
+                <span className="px-3 text-xs font-semibold uppercase tracking-wider text-destructive/70">
+                  Admin
+                </span>
+              )}
+              {adminItems.map((item) => (
+                <NavItem key={item.name} item={item} />
+              ))}
+            </div>
+          </>
+        )}
       </nav>
 
       {/* Collapse Button */}

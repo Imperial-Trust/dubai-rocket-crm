@@ -1,0 +1,155 @@
+import { Hono } from "https://deno.land/x/hono@v3.12.11/mod.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+
+const app = new Hono();
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+interface CreateUserRequest {
+  email: string;
+  full_name: string;
+  phone?: string;
+  department_id?: string;
+  preferred_language?: string;
+  role: 'admin' | 'manager' | 'agent';
+}
+
+// Generate random temporary password
+function generateTempPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let password = '';
+  for (let i = 0; i < 12; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}
+
+app.options("/*", (c) => {
+  return new Response(null, { status: 204, headers: corsHeaders });
+});
+
+app.post("/", async (c) => {
+  try {
+    const authHeader = c.req.header("Authorization");
+    if (!authHeader) {
+      return c.json({ error: "Missing authorization header" }, 401);
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const anonKey = Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
+
+    // Create client with user's token to verify they are admin
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+
+    const { data: { user: callingUser }, error: authError } = await userClient.auth.getUser();
+    if (authError || !callingUser) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+
+    // Check if calling user is admin using service role
+    const adminClient = createClient(supabaseUrl, serviceRoleKey);
+    const { data: roleData, error: roleError } = await adminClient
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", callingUser.id)
+      .eq("role", "admin")
+      .maybeSingle();
+
+    if (roleError || !roleData) {
+      return c.json({ error: "Only admins can create users" }, 403);
+    }
+
+    const body: CreateUserRequest = await c.req.json();
+    const { email, full_name, phone, department_id, preferred_language, role } = body;
+
+    if (!email || !full_name || !role) {
+      return c.json({ error: "Missing required fields: email, full_name, role" }, 400);
+    }
+
+    // Generate temporary password
+    const tempPassword = generateTempPassword();
+
+    // Create user with service role (bypasses email confirmation)
+    const { data: newUser, error: createError } = await adminClient.auth.admin.createUser({
+      email,
+      password: tempPassword,
+      email_confirm: true,
+      user_metadata: {
+        full_name,
+      },
+    });
+
+    if (createError) {
+      console.error("Error creating user:", createError);
+      return c.json({ error: createError.message }, 400);
+    }
+
+    // Update profile with additional info
+    const { error: profileError } = await adminClient
+      .from("profiles")
+      .update({
+        full_name,
+        phone: phone || null,
+        department_id: department_id || null,
+        preferred_language: preferred_language || "English",
+        temp_password_set: true,
+      })
+      .eq("id", newUser.user.id);
+
+    if (profileError) {
+      console.error("Error updating profile:", profileError);
+    }
+
+    // Assign role
+    const { error: roleAssignError } = await adminClient
+      .from("user_roles")
+      .insert({
+        user_id: newUser.user.id,
+        role: role,
+      });
+
+    if (roleAssignError) {
+      console.error("Error assigning role:", roleAssignError);
+    }
+
+    return c.json({
+      success: true,
+      user: {
+        id: newUser.user.id,
+        email: newUser.user.email,
+        full_name,
+      },
+      temp_password: tempPassword, // Return to admin so they can share with user
+    }, 200);
+  } catch (error) {
+    console.error("Unexpected error:", error);
+    return c.json({ error: "Internal server error" }, 500);
+  }
+});
+
+Deno.serve({ port: 8000 }, async (req) => {
+  // Handle CORS preflight
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+  
+  const response = await app.fetch(req);
+  
+  // Add CORS headers to all responses
+  const newHeaders = new Headers(response.headers);
+  Object.entries(corsHeaders).forEach(([key, value]) => {
+    newHeaders.set(key, value);
+  });
+  
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: newHeaders,
+  });
+});
