@@ -1,5 +1,8 @@
+import { useState, useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -8,8 +11,41 @@ interface ProtectedRouteProps {
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, loading } = useAuth();
   const location = useLocation();
+  const [checkingProfile, setCheckingProfile] = useState(true);
+  const [requiresPasswordChange, setRequiresPasswordChange] = useState(false);
 
-  if (loading) {
+  useEffect(() => {
+    const checkTempPassword = async () => {
+      if (!user) {
+        setCheckingProfile(false);
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('temp_password_set')
+          .eq('id', user.id)
+          .single();
+
+        if (error) {
+          console.error('Error checking profile:', error);
+        } else if (data?.temp_password_set) {
+          setRequiresPasswordChange(true);
+        }
+      } catch (error) {
+        console.error('Error checking temp password:', error);
+      } finally {
+        setCheckingProfile(false);
+      }
+    };
+
+    if (!loading) {
+      checkTempPassword();
+    }
+  }, [user, loading]);
+
+  if (loading || checkingProfile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-muted-foreground">Loading...</div>
@@ -22,5 +58,16 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <ChangePasswordDialog
+        open={requiresPasswordChange}
+        onOpenChange={setRequiresPasswordChange}
+        isRequired={true}
+        userId={user.id}
+        onSuccess={() => setRequiresPasswordChange(false)}
+      />
+    </>
+  );
 }
