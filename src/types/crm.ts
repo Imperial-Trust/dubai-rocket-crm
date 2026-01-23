@@ -4,13 +4,18 @@ export type UserRole = 'admin' | 'manager' | 'agent';
 
 export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Meeting' | 'Negotiation' | 'Won' | 'Lost';
 
+// Extended lead temperature for quick qualification
+export type LeadTemperature = 'Cold' | 'Warm' | 'Hot';
+
+export type CallOutcome = 'Answered' | 'No Answer' | 'Busy' | 'Call Back' | 'Wrong Number' | 'Voicemail';
+
 export type LeadSource = 'Meta' | 'Google' | 'TikTok' | 'Referral' | 'Website' | 'WhatsApp' | 'Other';
 
 export type LeadPurpose = 'investment' | 'end-user';
 
 export type AIState = 'Idle' | 'TimerRunning' | 'AIEngaging' | 'HumanTookOver' | 'Disabled';
 
-export type ActivityType = 'call' | 'whatsapp' | 'email' | 'meeting' | 'note' | 'task' | 'system' | 'file_sent';
+export type ActivityType = 'call' | 'whatsapp' | 'email' | 'meeting' | 'note' | 'task' | 'system' | 'file_sent' | 'status_change';
 
 export type CreatedByType = 'AI' | 'Human' | 'System';
 
@@ -51,6 +56,7 @@ export interface Lead {
   source: LeadSource;
   source_campaign?: string;
   status: LeadStatus;
+  temperature?: LeadTemperature;
   assigned_to?: string;
   last_activity_at?: string;
   answered_at?: string;
