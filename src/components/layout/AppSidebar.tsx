@@ -23,7 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 const navigationItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Fresh Leads', href: '/leads', icon: Inbox, badge: 3 },
-  { name: 'Contacts', href: '/contacts', icon: Users },
+  { name: 'Team', href: '/users', icon: Users },
   { name: 'Deals', href: '/deals', icon: Handshake },
   { name: 'Activities', href: '/activities', icon: CalendarCheck },
   { name: 'Properties', href: '/properties', icon: Building2 },
