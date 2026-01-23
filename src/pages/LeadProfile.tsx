@@ -6,7 +6,7 @@ import { LeadStatusSelector } from '@/components/leads/LeadStatusSelector';
 import { LeadTimeline } from '@/components/leads/LeadTimeline';
 import { QuickActionsBar } from '@/components/leads/QuickActionsBar';
 import { AddNoteDialog } from '@/components/leads/AddNoteDialog';
-import { LogCallDialog } from '@/components/leads/LogCallDialog';
+import { LogCallDialog, CallLogData } from '@/components/leads/LogCallDialog';
 import { ScheduleCallbackDialog } from '@/components/leads/ScheduleCallbackDialog';
 import { TransferLeadDialog } from '@/components/leads/TransferLeadDialog';
 import { Button } from '@/components/ui/button';
@@ -101,34 +101,58 @@ const LeadProfile = () => {
     setCallDialogOpen(true);
   };
 
-  const handleSaveCallLog = (outcome: CallOutcome, notes: string, duration?: string) => {
+  const handleSaveCallLog = (data: CallLogData) => {
     const newActivity: Activity = {
       id: `activity-${Date.now()}`,
       created_at: new Date().toISOString(),
       lead_id: lead.id,
       type: 'call',
-      title: `Call: ${outcome}`,
-      body: notes || undefined,
+      title: `Call: ${data.outcome}`,
+      body: data.notes || undefined,
       completed: true,
       created_by: 'user-1',
       created_by_type: 'Human',
       creator: mockUsers[0],
       metadata: {
-        outcome,
-        duration: duration || undefined,
+        outcome: data.outcome,
+        duration: data.duration || undefined,
+        temperature: data.temperature || undefined,
+        nextContactDate: data.nextContactDate?.toISOString() || undefined,
       },
     };
     setActivities((prev) => [newActivity, ...prev]);
     
-    // Update lead status if answered
-    if (outcome === 'Answered' && lead.status === 'New') {
-      setLead((prev) => prev ? { 
-        ...prev, 
-        status: 'Contacted',
-        answered_at: new Date().toISOString(),
-        answered_by: 'user-1',
-        ai_state: 'HumanTookOver',
-      } : prev);
+    // Update lead status and temperature if provided
+    if (data.outcome === 'Answered') {
+      setLead((prev) => {
+        if (!prev) return prev;
+        return { 
+          ...prev, 
+          status: data.status || (prev.status === 'New' ? 'Contacted' : prev.status),
+          temperature: data.temperature || prev.temperature,
+          answered_at: new Date().toISOString(),
+          answered_by: 'user-1',
+          ai_state: 'HumanTookOver',
+        };
+      });
+    }
+
+    // If next contact date is scheduled, add a task activity
+    if (data.nextContactDate) {
+      const callbackActivity: Activity = {
+        id: `activity-${Date.now() + 1}`,
+        created_at: new Date().toISOString(),
+        lead_id: lead.id,
+        type: 'task',
+        title: 'Scheduled Callback',
+        body: `Follow-up scheduled for ${format(data.nextContactDate, 'EEEE, MMMM d, yyyy')}`,
+        due_date: data.nextContactDate.toISOString(),
+        completed: false,
+        created_by: 'user-1',
+        created_by_type: 'Human',
+        creator: mockUsers[0],
+      };
+      setActivities((prev) => [callbackActivity, ...prev]);
     }
     
     toast.success('Call logged successfully');
