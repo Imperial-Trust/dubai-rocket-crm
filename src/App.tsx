@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "./pages/Dashboard";
 import FreshLeads from "./pages/FreshLeads";
+import LeadProfile from "./pages/LeadProfile";
 import DealsPipeline from "./pages/DealsPipeline";
 import NotFound from "./pages/NotFound";
 
@@ -19,6 +20,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/leads" element={<FreshLeads />} />
+          <Route path="/leads/:id" element={<LeadProfile />} />
           <Route path="/deals" element={<DealsPipeline />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
