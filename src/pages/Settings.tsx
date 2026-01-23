@@ -1,14 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { mockUsers } from '@/data/mockData';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   Select,
@@ -22,23 +19,40 @@ import {
   User,
   Bell,
   Shield,
-  Palette,
   Building2,
   Bot,
-  Mail,
-  Phone,
-  Globe,
   Save,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
+
+interface ProfileData {
+  full_name: string;
+  email: string;
+  phone: string;
+  preferred_language: string;
+  department_id: string | null;
+}
+
+interface Department {
+  id: string;
+  name: string;
+}
 
 const Settings = () => {
-  const currentUser = mockUsers[0]; // Simulating logged-in user
+  const { user, roles } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
   
-  const [profile, setProfile] = useState({
-    full_name: currentUser.full_name,
-    email: currentUser.email,
-    phone: currentUser.phone_optional || '',
+  const [profile, setProfile] = useState<ProfileData>({
+    full_name: '',
+    email: '',
+    phone: '',
+    preferred_language: 'English',
+    department_id: null,
   });
 
   const [company, setCompany] = useState({
@@ -63,8 +77,72 @@ const Settings = () => {
     tone: 'professional',
   });
 
-  const handleSaveProfile = () => {
-    toast.success('Profile updated successfully');
+  // Fetch user profile and departments
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!user) return;
+      
+      try {
+        // Fetch profile and departments in parallel
+        const [profileResult, departmentsResult] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .single(),
+          supabase
+            .from('departments')
+            .select('id, name')
+            .order('name')
+        ]);
+
+        if (profileResult.data) {
+          setProfile({
+            full_name: profileResult.data.full_name || '',
+            email: profileResult.data.email || '',
+            phone: profileResult.data.phone || '',
+            preferred_language: profileResult.data.preferred_language || 'English',
+            department_id: profileResult.data.department_id,
+          });
+        }
+
+        if (departmentsResult.data) {
+          setDepartments(departmentsResult.data);
+        }
+      } catch (error) {
+        console.error('Error fetching profile:', error);
+        toast.error('Failed to load profile data');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [user]);
+
+  const handleSaveProfile = async () => {
+    if (!user) return;
+    
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: profile.full_name,
+          phone: profile.phone,
+          preferred_language: profile.preferred_language,
+          department_id: profile.department_id,
+        })
+        .eq('id', user.id);
+
+      if (error) throw error;
+      toast.success('Profile updated successfully');
+    } catch (error) {
+      console.error('Error updating profile:', error);
+      toast.error('Failed to update profile');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveCompany = () => {
@@ -78,6 +156,21 @@ const Settings = () => {
   const handleSaveAI = () => {
     toast.success('AI settings updated');
   };
+
+  const displayRole = roles[0] || 'agent';
+  const initials = profile.full_name
+    ? profile.full_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
+    : 'U';
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center h-64">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout>
@@ -128,7 +221,7 @@ const Settings = () => {
                 <div className="flex items-center gap-4">
                   <Avatar className="h-20 w-20">
                     <AvatarFallback className="text-xl bg-primary/10 text-primary">
-                      {profile.full_name.split(' ').map(n => n[0]).join('')}
+                      {initials}
                     </AvatarFallback>
                   </Avatar>
                   <div>
@@ -152,8 +245,10 @@ const Settings = () => {
                       id="email"
                       type="email"
                       value={profile.email}
-                      onChange={(e) => setProfile(prev => ({ ...prev, email: e.target.value }))}
+                      disabled
+                      className="bg-muted"
                     />
+                    <p className="text-xs text-muted-foreground">Email cannot be changed</p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="phone">Phone</Label>
@@ -161,16 +256,58 @@ const Settings = () => {
                       id="phone"
                       value={profile.phone}
                       onChange={(e) => setProfile(prev => ({ ...prev, phone: e.target.value }))}
+                      placeholder="+971 50 123 4567"
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Role</Label>
-                    <Input value={currentUser.role} disabled className="capitalize" />
+                    <Input value={displayRole} disabled className="capitalize bg-muted" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="language">Preferred Language</Label>
+                    <Select 
+                      value={profile.preferred_language} 
+                      onValueChange={(value) => setProfile(prev => ({ ...prev, preferred_language: value }))}
+                    >
+                      <SelectTrigger id="language">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="English">English</SelectItem>
+                        <SelectItem value="Arabic">Arabic</SelectItem>
+                        <SelectItem value="Russian">Russian</SelectItem>
+                        <SelectItem value="Chinese">Chinese</SelectItem>
+                        <SelectItem value="French">French</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="department">Department</Label>
+                    <Select 
+                      value={profile.department_id || ''} 
+                      onValueChange={(value) => setProfile(prev => ({ ...prev, department_id: value || null }))}
+                    >
+                      <SelectTrigger id="department">
+                        <SelectValue placeholder="Select department" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">No department</SelectItem>
+                        {departments.map((dept) => (
+                          <SelectItem key={dept.id} value={dept.id}>
+                            {dept.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 
-                <Button onClick={handleSaveProfile}>
-                  <Save className="h-4 w-4 mr-2" />
+                <Button onClick={handleSaveProfile} disabled={saving}>
+                  {saving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
                   Save Changes
                 </Button>
               </CardContent>
