@@ -23,8 +23,8 @@ export function MobileNav({ onMenuClick }: MobileNavProps) {
   const location = useLocation();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-sidebar border-t border-sidebar-border safe-area-bottom">
-      <div className="flex items-center justify-around py-2">
+    <nav className="sticky top-14 z-40 bg-sidebar border-b border-sidebar-border">
+      <div className="flex items-center justify-around py-1.5">
         {navItems.map((item) => {
           const isActive = location.pathname === item.href;
           const Icon = item.icon;

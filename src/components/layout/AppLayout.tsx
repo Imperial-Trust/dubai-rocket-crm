@@ -19,10 +19,10 @@ export function AppLayout({ children, pageTitle }: AppLayoutProps) {
     return (
       <div className="flex min-h-screen flex-col bg-background">
         <MobileHeader title={pageTitle} />
-        <main className="flex-1 overflow-y-auto p-4 pb-24">
+        <MobileNav onMenuClick={() => setDrawerOpen(true)} />
+        <main className="flex-1 overflow-y-auto p-4">
           {children}
         </main>
-        <MobileNav onMenuClick={() => setDrawerOpen(true)} />
         <MobileDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
       </div>
     );
