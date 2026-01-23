@@ -47,10 +47,10 @@ const alertStyles = {
 export function AlertsPanel({ alerts, className }: AlertsPanelProps) {
   if (alerts.length === 0) {
     return (
-      <div className={cn('rounded-xl border bg-card p-6', className)}>
-        <h3 className="text-lg font-semibold mb-4">Alerts</h3>
-        <div className="flex flex-col items-center justify-center py-8 text-center">
-          <CheckCircle2 className="h-12 w-12 text-success mb-3" />
+      <div className={cn('rounded-xl border bg-card p-4 md:p-6', className)}>
+        <h3 className="text-base md:text-lg font-semibold mb-4">Alerts</h3>
+        <div className="flex flex-col items-center justify-center py-6 md:py-8 text-center">
+          <CheckCircle2 className="h-10 w-10 md:h-12 md:w-12 text-success mb-3" />
           <p className="text-sm text-muted-foreground">No alerts at this time</p>
         </div>
       </div>
@@ -58,12 +58,12 @@ export function AlertsPanel({ alerts, className }: AlertsPanelProps) {
   }
 
   return (
-    <div className={cn('rounded-xl border bg-card p-6', className)}>
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold">Alerts</h3>
-        <span className="text-sm text-muted-foreground">{alerts.length} active</span>
+    <div className={cn('rounded-xl border bg-card p-4 md:p-6', className)}>
+      <div className="flex items-center justify-between mb-3 md:mb-4">
+        <h3 className="text-base md:text-lg font-semibold">Alerts</h3>
+        <span className="text-xs md:text-sm text-muted-foreground">{alerts.length} active</span>
       </div>
-      <div className="space-y-3">
+      <div className="space-y-2 md:space-y-3">
         {alerts.map((alert) => {
           const style = alertStyles[alert.type];
           const Icon = style.icon;
@@ -72,19 +72,19 @@ export function AlertsPanel({ alerts, className }: AlertsPanelProps) {
             <div
               key={alert.id}
               className={cn(
-                'flex items-start gap-3 rounded-lg border-l-4 p-4 transition-colors',
+                'flex items-start gap-2 md:gap-3 rounded-lg border-l-4 p-3 md:p-4 transition-colors',
                 style.bgColor,
                 style.borderColor
               )}
             >
-              <Icon className={cn('h-5 w-5 mt-0.5 flex-shrink-0', style.iconColor)} />
+              <Icon className={cn('h-4 w-4 md:h-5 md:w-5 mt-0.5 flex-shrink-0', style.iconColor)} />
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">{alert.title}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{alert.description}</p>
+                  <div className="min-w-0">
+                    <p className="text-xs md:text-sm font-medium truncate">{alert.title}</p>
+                    <p className="text-[10px] md:text-xs text-muted-foreground mt-0.5 line-clamp-2">{alert.description}</p>
                   </div>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  <span className="text-[10px] md:text-xs text-muted-foreground whitespace-nowrap shrink-0">
                     {alert.timestamp}
                   </span>
                 </div>

@@ -42,20 +42,20 @@ export function KPICard({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-xl border p-6 transition-all duration-200 hover:shadow-md',
+        'relative overflow-hidden rounded-xl border p-3 md:p-6 transition-all duration-200 hover:shadow-md',
         variantStyles[variant],
         className
       )}
     >
-      <div className="flex items-start justify-between">
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-3xl font-bold tracking-tight">{value}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-1 md:space-y-2 min-w-0 flex-1">
+          <p className="text-xs md:text-sm font-medium text-muted-foreground truncate">{title}</p>
+          <div className="flex items-baseline gap-1 md:gap-2 flex-wrap">
+            <h3 className="text-xl md:text-3xl font-bold tracking-tight truncate">{value}</h3>
             {trend && (
               <span
                 className={cn(
-                  'text-sm font-medium',
+                  'text-xs md:text-sm font-medium',
                   trend.isPositive ? 'text-success' : 'text-destructive'
                 )}
               >
@@ -64,11 +64,11 @@ export function KPICard({
             )}
           </div>
           {subtitle && (
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
+            <p className="text-[10px] md:text-xs text-muted-foreground truncate">{subtitle}</p>
           )}
         </div>
-        <div className={cn('rounded-lg p-3', iconVariantStyles[variant])}>
-          <Icon className="h-5 w-5" />
+        <div className={cn('rounded-lg p-2 md:p-3 shrink-0', iconVariantStyles[variant])}>
+          <Icon className="h-4 w-4 md:h-5 md:w-5" />
         </div>
       </div>
     </div>

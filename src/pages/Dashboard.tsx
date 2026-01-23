@@ -74,18 +74,18 @@ const Dashboard = () => {
   };
 
   return (
-    <AppLayout>
-      <div className="space-y-6">
+    <AppLayout pageTitle="Dashboard">
+      <div className="space-y-4 md:space-y-6">
         {/* Page Header */}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">
-            Welcome back! Here's your sales performance overview.
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight">Dashboard</h1>
+          <p className="text-sm md:text-base text-muted-foreground">
+            Your sales performance overview
           </p>
         </div>
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        {/* KPI Cards - Mobile: 2 cols, Tablet: 3 cols, Desktop: 6 cols */}
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 md:gap-4">
           <KPICard
             title="New Leads Today"
             value={mockDashboardKPIs.newLeadsToday}
@@ -130,15 +130,15 @@ const Dashboard = () => {
           />
         </div>
 
-        {/* Charts and Alerts Row */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Charts and Alerts Row - Stack on mobile */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
+          <AlertsPanel alerts={alerts} className="lg:col-span-1 order-first lg:order-last" />
           <LeadsBySourceChart data={leadsBySource} className="lg:col-span-1" />
           <ConversionByStageChart data={dealsByStage} className="lg:col-span-1" />
-          <AlertsPanel alerts={alerts} className="lg:col-span-1" />
         </div>
 
-        {/* Fresh Leads Table */}
-        <div className="space-y-4">
+        {/* Fresh Leads Table - Hidden on mobile, shown on tablet+ */}
+        <div className="hidden md:block space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold">Fresh Leads</h2>
