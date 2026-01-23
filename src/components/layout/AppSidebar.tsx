@@ -25,7 +25,7 @@ const navigationItems = [
   { name: 'Fresh Leads', href: '/leads', icon: Inbox, badge: 3 },
   { name: 'Team', href: '/users', icon: Users },
   { name: 'Deals', href: '/deals', icon: Handshake },
-  { name: 'Activities', href: '/activities', icon: CalendarCheck },
+  { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
   { name: 'Properties', href: '/properties', icon: Building2 },
 ];
 

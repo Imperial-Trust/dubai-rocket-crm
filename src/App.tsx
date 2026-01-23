@@ -8,7 +8,7 @@ import FreshLeads from "./pages/FreshLeads";
 import LeadProfile from "./pages/LeadProfile";
 import DealsPipeline from "./pages/DealsPipeline";
 import Users from "./pages/Users";
-import Activities from "./pages/Activities";
+import Calendar from "./pages/Calendar";
 import Properties from "./pages/Properties";
 import Brochures from "./pages/Brochures";
 import QuickMessages from "./pages/QuickMessages";
@@ -30,7 +30,7 @@ const App = () => (
           <Route path="/leads/:id" element={<LeadProfile />} />
           <Route path="/deals" element={<DealsPipeline />} />
           <Route path="/users" element={<Users />} />
-          <Route path="/activities" element={<Activities />} />
+          <Route path="/calendar" element={<Calendar />} />
           <Route path="/properties" element={<Properties />} />
           <Route path="/brochures" element={<Brochures />} />
           <Route path="/messages" element={<QuickMessages />} />

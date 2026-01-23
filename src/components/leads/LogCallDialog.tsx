@@ -11,24 +11,41 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { CallOutcome } from '@/types/crm';
+import { Calendar } from '@/components/ui/calendar';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { CallOutcome, LeadTemperature, LeadStatus } from '@/types/crm';
 import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
 import {
   Phone,
   PhoneOff,
   PhoneMissed,
   Clock,
-  AlertCircle,
-  Voicemail,
   XCircle,
+  Voicemail,
+  Thermometer,
+  CalendarIcon,
 } from 'lucide-react';
 
 interface LogCallDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (outcome: CallOutcome, notes: string, duration?: string) => void;
+  onSave: (data: CallLogData) => void;
   leadName: string;
   initialOutcome?: CallOutcome;
+}
+
+export interface CallLogData {
+  outcome: CallOutcome;
+  notes: string;
+  duration?: string;
+  temperature?: LeadTemperature;
+  status?: LeadStatus;
+  nextContactDate?: Date;
 }
 
 const callOutcomes: { outcome: CallOutcome; icon: React.ElementType; label: string; color: string }[] = [
@@ -40,18 +57,40 @@ const callOutcomes: { outcome: CallOutcome; icon: React.ElementType; label: stri
   { outcome: 'Voicemail', icon: Voicemail, label: 'Voicemail', color: 'border-accent bg-accent/10 text-accent' },
 ];
 
+const temperatures: { value: LeadTemperature; label: string; color: string }[] = [
+  { value: 'Cold', label: 'Cold', color: 'border-info bg-info/10 text-info' },
+  { value: 'Warm', label: 'Warm', color: 'border-warning bg-warning/10 text-warning' },
+  { value: 'Hot', label: 'Hot', color: 'border-destructive bg-destructive/10 text-destructive' },
+];
+
+const statusOptions: { value: LeadStatus; label: string }[] = [
+  { value: 'New', label: 'New' },
+  { value: 'Contacted', label: 'Contacted' },
+  { value: 'Qualified', label: 'Qualified' },
+  { value: 'Meeting', label: 'Meeting' },
+  { value: 'Negotiation', label: 'Negotiation' },
+];
+
 export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOutcome }: LogCallDialogProps) {
   const [selectedOutcome, setSelectedOutcome] = useState<CallOutcome | null>(initialOutcome || null);
   const [notes, setNotes] = useState('');
   const [duration, setDuration] = useState('');
+  const [temperature, setTemperature] = useState<LeadTemperature | null>(null);
+  const [status, setStatus] = useState<LeadStatus | null>(null);
+  const [nextContactDate, setNextContactDate] = useState<Date | undefined>();
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const handleSave = () => {
     if (selectedOutcome) {
-      onSave(selectedOutcome, notes, duration || undefined);
-      setSelectedOutcome(null);
-      setNotes('');
-      setDuration('');
-      onOpenChange(false);
+      onSave({
+        outcome: selectedOutcome,
+        notes,
+        duration: duration || undefined,
+        temperature: temperature || undefined,
+        status: status || undefined,
+        nextContactDate,
+      });
+      handleClose();
     }
   };
 
@@ -59,12 +98,15 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
     setSelectedOutcome(null);
     setNotes('');
     setDuration('');
+    setTemperature(null);
+    setStatus(null);
+    setNextContactDate(undefined);
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Phone className="h-5 w-5 text-success" />
@@ -98,18 +140,114 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
             </div>
           </div>
 
-          {/* Duration (only for Answered) */}
+          {/* Show additional options only when Answered is selected */}
           {selectedOutcome === 'Answered' && (
-            <div className="space-y-2">
-              <Label htmlFor="duration">Call Duration</Label>
-              <Input
-                id="duration"
-                placeholder="e.g., 5:30"
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
-              />
-            </div>
+            <>
+              {/* Duration */}
+              <div className="space-y-2">
+                <Label htmlFor="duration">Call Duration</Label>
+                <Input
+                  id="duration"
+                  placeholder="e.g., 5:30"
+                  value={duration}
+                  onChange={(e) => setDuration(e.target.value)}
+                />
+              </div>
+
+              {/* Temperature Selection */}
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2">
+                  <Thermometer className="h-4 w-4" />
+                  Lead Temperature (optional)
+                </Label>
+                <div className="flex gap-2">
+                  {temperatures.map(({ value, label, color }) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={cn(
+                        'flex-1 border-2 transition-all',
+                        temperature === value && color,
+                        temperature === value && 'ring-2 ring-offset-2 ring-offset-background'
+                      )}
+                      onClick={() => setTemperature(temperature === value ? null : value)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Status Selection */}
+              <div className="space-y-2">
+                <Label>Update Status (optional)</Label>
+                <div className="flex flex-wrap gap-2">
+                  {statusOptions.map(({ value, label }) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={cn(
+                        'border-2 transition-all',
+                        status === value && 'border-primary bg-primary/10 text-primary ring-2 ring-offset-2 ring-offset-background'
+                      )}
+                      onClick={() => setStatus(status === value ? null : value)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
+
+          {/* Next Contact Date - Calendar picker */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-2">
+              <CalendarIcon className="h-4 w-4" />
+              Schedule Next Contact (optional)
+            </Label>
+            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    'w-full justify-start text-left font-normal',
+                    !nextContactDate && 'text-muted-foreground'
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {nextContactDate ? format(nextContactDate, 'PPP') : 'Pick a date for next contact'}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={nextContactDate}
+                  onSelect={(date) => {
+                    setNextContactDate(date);
+                    setCalendarOpen(false);
+                  }}
+                  disabled={(date) => date < new Date()}
+                  initialFocus
+                  className={cn("p-3 pointer-events-auto")}
+                />
+              </PopoverContent>
+            </Popover>
+            {nextContactDate && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs text-muted-foreground"
+                onClick={() => setNextContactDate(undefined)}
+              >
+                Clear date
+              </Button>
+            )}
+          </div>
 
           {/* Notes */}
           <div className="space-y-2">
@@ -119,7 +257,7 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
               placeholder="Add any notes about the call..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="min-h-[100px] resize-none"
+              className="min-h-[80px] resize-none"
             />
           </div>
         </div>
