@@ -1,0 +1,173 @@
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { Resend } from "https://esm.sh/resend@2.0.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+interface EmailRequest {
+  to: string | string[];
+  subject: string;
+  html?: string;
+  text?: string;
+  from?: string;
+  leadId?: string;
+  templateType?: "callback_reminder" | "follow_up" | "welcome" | "custom";
+}
+
+const getEmailTemplate = (templateType: string, data: Record<string, any>) => {
+  switch (templateType) {
+    case "callback_reminder":
+      return {
+        subject: `Callback Reminder: ${data.leadName}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #1a1a2e;">📞 Callback Reminder</h2>
+            <p>You have a scheduled callback with <strong>${data.leadName}</strong>.</p>
+            <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; margin: 16px 0;">
+              <p><strong>Time:</strong> ${data.callbackTime}</p>
+              <p><strong>Phone:</strong> ${data.phone}</p>
+              ${data.notes ? `<p><strong>Notes:</strong> ${data.notes}</p>` : ""}
+            </div>
+            <p style="color: #666;">Don't miss this opportunity!</p>
+          </div>
+        `,
+      };
+    case "follow_up":
+      return {
+        subject: `Follow-up: ${data.leadName}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #1a1a2e;">📧 Follow-up Required</h2>
+            <p>It's time to follow up with <strong>${data.leadName}</strong>.</p>
+            <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; margin: 16px 0;">
+              <p><strong>Last Contact:</strong> ${data.lastContact}</p>
+              <p><strong>Status:</strong> ${data.status}</p>
+            </div>
+          </div>
+        `,
+      };
+    case "welcome":
+      return {
+        subject: "Welcome to Our CRM",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #1a1a2e;">👋 Welcome!</h2>
+            <p>Your account has been created successfully.</p>
+            <p>Your temporary password is: <strong>${data.tempPassword}</strong></p>
+            <p>Please log in and change your password immediately.</p>
+          </div>
+        `,
+      };
+    default:
+      return null;
+  }
+};
+
+const handler = async (req: Request): Promise<Response> => {
+  console.log("Send email function called");
+
+  // Handle CORS preflight requests
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseClient = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+      {
+        global: {
+          headers: { Authorization: req.headers.get("Authorization")! },
+        },
+      }
+    );
+
+    // Verify user is authenticated
+    const {
+      data: { user },
+      error: authError,
+    } = await supabaseClient.auth.getUser();
+
+    if (authError || !user) {
+      console.error("Auth error:", authError);
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        {
+          status: 401,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        }
+      );
+    }
+
+    const body: EmailRequest = await req.json();
+    console.log("Email request:", { to: body.to, subject: body.subject, templateType: body.templateType });
+
+    let emailContent = {
+      subject: body.subject,
+      html: body.html,
+      text: body.text,
+    };
+
+    // If using a template, generate the content
+    if (body.templateType && body.templateType !== "custom") {
+      const template = getEmailTemplate(body.templateType, body as any);
+      if (template) {
+        emailContent = { ...emailContent, ...template };
+      }
+    }
+
+    const emailPayload: Record<string, any> = {
+      from: body.from || "CRM Notifications <onboarding@resend.dev>",
+      to: Array.isArray(body.to) ? body.to : [body.to],
+      subject: emailContent.subject || "No Subject",
+    };
+
+    if (emailContent.html) {
+      emailPayload.html = emailContent.html;
+    }
+    if (emailContent.text) {
+      emailPayload.text = emailContent.text;
+    }
+    
+    // Ensure at least one content type is provided
+    if (!emailPayload.html && !emailPayload.text) {
+      emailPayload.text = "No content provided";
+    }
+
+    const emailResponse = await resend.emails.send(emailPayload as any);
+
+    console.log("Email sent successfully:", emailResponse);
+
+    // Log the activity if leadId is provided
+    if (body.leadId) {
+      await supabaseClient.from("activities").insert({
+        lead_id: body.leadId,
+        type: "email",
+        description: `Email sent: ${emailContent.subject}`,
+        created_by: user.id,
+      });
+    }
+
+    return new Response(JSON.stringify({ success: true, data: emailResponse }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    });
+  } catch (error: any) {
+    console.error("Error sending email:", error);
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      }
+    );
+  }
+};
+
+serve(handler);
