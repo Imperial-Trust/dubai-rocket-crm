@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
+import { ChangePasswordDialog } from '@/components/auth/ChangePasswordDialog';
 import { supabase } from '@/integrations/supabase/client';
 
 interface ProfileData {
@@ -46,6 +47,7 @@ const Settings = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [showPasswordDialog, setShowPasswordDialog] = useState(false);
   
   const [profile, setProfile] = useState<ProfileData>({
     full_name: '',
@@ -529,9 +531,11 @@ const Settings = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <h4 className="font-medium">Password</h4>
-                        <p className="text-sm text-muted-foreground">Last changed 30 days ago</p>
+                        <p className="text-sm text-muted-foreground">Change your account password</p>
                       </div>
-                      <Button variant="outline">Change Password</Button>
+                      <Button variant="outline" onClick={() => setShowPasswordDialog(true)}>
+                        Change Password
+                      </Button>
                     </div>
                   </div>
                   
@@ -559,6 +563,12 @@ const Settings = () => {
             </Card>
           </TabsContent>
         </Tabs>
+
+        <ChangePasswordDialog
+          open={showPasswordDialog}
+          onOpenChange={setShowPasswordDialog}
+          userId={user?.id}
+        />
       </div>
     </AppLayout>
   );
