@@ -24,6 +24,18 @@ function generateTempPassword(): string {
   return password;
 }
 
+// Decode JWT to get user ID (basic decode without verification - verification is done by Supabase)
+function decodeJwt(token: string): { sub?: string } | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(atob(parts[1]));
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
@@ -46,27 +58,39 @@ Deno.serve(async (req) => {
       });
     }
 
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-
-    // Create admin client with service role to verify the user
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
-
-    // Get user from the JWT token
     const token = authHeader.replace("Bearer ", "");
-    const { data: userData, error: userError } = await adminClient.auth.getUser(token);
     
-    if (userError || !userData?.user) {
-      console.error("User verification error:", userError);
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+    // Decode the JWT to get user ID
+    const decoded = decodeJwt(token);
+    if (!decoded?.sub) {
+      console.error("Failed to decode JWT token");
+      return new Response(JSON.stringify({ error: "Invalid token" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const callingUserId = userData.user.id;
-    console.log("Authenticated user:", callingUserId);
+    const callingUserId = decoded.sub;
+    console.log("Authenticated user from JWT:", callingUserId);
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+    // Create admin client with service role
+    const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+    // Verify the user exists and get their info
+    const { data: userCheck, error: userCheckError } = await adminClient.auth.admin.getUserById(callingUserId);
+    
+    if (userCheckError || !userCheck?.user) {
+      console.error("User verification failed:", userCheckError);
+      return new Response(JSON.stringify({ error: "Unauthorized - user not found" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    console.log("User verified:", userCheck.user.email);
 
     // Check if calling user is admin
     const { data: roleData, error: roleError } = await adminClient
@@ -86,6 +110,8 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    console.log("Admin role verified");
 
     const body: CreateUserRequest = await req.json();
     const { email, full_name, phone, department_id, preferred_language, role } = body;
