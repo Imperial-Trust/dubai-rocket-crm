@@ -13,11 +13,13 @@ import {
 } from '@/components/ui/select';
 import { Search, Filter, Plus, RefreshCw } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
+import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
 
 const FreshLeads = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<LeadSource | 'all'>('all');
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
 
   const filteredLeads = mockLeads.filter((lead) => {
     const matchesSearch = lead.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -60,7 +62,10 @@ const FreshLeads = () => {
             <Button variant="outline" size="icon">
               <RefreshCw className="h-4 w-4" />
             </Button>
-            <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
+            <Button 
+              className="bg-accent text-accent-foreground hover:bg-accent/90"
+              onClick={() => setAddLeadOpen(true)}
+            >
               <Plus className="h-4 w-4 mr-2" />
               Add Lead
             </Button>
@@ -133,6 +138,15 @@ const FreshLeads = () => {
             </p>
           </div>
         )}
+
+        <AddLeadDialog 
+          open={addLeadOpen} 
+          onOpenChange={setAddLeadOpen}
+          onLeadAdded={(lead) => {
+            console.log('Lead added:', lead);
+            // TODO: Refresh leads from database
+          }}
+        />
       </div>
     </AppLayout>
   );
