@@ -4,6 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
 import FreshLeads from "./pages/FreshLeads";
 import LeadProfile from "./pages/LeadProfile";
@@ -29,20 +30,20 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Dashboard />} />
             <Route path="/auth" element={<Auth />} />
-            <Route path="/leads" element={<FreshLeads />} />
-            <Route path="/leads/:id" element={<LeadProfile />} />
-            <Route path="/deals" element={<DealsPipeline />} />
-            <Route path="/users" element={<Users />} />
-            <Route path="/calendar" element={<Calendar />} />
-            <Route path="/properties" element={<Properties />} />
-            <Route path="/brochures" element={<Brochures />} />
-            <Route path="/messages" element={<QuickMessages />} />
-            <Route path="/integrations" element={<Integrations />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/admin/users" element={<AdminUsers />} />
-            <Route path="/docs" element={<Settings />} />
+            <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/leads" element={<ProtectedRoute><FreshLeads /></ProtectedRoute>} />
+            <Route path="/leads/:id" element={<ProtectedRoute><LeadProfile /></ProtectedRoute>} />
+            <Route path="/deals" element={<ProtectedRoute><DealsPipeline /></ProtectedRoute>} />
+            <Route path="/users" element={<ProtectedRoute><Users /></ProtectedRoute>} />
+            <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
+            <Route path="/properties" element={<ProtectedRoute><Properties /></ProtectedRoute>} />
+            <Route path="/brochures" element={<ProtectedRoute><Brochures /></ProtectedRoute>} />
+            <Route path="/messages" element={<ProtectedRoute><QuickMessages /></ProtectedRoute>} />
+            <Route path="/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+            <Route path="/admin/users" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
+            <Route path="/docs" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
