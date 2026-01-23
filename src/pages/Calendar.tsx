@@ -1,16 +1,14 @@
 import { useState, useMemo } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { mockLeads } from '@/data/mockData';
-import { Lead } from '@/types/crm';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   ChevronLeft,
   ChevronRight,
   CalendarDays,
   User,
   Phone,
-  Download,
 } from 'lucide-react';
 import {
   format,
@@ -28,51 +26,20 @@ import {
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { CalendarExportButton } from '@/components/calendar/CalendarExportButton';
-
-// Define callbacks for leads (mock data - in real app this would come from DB)
-interface ScheduledCallback {
-  leadId: string;
-  leadName: string;
-  phone: string;
-  scheduledDate: Date;
-  notes?: string;
-  temperature?: 'Cold' | 'Warm' | 'Hot';
-}
-
-// Generate mock scheduled callbacks based on leads
-const generateMockCallbacks = (): ScheduledCallback[] => {
-  const callbacks: ScheduledCallback[] = [];
-  const today = new Date();
-  
-  // Create callbacks for different days
-  mockLeads.forEach((lead, index) => {
-    // Spread callbacks across different dates
-    const daysOffset = (index * 3) % 14 - 2; // Some in past, some in future
-    const scheduledDate = addDays(today, daysOffset);
-    
-    callbacks.push({
-      leadId: lead.id,
-      leadName: lead.full_name,
-      phone: lead.phone,
-      scheduledDate,
-      notes: lead.lead_notes,
-      temperature: lead.temperature,
-    });
-  });
-  
-  return callbacks;
-};
+import { useCalendarCallbacks, Callback } from '@/hooks/useCallbacks';
 
 const Calendar = () => {
   const navigate = useNavigate();
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [scheduledCallbacks] = useState<ScheduledCallback[]>(generateMockCallbacks());
+  
+  // Fetch callbacks from database
+  const { callbacks, loading } = useCalendarCallbacks();
 
   // Get callbacks for a specific date
-  const getCallbacksForDate = (date: Date) => {
-    return scheduledCallbacks.filter(callback => 
-      isSameDay(callback.scheduledDate, date)
+  const getCallbacksForDate = (date: Date): Callback[] => {
+    return callbacks.filter(callback => 
+      isSameDay(new Date(callback.callback_time), date)
     );
   };
 
@@ -106,7 +73,7 @@ const Calendar = () => {
     setSelectedDate(new Date());
   };
 
-  const getTemperatureColor = (temperature?: 'Cold' | 'Warm' | 'Hot') => {
+  const getTemperatureColor = (temperature?: string | null) => {
     switch (temperature) {
       case 'Hot': return 'bg-destructive/80 text-destructive-foreground';
       case 'Warm': return 'bg-warning/80 text-warning-foreground';
@@ -201,25 +168,31 @@ const Calendar = () => {
                         
                         {/* Lead callbacks for this day */}
                         <div className="space-y-0.5 overflow-hidden max-h-[60px]">
-                          {dayCallbacks.slice(0, 2).map((callback) => (
-                            <div
-                              key={callback.leadId}
-                              className={cn(
-                                'text-xs px-1.5 py-0.5 rounded truncate cursor-pointer',
-                                getTemperatureColor(callback.temperature)
+                          {loading ? (
+                            <Skeleton className="h-4 w-full" />
+                          ) : (
+                            <>
+                              {dayCallbacks.slice(0, 2).map((callback) => (
+                                <div
+                                  key={callback.id}
+                                  className={cn(
+                                    'text-xs px-1.5 py-0.5 rounded truncate cursor-pointer',
+                                    getTemperatureColor(callback.lead?.temperature)
+                                  )}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigate(`/leads/${callback.lead_id}`);
+                                  }}
+                                >
+                                  {callback.lead?.full_name || 'Unknown Lead'}
+                                </div>
+                              ))}
+                              {dayCallbacks.length > 2 && (
+                                <div className="text-xs text-muted-foreground px-1">
+                                  +{dayCallbacks.length - 2} more
+                                </div>
                               )}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/leads/${callback.leadId}`);
-                              }}
-                            >
-                              {callback.leadName}
-                            </div>
-                          ))}
-                          {dayCallbacks.length > 2 && (
-                            <div className="text-xs text-muted-foreground px-1">
-                              +{dayCallbacks.length - 2} more
-                            </div>
+                            </>
                           )}
                         </div>
                       </div>
@@ -243,34 +216,42 @@ const Calendar = () => {
               </CardHeader>
               <CardContent>
                 {selectedDate ? (
-                  selectedDateCallbacks.length > 0 ? (
+                  loading ? (
+                    <div className="space-y-3">
+                      {[1, 2].map(i => (
+                        <Skeleton key={i} className="h-20 w-full" />
+                      ))}
+                    </div>
+                  ) : selectedDateCallbacks.length > 0 ? (
                     <div className="space-y-3">
                       {selectedDateCallbacks.map((callback) => (
                         <div
-                          key={callback.leadId}
+                          key={callback.id}
                           className="p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
                         >
                           <div 
                             className="cursor-pointer"
-                            onClick={() => navigate(`/leads/${callback.leadId}`)}
+                            onClick={() => navigate(`/leads/${callback.lead_id}`)}
                           >
                             <div className="flex items-center gap-2 mb-1">
                               <User className="h-4 w-4 text-muted-foreground" />
-                              <span className="font-medium text-sm">{callback.leadName}</span>
+                              <span className="font-medium text-sm">
+                                {callback.lead?.full_name || 'Unknown Lead'}
+                              </span>
                             </div>
                             <div className="flex items-center gap-2 text-xs text-muted-foreground">
                               <Phone className="h-3 w-3" />
-                              {callback.phone}
+                              {callback.lead?.phone || 'No phone'}
                             </div>
-                            {callback.temperature && (
+                            {callback.lead?.temperature && (
                               <div className="mt-2">
                                 <span className={cn(
                                   'text-xs px-2 py-0.5 rounded-full',
-                                  callback.temperature === 'Hot' && 'bg-destructive/10 text-destructive',
-                                  callback.temperature === 'Warm' && 'bg-warning/10 text-warning',
-                                  callback.temperature === 'Cold' && 'bg-info/10 text-info',
+                                  callback.lead.temperature === 'Hot' && 'bg-destructive/10 text-destructive',
+                                  callback.lead.temperature === 'Warm' && 'bg-warning/10 text-warning',
+                                  callback.lead.temperature === 'Cold' && 'bg-info/10 text-info',
                                 )}>
-                                  {callback.temperature}
+                                  {callback.lead.temperature}
                                 </span>
                               </div>
                             )}
@@ -285,9 +266,9 @@ const Calendar = () => {
                           <div className="mt-3 pt-2 border-t">
                             <CalendarExportButton
                               event={{
-                                title: `Callback: ${callback.leadName}`,
-                                description: `Phone: ${callback.phone}\n${callback.notes || ''}`,
-                                startDate: callback.scheduledDate,
+                                title: `Callback: ${callback.lead?.full_name || 'Lead'}`,
+                                description: `Phone: ${callback.lead?.phone || 'N/A'}\n${callback.notes || ''}`,
+                                startDate: new Date(callback.callback_time),
                               }}
                               size="sm"
                               variant="ghost"
@@ -317,22 +298,26 @@ const Calendar = () => {
                 <CardTitle className="text-sm font-medium">Upcoming Today</CardTitle>
               </CardHeader>
               <CardContent>
-                {getCallbacksForDate(new Date()).length > 0 ? (
+                {loading ? (
+                  <Skeleton className="h-16 w-full" />
+                ) : getCallbacksForDate(new Date()).length > 0 ? (
                   <div className="space-y-2">
                     {getCallbacksForDate(new Date()).map((callback) => (
                       <div
-                        key={callback.leadId}
+                        key={callback.id}
                         className="flex items-center gap-2 p-2 rounded bg-muted/50 cursor-pointer hover:bg-muted transition-colors"
-                        onClick={() => navigate(`/leads/${callback.leadId}`)}
+                        onClick={() => navigate(`/leads/${callback.lead_id}`)}
                       >
                         <div className={cn(
                           'w-2 h-2 rounded-full',
-                          callback.temperature === 'Hot' && 'bg-destructive',
-                          callback.temperature === 'Warm' && 'bg-warning',
-                          callback.temperature === 'Cold' && 'bg-info',
-                          !callback.temperature && 'bg-primary',
+                          callback.lead?.temperature === 'Hot' && 'bg-destructive',
+                          callback.lead?.temperature === 'Warm' && 'bg-warning',
+                          callback.lead?.temperature === 'Cold' && 'bg-info',
+                          !callback.lead?.temperature && 'bg-primary',
                         )} />
-                        <span className="text-sm font-medium truncate">{callback.leadName}</span>
+                        <span className="text-sm font-medium truncate">
+                          {callback.lead?.full_name || 'Unknown Lead'}
+                        </span>
                       </div>
                     ))}
                   </div>

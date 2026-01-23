@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LeadDetailsCard } from '@/components/leads/LeadDetailsCard';
@@ -12,31 +12,60 @@ import { TransferLeadDialog } from '@/components/leads/TransferLeadDialog';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { mockLeads, mockActivities, mockUsers } from '@/data/mockData';
+import { Skeleton } from '@/components/ui/skeleton';
+import { mockLeads, mockUsers } from '@/data/mockData';
 import { Lead, LeadStatus, LeadTemperature, CallOutcome, Activity } from '@/types/crm';
 import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { useActivities } from '@/hooks/useActivities';
+import { useCallbacks } from '@/hooks/useCallbacks';
 
 const LeadProfile = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  // Find the lead
+  // Find the lead (TODO: fetch from database)
   const initialLead = mockLeads.find((l) => l.id === id);
   
   // Local state for the lead (to simulate updates)
   const [lead, setLead] = useState<Lead | undefined>(initialLead);
-  const [activities, setActivities] = useState<Activity[]>(
-    mockActivities.filter((a) => a.lead_id === id)
-  );
   const [highlightedActivities, setHighlightedActivities] = useState<string[]>([]);
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   const [callDialogOpen, setCallDialogOpen] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
+
+  // Use database hooks for activities and callbacks
+  const { 
+    activities: dbActivities, 
+    loading: activitiesLoading, 
+    createActivity, 
+    deleteActivity 
+  } = useActivities(id);
+  
+  const { scheduleCallbackWithLead } = useCallbacks({ leadId: id });
+
+  // Transform DB activities to the format expected by LeadTimeline
+  const activities: Activity[] = useMemo(() => {
+    return dbActivities.map(a => ({
+      id: a.id,
+      created_at: a.created_at,
+      lead_id: a.lead_id,
+      type: a.type as Activity['type'],
+      title: a.title,
+      body: a.body || undefined,
+      due_date: a.due_date || undefined,
+      completed: a.completed,
+      created_by: a.created_by || undefined,
+      created_by_type: a.created_by_type as Activity['created_by_type'] || 'Human',
+      metadata: a.metadata as Activity['metadata'],
+      // For now, use mock user - in real app would join with profiles
+      creator: mockUsers[0],
+    }));
+  }, [dbActivities]);
 
   if (!lead) {
     return (
@@ -56,42 +85,31 @@ const LeadProfile = () => {
     );
   }
 
-  const handleStatusChange = (status: LeadStatus) => {
+  const handleStatusChange = async (status: LeadStatus) => {
     setLead((prev) => prev ? { ...prev, status } : prev);
     
-    // Add activity
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+    await createActivity({
       lead_id: lead.id,
       type: 'status_change',
       title: `Status changed to ${status}`,
       body: `Lead moved from ${lead.status} to ${status}`,
       completed: true,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
     
     toast.success(`Lead status updated to ${status}`);
   };
 
-  const handleTemperatureChange = (temperature: LeadTemperature) => {
+  const handleTemperatureChange = async (temperature: LeadTemperature) => {
     setLead((prev) => prev ? { ...prev, temperature } : prev);
     
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+    await createActivity({
       lead_id: lead.id,
       type: 'note',
       title: `Lead marked as ${temperature}`,
       completed: true,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
     
     toast.success(`Lead temperature set to ${temperature}`);
   };
@@ -101,26 +119,21 @@ const LeadProfile = () => {
     setCallDialogOpen(true);
   };
 
-  const handleSaveCallLog = (data: CallLogData) => {
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+  const handleSaveCallLog = async (data: CallLogData) => {
+    await createActivity({
       lead_id: lead.id,
       type: 'call',
       title: `Call: ${data.outcome}`,
       body: data.notes || undefined,
       completed: true,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
       metadata: {
         outcome: data.outcome,
-        duration: data.duration || undefined,
-        temperature: data.temperature || undefined,
-        nextContactDate: data.nextContactDate?.toISOString() || undefined,
+        duration: data.duration || null,
+        temperature: data.temperature || null,
+        nextContactDate: data.nextContactDate?.toISOString() || null,
       },
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
     
     // Update lead status and temperature if provided
     if (data.outcome === 'Answered') {
@@ -137,50 +150,55 @@ const LeadProfile = () => {
       });
     }
 
-    // If next contact date is scheduled, add a task activity
+    // If next contact date is scheduled, add a callback and task activity
     if (data.nextContactDate) {
-      const callbackActivity: Activity = {
-        id: `activity-${Date.now() + 1}`,
-        created_at: new Date().toISOString(),
+      await scheduleCallbackWithLead({
+        lead_id: lead.id,
+        callback_time: data.nextContactDate.toISOString(),
+        notes: `Follow-up scheduled after call`,
+      });
+      
+      await createActivity({
         lead_id: lead.id,
         type: 'task',
         title: 'Scheduled Callback',
         body: `Follow-up scheduled for ${format(data.nextContactDate, 'EEEE, MMMM d, yyyy')}`,
         due_date: data.nextContactDate.toISOString(),
         completed: false,
-        created_by: 'user-1',
         created_by_type: 'Human',
-        creator: mockUsers[0],
-      };
-      setActivities((prev) => [callbackActivity, ...prev]);
+      });
     }
     
     toast.success('Call logged successfully');
   };
 
-  const handleScheduleCallback = (date: Date, time: string, notes?: string) => {
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+  const handleScheduleCallback = async (date: Date, time: string, notes?: string) => {
+    // Save to callbacks table
+    await scheduleCallbackWithLead({
+      lead_id: lead.id,
+      callback_time: date.toISOString(),
+      notes: notes || `Follow-up call scheduled at ${time}`,
+    });
+    
+    // Also create an activity for the timeline
+    await createActivity({
       lead_id: lead.id,
       type: 'task',
       title: 'Callback Scheduled',
       body: notes || `Follow-up call scheduled for ${format(date, 'EEEE, MMMM d')} at ${time}`,
       due_date: date.toISOString(),
       completed: false,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
       metadata: {
         scheduled_time: `${format(date, 'MMM d')} at ${time}`,
       },
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
+    
     toast.success(`Callback scheduled for ${format(date, 'MMM d')} at ${time}`);
     setScheduleDialogOpen(false);
   };
 
-  const handleTransferLead = (targetUserId: string, notes?: string) => {
+  const handleTransferLead = async (targetUserId: string, notes?: string) => {
     const targetUser = mockUsers.find(u => u.id === targetUserId);
     if (!targetUser) return;
 
@@ -192,27 +210,21 @@ const LeadProfile = () => {
       assigned_user: targetUser,
     } : prev);
     
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+    await createActivity({
       lead_id: lead.id,
       type: 'system',
       title: 'Lead Transferred',
       body: notes || `Lead transferred from ${previousUser?.full_name || 'Unassigned'} to ${targetUser.full_name}`,
       completed: true,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
     
     toast.success(`Lead transferred to ${targetUser.full_name}`);
   };
 
-  const handleDeleteActivity = (activityId: string) => {
-    setActivities((prev) => prev.filter(a => a.id !== activityId));
+  const handleDeleteActivity = async (activityId: string) => {
+    await deleteActivity(activityId);
     setHighlightedActivities((prev) => prev.filter(id => id !== activityId));
-    toast.success('Activity deleted');
   };
 
   const handleHighlightActivity = (activityId: string) => {
@@ -244,24 +256,19 @@ const LeadProfile = () => {
     toast.info('Brochure panel opening soon...');
   };
 
-  const handleAddNote = (note: string) => {
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+  const handleAddNote = async (note: string) => {
+    await createActivity({
       lead_id: lead.id,
       type: 'note',
       title: 'Note added',
       body: note,
       completed: true,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
     toast.success('Note added successfully');
   };
 
-  const handleTakeOver = () => {
+  const handleTakeOver = async () => {
     setLead((prev) => prev ? { 
       ...prev, 
       ai_state: 'HumanTookOver',
@@ -269,19 +276,14 @@ const LeadProfile = () => {
       answered_by: 'user-1',
     } : prev);
     
-    const newActivity: Activity = {
-      id: `activity-${Date.now()}`,
-      created_at: new Date().toISOString(),
+    await createActivity({
       lead_id: lead.id,
       type: 'system',
       title: 'Human took over from AI',
       body: 'Agent took control of this lead from AI assistant',
       completed: true,
-      created_by: 'user-1',
       created_by_type: 'Human',
-      creator: mockUsers[0],
-    };
-    setActivities((prev) => [newActivity, ...prev]);
+    });
     
     toast.success('You are now handling this lead');
   };
@@ -393,12 +395,26 @@ const LeadProfile = () => {
                 <TabsContent value="timeline" className="m-0">
                   <ScrollArea className="h-[600px]">
                     <div className="p-4">
-                      <LeadTimeline 
-                        activities={activities} 
-                        onDeleteActivity={handleDeleteActivity}
-                        onHighlightActivity={handleHighlightActivity}
-                        highlightedActivities={highlightedActivities}
-                      />
+                      {activitiesLoading ? (
+                        <div className="space-y-4">
+                          {[1, 2, 3].map(i => (
+                            <div key={i} className="flex gap-3">
+                              <Skeleton className="h-8 w-8 rounded-full" />
+                              <div className="flex-1 space-y-2">
+                                <Skeleton className="h-4 w-3/4" />
+                                <Skeleton className="h-3 w-1/2" />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <LeadTimeline 
+                          activities={activities} 
+                          onDeleteActivity={handleDeleteActivity}
+                          onHighlightActivity={handleHighlightActivity}
+                          highlightedActivities={highlightedActivities}
+                        />
+                      )}
                     </div>
                   </ScrollArea>
                 </TabsContent>
