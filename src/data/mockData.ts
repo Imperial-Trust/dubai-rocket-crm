@@ -200,6 +200,31 @@ export const mockLeads: Lead[] = [
     ai_state: 'TimerRunning',
     assigned_user: mockUsers[2],
   },
+  {
+    id: 'lead-7',
+    created_at: new Date(Date.now() - 30 * 1000).toISOString(), // 30 seconds ago - fresh!
+    updated_at: new Date().toISOString(),
+    full_name: 'Ahmad Maaoui',
+    phone: '+971585878897',
+    email: 'a.maaoui@imperialtrust.ae',
+    nationality: 'Lebanese',
+    language: 'Arabic',
+    budget_min: 6000000,
+    budget_max: 7000000,
+    purpose: 'end-user',
+    preferred_area: 'The Heights',
+    preferred_unit_type: '3BR Townhouse',
+    lead_notes: 'Interested in The Heights project, looking for 3BR townhouse, budget around 6.5M',
+    tags: ['high-value', 'townhouse'],
+    source: 'Website',
+    status: 'New',
+    assigned_to: 'user-1',
+    whatsapp_opt_in: true,
+    do_not_contact: false,
+    do_not_call: false,
+    ai_state: 'TimerRunning',
+    assigned_user: mockUsers[0],
+  },
 ];
 
 // Mock Deals
