@@ -1,7 +1,4 @@
-import { Hono } from "https://deno.land/x/hono@v3.12.11/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-
-const app = new Hono();
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,20 +24,31 @@ function generateTempPassword(): string {
   return password;
 }
 
-app.options("/*", (c) => {
-  return new Response(null, { status: 204, headers: corsHeaders });
-});
+Deno.serve(async (req) => {
+  // Handle CORS preflight
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
 
-app.post("/", async (c) => {
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   try {
-    const authHeader = c.req.header("Authorization");
+    const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return c.json({ error: "Missing authorization header" }, 401);
+      return new Response(JSON.stringify({ error: "Missing authorization header" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const anonKey = Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 
     // Create client with user's token to verify they are admin
     const userClient = createClient(supabaseUrl, anonKey, {
@@ -49,7 +57,11 @@ app.post("/", async (c) => {
 
     const { data: { user: callingUser }, error: authError } = await userClient.auth.getUser();
     if (authError || !callingUser) {
-      return c.json({ error: "Unauthorized" }, 401);
+      console.error("Auth error:", authError);
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Check if calling user is admin using service role
@@ -61,15 +73,25 @@ app.post("/", async (c) => {
       .eq("role", "admin")
       .maybeSingle();
 
-    if (roleError || !roleData) {
-      return c.json({ error: "Only admins can create users" }, 403);
+    if (roleError) {
+      console.error("Role check error:", roleError);
     }
 
-    const body: CreateUserRequest = await c.req.json();
+    if (!roleData) {
+      return new Response(JSON.stringify({ error: "Only admins can create users" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const body: CreateUserRequest = await req.json();
     const { email, full_name, phone, department_id, preferred_language, role } = body;
 
     if (!email || !full_name || !role) {
-      return c.json({ error: "Missing required fields: email, full_name, role" }, 400);
+      return new Response(JSON.stringify({ error: "Missing required fields: email, full_name, role" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Generate temporary password
@@ -87,7 +109,10 @@ app.post("/", async (c) => {
 
     if (createError) {
       console.error("Error creating user:", createError);
-      return c.json({ error: createError.message }, 400);
+      return new Response(JSON.stringify({ error: createError.message }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Update profile with additional info
@@ -118,38 +143,25 @@ app.post("/", async (c) => {
       console.error("Error assigning role:", roleAssignError);
     }
 
-    return c.json({
+    console.log("User created successfully:", newUser.user.id);
+
+    return new Response(JSON.stringify({
       success: true,
       user: {
         id: newUser.user.id,
         email: newUser.user.email,
         full_name,
       },
-      temp_password: tempPassword, // Return to admin so they can share with user
-    }, 200);
+      temp_password: tempPassword,
+    }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   } catch (error) {
     console.error("Unexpected error:", error);
-    return c.json({ error: "Internal server error" }, 500);
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
-});
-
-Deno.serve({ port: 8000 }, async (req) => {
-  // Handle CORS preflight
-  if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders });
-  }
-  
-  const response = await app.fetch(req);
-  
-  // Add CORS headers to all responses
-  const newHeaders = new Headers(response.headers);
-  Object.entries(corsHeaders).forEach(([key, value]) => {
-    newHeaders.set(key, value);
-  });
-  
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: newHeaders,
-  });
 });
