@@ -1,1 +1,7 @@
 project_id = "oseniwbfkvwtswylqcar"
+
+[functions.create-user]
+verify_jwt = false
+
+[functions.send-email]
+verify_jwt = false
