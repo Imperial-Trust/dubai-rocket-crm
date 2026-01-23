@@ -1,0 +1,266 @@
+import { useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+import { Lead, LeadSource, LeadStatus, LeadTemperature, AIState, LeadPurpose } from '@/types/crm';
+
+interface DatabaseLead {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  nationality: string | null;
+  language: string | null;
+  budget_min: number | null;
+  budget_max: number | null;
+  purpose: string | null;
+  preferred_area: string | null;
+  preferred_unit_type: string | null;
+  lead_notes: string | null;
+  tags: string[] | null;
+  source: string;
+  source_campaign: string | null;
+  status: string;
+  temperature: string | null;
+  assigned_to: string | null;
+  created_by: string | null;
+  last_activity_at: string | null;
+  answered_at: string | null;
+  answered_by: string | null;
+  next_contact_date: string | null;
+  whatsapp_opt_in: boolean | null;
+  do_not_contact: boolean | null;
+  do_not_call: boolean | null;
+  ai_enabled_override: boolean | null;
+  ai_state: string | null;
+  won_lost_reason: string | null;
+}
+
+function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
+  return {
+    id: dbLead.id,
+    created_at: dbLead.created_at,
+    updated_at: dbLead.updated_at,
+    full_name: dbLead.full_name,
+    phone: dbLead.phone,
+    email: dbLead.email || undefined,
+    nationality: dbLead.nationality || undefined,
+    language: dbLead.language || undefined,
+    budget_min: dbLead.budget_min || undefined,
+    budget_max: dbLead.budget_max || undefined,
+    purpose: (dbLead.purpose as LeadPurpose) || undefined,
+    preferred_area: dbLead.preferred_area || undefined,
+    preferred_unit_type: dbLead.preferred_unit_type || undefined,
+    lead_notes: dbLead.lead_notes || undefined,
+    tags: dbLead.tags || undefined,
+    source: (dbLead.source as LeadSource) || 'Other',
+    source_campaign: dbLead.source_campaign || undefined,
+    status: (dbLead.status as LeadStatus) || 'New',
+    temperature: (dbLead.temperature as LeadTemperature) || undefined,
+    assigned_to: dbLead.assigned_to || undefined,
+    last_activity_at: dbLead.last_activity_at || undefined,
+    answered_at: dbLead.answered_at || undefined,
+    answered_by: dbLead.answered_by || undefined,
+    whatsapp_opt_in: dbLead.whatsapp_opt_in || false,
+    do_not_contact: dbLead.do_not_contact || false,
+    do_not_call: dbLead.do_not_call || false,
+    ai_enabled_override: dbLead.ai_enabled_override,
+    ai_state: (dbLead.ai_state as AIState) || 'Idle',
+    won_lost_reason: dbLead.won_lost_reason || undefined,
+  };
+}
+
+export function useLeads() {
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+
+  const fetchLeads = async () => {
+    if (!user) return;
+    
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('leads')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      
+      setLeads((data || []).map(mapDatabaseLeadToLead));
+    } catch (error) {
+      console.error('Error fetching leads:', error);
+      toast.error('Failed to load leads');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLeads();
+  }, [user]);
+
+  const createLead = async (leadData: Partial<Lead>) => {
+    if (!user) return null;
+
+    try {
+      const { data, error } = await supabase
+        .from('leads')
+        .insert({
+          full_name: leadData.full_name!,
+          phone: leadData.phone!,
+          email: leadData.email || null,
+          source: leadData.source || 'Other',
+          status: leadData.status || 'New',
+          temperature: leadData.temperature || null,
+          budget_min: leadData.budget_min || null,
+          budget_max: leadData.budget_max || null,
+          purpose: leadData.purpose || null,
+          preferred_area: leadData.preferred_area || null,
+          preferred_unit_type: leadData.preferred_unit_type || null,
+          lead_notes: leadData.lead_notes || null,
+          assigned_to: user.id,
+          created_by: user.id,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      const newLead = mapDatabaseLeadToLead(data);
+      setLeads(prev => [newLead, ...prev]);
+      toast.success('Lead created successfully');
+      return newLead;
+    } catch (error) {
+      console.error('Error creating lead:', error);
+      toast.error('Failed to create lead');
+      return null;
+    }
+  };
+
+  const updateLead = async (leadId: string, updates: Partial<Lead>) => {
+    try {
+      const { data, error } = await supabase
+        .from('leads')
+        .update({
+          full_name: updates.full_name,
+          phone: updates.phone,
+          email: updates.email || null,
+          status: updates.status,
+          temperature: updates.temperature || null,
+          budget_min: updates.budget_min || null,
+          budget_max: updates.budget_max || null,
+          purpose: updates.purpose || null,
+          preferred_area: updates.preferred_area || null,
+          preferred_unit_type: updates.preferred_unit_type || null,
+          lead_notes: updates.lead_notes || null,
+          ai_state: updates.ai_state || null,
+          answered_at: updates.answered_at || null,
+          answered_by: updates.answered_by || null,
+        })
+        .eq('id', leadId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      const updatedLead = mapDatabaseLeadToLead(data);
+      setLeads(prev => prev.map(l => l.id === leadId ? updatedLead : l));
+      return updatedLead;
+    } catch (error) {
+      console.error('Error updating lead:', error);
+      toast.error('Failed to update lead');
+      return null;
+    }
+  };
+
+  return {
+    leads,
+    loading,
+    createLead,
+    updateLead,
+    refetch: fetchLeads,
+  };
+}
+
+export function useLead(leadId: string | undefined) {
+  const [lead, setLead] = useState<Lead | null>(null);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+
+  const fetchLead = async () => {
+    if (!user || !leadId) {
+      setLoading(false);
+      return;
+    }
+    
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('leads')
+        .select('*')
+        .eq('id', leadId)
+        .maybeSingle();
+
+      if (error) throw error;
+      
+      setLead(data ? mapDatabaseLeadToLead(data) : null);
+    } catch (error) {
+      console.error('Error fetching lead:', error);
+      toast.error('Failed to load lead');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLead();
+  }, [user, leadId]);
+
+  const updateLead = async (updates: Partial<Lead>) => {
+    if (!leadId) return null;
+    
+    try {
+      const { data, error } = await supabase
+        .from('leads')
+        .update({
+          full_name: updates.full_name,
+          phone: updates.phone,
+          email: updates.email || null,
+          status: updates.status,
+          temperature: updates.temperature || null,
+          budget_min: updates.budget_min || null,
+          budget_max: updates.budget_max || null,
+          purpose: updates.purpose || null,
+          preferred_area: updates.preferred_area || null,
+          preferred_unit_type: updates.preferred_unit_type || null,
+          lead_notes: updates.lead_notes || null,
+          ai_state: updates.ai_state || null,
+          answered_at: updates.answered_at || null,
+          answered_by: updates.answered_by || null,
+        })
+        .eq('id', leadId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      const updatedLead = mapDatabaseLeadToLead(data);
+      setLead(updatedLead);
+      return updatedLead;
+    } catch (error) {
+      console.error('Error updating lead:', error);
+      toast.error('Failed to update lead');
+      return null;
+    }
+  };
+
+  return {
+    lead,
+    loading,
+    updateLead,
+    refetch: fetchLead,
+  };
+}

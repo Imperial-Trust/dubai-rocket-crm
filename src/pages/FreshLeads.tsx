@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LeadsTable } from '@/components/leads/LeadsTable';
-import { mockLeads } from '@/data/mockData';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -11,9 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Search, Filter, Plus, RefreshCw } from 'lucide-react';
+import { Search, Filter, Plus, RefreshCw, Loader2 } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
 import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
+import { useLeads } from '@/hooks/useLeads';
 
 const FreshLeads = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -21,7 +22,9 @@ const FreshLeads = () => {
   const [sourceFilter, setSourceFilter] = useState<LeadSource | 'all'>('all');
   const [addLeadOpen, setAddLeadOpen] = useState(false);
 
-  const filteredLeads = mockLeads.filter((lead) => {
+  const { leads, loading, createLead, refetch } = useLeads();
+
+  const filteredLeads = leads.filter((lead) => {
     const matchesSearch = lead.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       lead.phone.includes(searchQuery) ||
       lead.email?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -47,6 +50,13 @@ const FreshLeads = () => {
     }
   };
 
+  const handleAddLead = async (leadData: Partial<Lead>) => {
+    const newLead = await createLead(leadData);
+    if (newLead) {
+      setAddLeadOpen(false);
+    }
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -55,12 +65,21 @@ const FreshLeads = () => {
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Fresh Leads</h1>
             <p className="text-muted-foreground">
-              {filteredLeads.length} leads in queue
+              {loading ? 'Loading...' : `${filteredLeads.length} leads in queue`}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon">
-              <RefreshCw className="h-4 w-4" />
+            <Button 
+              variant="outline" 
+              size="icon"
+              onClick={() => refetch()}
+              disabled={loading}
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
             </Button>
             <Button 
               className="bg-accent text-accent-foreground hover:bg-accent/90"
@@ -119,33 +138,59 @@ const FreshLeads = () => {
           </div>
         </div>
 
-        {/* Leads Table */}
-        <LeadsTable
-          leads={filteredLeads}
-          onCall={handleCall}
-          onWhatsApp={handleWhatsApp}
-          onEmail={handleEmail}
-        />
-
-        {filteredLeads.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="rounded-full bg-muted p-4 mb-4">
-              <Search className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <h3 className="text-lg font-medium">No leads found</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              Try adjusting your search or filter criteria
-            </p>
+        {/* Loading State */}
+        {loading ? (
+          <div className="space-y-4">
+            {[1, 2, 3, 4, 5].map(i => (
+              <div key={i} className="flex items-center gap-4 p-4 border rounded-lg">
+                <Skeleton className="h-10 w-10 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-1/3" />
+                  <Skeleton className="h-3 w-1/4" />
+                </div>
+                <Skeleton className="h-8 w-20" />
+              </div>
+            ))}
           </div>
+        ) : (
+          <>
+            {/* Leads Table */}
+            <LeadsTable
+              leads={filteredLeads}
+              onCall={handleCall}
+              onWhatsApp={handleWhatsApp}
+              onEmail={handleEmail}
+            />
+
+            {filteredLeads.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <div className="rounded-full bg-muted p-4 mb-4">
+                  <Search className="h-8 w-8 text-muted-foreground" />
+                </div>
+                <h3 className="text-lg font-medium">No leads found</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {leads.length === 0 
+                    ? 'Start by adding your first lead' 
+                    : 'Try adjusting your search or filter criteria'}
+                </p>
+                {leads.length === 0 && (
+                  <Button 
+                    className="mt-4"
+                    onClick={() => setAddLeadOpen(true)}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Your First Lead
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
         )}
 
         <AddLeadDialog 
           open={addLeadOpen} 
           onOpenChange={setAddLeadOpen}
-          onLeadAdded={(lead) => {
-            console.log('Lead added:', lead);
-            // TODO: Refresh leads from database
-          }}
+          onLeadAdded={handleAddLead}
         />
       </div>
     </AppLayout>

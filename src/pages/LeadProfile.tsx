@@ -13,24 +13,25 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
-import { mockLeads, mockUsers } from '@/data/mockData';
-import { Lead, LeadStatus, LeadTemperature, CallOutcome, Activity } from '@/types/crm';
-import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock } from 'lucide-react';
+import { mockUsers } from '@/data/mockData';
+import { LeadStatus, LeadTemperature, CallOutcome, Activity } from '@/types/crm';
+import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { useActivities } from '@/hooks/useActivities';
 import { useCallbacks } from '@/hooks/useCallbacks';
+import { useLead } from '@/hooks/useLeads';
+import { useAuth } from '@/hooks/useAuth';
 
 const LeadProfile = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
-  // Find the lead (TODO: fetch from database)
-  const initialLead = mockLeads.find((l) => l.id === id);
+  // Fetch lead from database
+  const { lead, loading: leadLoading, updateLead } = useLead(id);
   
-  // Local state for the lead (to simulate updates)
-  const [lead, setLead] = useState<Lead | undefined>(initialLead);
   const [highlightedActivities, setHighlightedActivities] = useState<string[]>([]);
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   const [callDialogOpen, setCallDialogOpen] = useState(false);
@@ -67,6 +68,19 @@ const LeadProfile = () => {
     }));
   }, [dbActivities]);
 
+  // Loading state
+  if (leadLoading) {
+    return (
+      <AppLayout>
+        <div className="flex flex-col items-center justify-center h-[60vh] text-center">
+          <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
+          <p className="text-muted-foreground">Loading lead details...</p>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  // Not found state
   if (!lead) {
     return (
       <AppLayout>
@@ -86,13 +100,14 @@ const LeadProfile = () => {
   }
 
   const handleStatusChange = async (status: LeadStatus) => {
-    setLead((prev) => prev ? { ...prev, status } : prev);
+    const previousStatus = lead.status;
+    await updateLead({ status });
     
     await createActivity({
       lead_id: lead.id,
       type: 'status_change',
       title: `Status changed to ${status}`,
-      body: `Lead moved from ${lead.status} to ${status}`,
+      body: `Lead moved from ${previousStatus} to ${status}`,
       completed: true,
       created_by_type: 'Human',
     });
@@ -101,7 +116,7 @@ const LeadProfile = () => {
   };
 
   const handleTemperatureChange = async (temperature: LeadTemperature) => {
-    setLead((prev) => prev ? { ...prev, temperature } : prev);
+    await updateLead({ temperature });
     
     await createActivity({
       lead_id: lead.id,
@@ -137,16 +152,12 @@ const LeadProfile = () => {
     
     // Update lead status and temperature if provided
     if (data.outcome === 'Answered') {
-      setLead((prev) => {
-        if (!prev) return prev;
-        return { 
-          ...prev, 
-          status: data.status || (prev.status === 'New' ? 'Contacted' : prev.status),
-          temperature: data.temperature || prev.temperature,
-          answered_at: new Date().toISOString(),
-          answered_by: 'user-1',
-          ai_state: 'HumanTookOver',
-        };
+      await updateLead({
+        status: data.status || (lead.status === 'New' ? 'Contacted' : lead.status),
+        temperature: data.temperature || lead.temperature,
+        answered_at: new Date().toISOString(),
+        answered_by: user?.id,
+        ai_state: 'HumanTookOver',
       });
     }
 
@@ -204,12 +215,8 @@ const LeadProfile = () => {
 
     const previousUser = lead.assigned_user;
     
-    setLead((prev) => prev ? { 
-      ...prev, 
-      assigned_to: targetUserId,
-      assigned_user: targetUser,
-    } : prev);
-    
+    // In a real app, we'd update the assigned_to in the database
+    // For now, just log the activity
     await createActivity({
       lead_id: lead.id,
       type: 'system',
@@ -269,12 +276,11 @@ const LeadProfile = () => {
   };
 
   const handleTakeOver = async () => {
-    setLead((prev) => prev ? { 
-      ...prev, 
+    await updateLead({
       ai_state: 'HumanTookOver',
       answered_at: new Date().toISOString(),
-      answered_by: 'user-1',
-    } : prev);
+      answered_by: user?.id,
+    });
     
     await createActivity({
       lead_id: lead.id,
