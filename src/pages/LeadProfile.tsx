@@ -9,12 +9,13 @@ import { AddNoteDialog } from '@/components/leads/AddNoteDialog';
 import { LogCallDialog, CallLogData } from '@/components/leads/LogCallDialog';
 import { ScheduleCallbackDialog } from '@/components/leads/ScheduleCallbackDialog';
 import { TransferLeadDialog } from '@/components/leads/TransferLeadDialog';
+import { EditLeadDialog } from '@/components/leads/EditLeadDialog';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { mockUsers } from '@/data/mockData';
-import { LeadStatus, LeadTemperature, CallOutcome, Activity } from '@/types/crm';
+import { LeadStatus, LeadTemperature, CallOutcome, Activity, Lead } from '@/types/crm';
 import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ const LeadProfile = () => {
   const [callDialogOpen, setCallDialogOpen] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
 
   // Use database hooks for activities and callbacks
@@ -343,7 +345,7 @@ const LeadProfile = () => {
           {/* Left Column - Details */}
           <div className="lg:col-span-3 space-y-6">
             <div className="bg-card rounded-xl border p-4">
-              <LeadDetailsCard lead={lead} />
+              <LeadDetailsCard lead={lead} onEdit={() => setEditDialogOpen(true)} />
             </div>
           </div>
 
@@ -496,6 +498,15 @@ const LeadProfile = () => {
         onOpenChange={setTransferDialogOpen}
         lead={lead}
         onTransfer={handleTransferLead}
+      />
+
+      <EditLeadDialog
+        lead={lead}
+        open={editDialogOpen}
+        onOpenChange={setEditDialogOpen}
+        onSave={async (updates) => {
+          await updateLead(updates);
+        }}
       />
     </AppLayout>
   );

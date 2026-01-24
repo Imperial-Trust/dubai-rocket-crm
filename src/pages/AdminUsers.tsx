@@ -462,17 +462,30 @@ const AdminUsers = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Temp Password Dialog */}
+      {/* Temp Password Dialog with Welcome Message */}
       <Dialog open={tempPasswordDialogOpen} onOpenChange={setTempPasswordDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>User Created Successfully</DialogTitle>
-            <DialogDescription>
-              Share this temporary password with {createdUserEmail}. They will need to change it on first login.
+            <div className="flex items-center justify-center mb-4">
+              <div className="h-16 w-16 rounded-full bg-success/10 flex items-center justify-center">
+                <Users className="h-8 w-8 text-success" />
+              </div>
+            </div>
+            <DialogTitle className="text-center text-xl">
+              🎉 Welcome to the Team!
+            </DialogTitle>
+            <DialogDescription className="text-center">
+              User account for <span className="font-semibold">{createdUserEmail}</span> has been created successfully.
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
+            <div className="p-4 bg-success/5 border border-success/20 rounded-lg text-center">
+              <p className="text-sm text-muted-foreground mb-2">
+                The new team member can now log in and will be prompted to set a new password.
+              </p>
+            </div>
+            
             <div className="p-4 bg-muted rounded-lg">
               <Label className="text-sm text-muted-foreground">Temporary Password</Label>
               <div className="flex items-center gap-2 mt-2">

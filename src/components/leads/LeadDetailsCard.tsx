@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Lead } from '@/types/crm';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { formatDistanceToNow } from 'date-fns';
 import {
@@ -17,14 +18,16 @@ import {
   Calendar,
   Link2,
   Bot,
+  Pencil,
 } from 'lucide-react';
 
 interface LeadDetailsCardProps {
   lead: Lead;
   className?: string;
+  onEdit?: () => void;
 }
 
-export function LeadDetailsCard({ lead, className }: LeadDetailsCardProps) {
+export function LeadDetailsCard({ lead, className, onEdit }: LeadDetailsCardProps) {
   const formatBudget = (min?: number, max?: number) => {
     if (!min && !max) return 'Not specified';
     const format = (n: number) => {
@@ -59,14 +62,21 @@ export function LeadDetailsCard({ lead, className }: LeadDetailsCardProps) {
   return (
     <div className={cn('space-y-6', className)}>
       {/* Profile Header */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-start gap-4">
         <Avatar className="h-16 w-16">
           <AvatarFallback className="text-xl bg-primary/10 text-primary">
             {lead.full_name.split(' ').map(n => n[0]).join('')}
           </AvatarFallback>
         </Avatar>
         <div className="flex-1 min-w-0">
-          <h2 className="text-xl font-semibold truncate">{lead.full_name}</h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-xl font-semibold truncate">{lead.full_name}</h2>
+            {onEdit && (
+              <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0" onClick={onEdit}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
           <p className="text-sm text-muted-foreground">
             Created {formatDistanceToNow(new Date(lead.created_at), { addSuffix: true })}
           </p>
