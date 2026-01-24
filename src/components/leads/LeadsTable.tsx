@@ -39,24 +39,38 @@ function LeadTimer({ createdAt }: { createdAt: string }) {
     };
 
     updateElapsed();
-    const interval = setInterval(updateElapsed, 1000);
+    // Update every minute for leads older than 1 hour, every second for fresh leads
+    const intervalMs = elapsed > 3600 ? 60000 : 1000;
+    const interval = setInterval(updateElapsed, intervalMs);
 
     return () => clearInterval(interval);
-  }, [createdAt]);
+  }, [createdAt, elapsed > 3600]);
 
-  const minutes = Math.floor(elapsed / 60);
-  const seconds = elapsed % 60;
+  const totalMinutes = Math.floor(elapsed / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const days = Math.floor(hours / 24);
+  const remainingHours = hours % 24;
+  const remainingMinutes = totalMinutes % 60;
 
   const getTimerColor = () => {
-    if (minutes < 3) return 'text-success bg-success/10';
-    if (minutes < 10) return 'text-warning bg-warning/10';
+    if (totalMinutes < 3) return 'text-success bg-success/10';
+    if (totalMinutes < 10) return 'text-warning bg-warning/10';
     return 'text-destructive bg-destructive/10';
+  };
+
+  const formatTime = () => {
+    // After 24 hours, show in days
+    if (hours >= 24) {
+      return days === 1 ? '1 day' : `${days} days`;
+    }
+    // Under 24 hours, show hours:minutes
+    return `${hours}:${remainingMinutes.toString().padStart(2, '0')}`;
   };
 
   return (
     <div className={cn('flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono', getTimerColor())}>
       <Clock className="h-3 w-3" />
-      {minutes}:{seconds.toString().padStart(2, '0')}
+      {formatTime()}
     </div>
   );
 }
