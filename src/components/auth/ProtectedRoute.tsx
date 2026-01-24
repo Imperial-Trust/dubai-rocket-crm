@@ -16,6 +16,11 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
   useEffect(() => {
     const checkTempPassword = async () => {
+      // Don't proceed until auth loading is complete
+      if (loading) {
+        return;
+      }
+      
       if (!user) {
         setCheckingProfile(false);
         return;
@@ -26,7 +31,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
           .from('profiles')
           .select('temp_password_set')
           .eq('id', user.id)
-          .single();
+          .maybeSingle();
 
         if (error) {
           console.error('Error checking profile:', error);
@@ -40,9 +45,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
       }
     };
 
-    if (!loading) {
-      checkTempPassword();
-    }
+    checkTempPassword();
   }, [user, loading]);
 
   if (loading || checkingProfile) {

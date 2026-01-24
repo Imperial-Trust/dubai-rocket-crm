@@ -82,6 +82,11 @@ const Settings = () => {
   // Fetch user profile and departments
   useEffect(() => {
     const fetchData = async () => {
+      // Wait for auth to complete loading before checking user
+      if (authLoading) {
+        return;
+      }
+      
       if (!user) {
         setLoading(false);
         return;
@@ -94,12 +99,16 @@ const Settings = () => {
             .from('profiles')
             .select('*')
             .eq('id', user.id)
-            .single(),
+            .maybeSingle(),
           supabase
             .from('departments')
             .select('id, name')
             .order('name')
         ]);
+
+        if (profileResult.error) {
+          console.error('Error fetching profile:', profileResult.error);
+        }
 
         if (profileResult.data) {
           setProfile({
@@ -123,7 +132,7 @@ const Settings = () => {
     };
 
     fetchData();
-  }, [user]);
+  }, [user, authLoading]);
 
   const handleSaveProfile = async () => {
     if (!user) return;
