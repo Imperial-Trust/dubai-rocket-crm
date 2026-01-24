@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -48,27 +48,48 @@ const Auth = () => {
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
   const [signupErrors, setSignupErrors] = useState<{ fullName?: string; email?: string; password?: string; confirmPassword?: string }>({});
 
-  // Check if user came from password reset link
+  // Check if this is a password reset flow
+  const isPasswordReset = searchParams.get('reset') === 'true';
+  
+  // Use ref to track if we're in password recovery mode to prevent race conditions
+  const isRecoveryMode = useRef(isPasswordReset);
+  
+  // Update ref when URL param changes
   useEffect(() => {
-    if (searchParams.get('reset') === 'true') {
-      // User clicked password reset link - check if they have a session
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session) {
-          setResetPasswordOpen(true);
-        }
-      });
-    }
-  }, [searchParams]);
+    isRecoveryMode.current = isPasswordReset;
+  }, [isPasswordReset]);
 
+  // Handle password reset flow and auth state changes
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (session?.user) {
+      console.log('Auth event:', event, 'Recovery mode:', isRecoveryMode.current);
+      
+      // For PASSWORD_RECOVERY event, always show the dialog and block redirect
+      if (event === 'PASSWORD_RECOVERY') {
+        isRecoveryMode.current = true;
+        setResetPasswordOpen(true);
+        return;
+      }
+      
+      // If we're in recovery mode, show dialog but don't redirect
+      if (isRecoveryMode.current && session?.user) {
+        setResetPasswordOpen(true);
+        return;
+      }
+      
+      // Normal login - redirect to home only if not in recovery mode
+      if (session?.user && !isRecoveryMode.current) {
         navigate('/');
       }
     });
 
+    // Check existing session on mount
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
+      if (isRecoveryMode.current && session?.user) {
+        // Password reset flow - show dialog
+        setResetPasswordOpen(true);
+      } else if (session?.user && !isRecoveryMode.current) {
+        // Normal session - redirect
         navigate('/');
       }
     });
@@ -350,7 +371,8 @@ const Auth = () => {
         onOpenChange={(open) => {
           setResetPasswordOpen(open);
           if (!open) {
-            // Clear the reset param and navigate to main page after password change
+            // Clear recovery mode and navigate to main page after password change
+            isRecoveryMode.current = false;
             navigate('/');
           }
         }}
