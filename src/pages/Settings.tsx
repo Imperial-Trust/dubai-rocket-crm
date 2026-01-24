@@ -43,7 +43,7 @@ interface Department {
 }
 
 const Settings = () => {
-  const { user, roles } = useAuth();
+  const { user, roles, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -82,7 +82,10 @@ const Settings = () => {
   // Fetch user profile and departments
   useEffect(() => {
     const fetchData = async () => {
-      if (!user) return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
       
       try {
         // Fetch profile and departments in parallel
@@ -164,11 +167,23 @@ const Settings = () => {
     ? profile.full_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
     : 'U';
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <AppLayout>
         <div className="flex items-center justify-center h-64">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AppLayout>
+        <div className="flex flex-col items-center justify-center h-64 text-center">
+          <User className="h-12 w-12 text-muted-foreground/30 mb-4" />
+          <h2 className="text-xl font-semibold">Not Authenticated</h2>
+          <p className="text-muted-foreground mt-1">Please sign in to view your profile settings.</p>
         </div>
       </AppLayout>
     );
