@@ -211,24 +211,27 @@ const LeadProfile = () => {
     setScheduleDialogOpen(false);
   };
 
-  const handleTransferLead = async (targetUserId: string, notes?: string) => {
-    const targetUser = mockUsers.find(u => u.id === targetUserId);
-    if (!targetUser) return;
-
+  const handleTransferLead = async (targetUserId: string, targetUserName: string, notes?: string) => {
     const previousUser = lead.assigned_user;
     
-    // In a real app, we'd update the assigned_to in the database
-    // For now, just log the activity
+    // Update the lead assignment in the database
+    await updateLead({
+      assigned_to: targetUserId,
+    });
+    
+    // Log the transfer activity
     await createActivity({
       lead_id: lead.id,
       type: 'system',
       title: 'Lead Transferred',
-      body: notes || `Lead transferred from ${previousUser?.full_name || 'Unassigned'} to ${targetUser.full_name}`,
+      body: notes 
+        ? `Lead transferred from ${previousUser?.full_name || 'Unassigned'} to ${targetUserName}. Reason: ${notes}`
+        : `Lead transferred from ${previousUser?.full_name || 'Unassigned'} to ${targetUserName}`,
       completed: true,
       created_by_type: 'Human',
     });
     
-    toast.success(`Lead transferred to ${targetUser.full_name}`);
+    toast.success(`Lead transferred to ${targetUserName}`);
   };
 
   const handleDeleteActivity = async (activityId: string) => {

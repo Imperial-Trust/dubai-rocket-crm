@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -17,15 +17,23 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Lead, User } from '@/types/crm';
-import { ArrowRightLeft, Shield } from 'lucide-react';
-import { mockUsers } from '@/data/mockData';
+import { Lead } from '@/types/crm';
+import { ArrowRightLeft, Shield, Loader2 } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+
+interface OrganizationUser {
+  id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  department_name?: string;
+}
 
 interface TransferLeadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   lead: Lead;
-  onTransfer: (targetUserId: string, notes?: string) => void;
+  onTransfer: (targetUserId: string, targetUserName: string, notes?: string) => void;
 }
 
 export function TransferLeadDialog({
@@ -36,12 +44,69 @@ export function TransferLeadDialog({
 }: TransferLeadDialogProps) {
   const [targetUserId, setTargetUserId] = useState<string>('');
   const [notes, setNotes] = useState('');
+  const [users, setUsers] = useState<OrganizationUser[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const availableUsers = mockUsers.filter(u => u.id !== lead.assigned_to);
+  // Fetch users from database when dialog opens
+  useEffect(() => {
+    if (open) {
+      fetchUsers();
+    }
+  }, [open]);
+
+  const fetchUsers = async () => {
+    setLoading(true);
+    try {
+      // Fetch all profiles with their roles
+      const { data: profiles, error: profilesError } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, department_id')
+        .eq('is_active', true);
+
+      if (profilesError) throw profilesError;
+
+      // Fetch roles for all users
+      const { data: roles, error: rolesError } = await supabase
+        .from('user_roles')
+        .select('user_id, role');
+
+      if (rolesError) throw rolesError;
+
+      // Fetch departments
+      const { data: departments, error: deptError } = await supabase
+        .from('departments')
+        .select('id, name');
+
+      if (deptError) throw deptError;
+
+      // Create a map for roles and departments
+      const roleMap = new Map(roles?.map(r => [r.user_id, r.role]) || []);
+      const deptMap = new Map(departments?.map(d => [d.id, d.name]) || []);
+
+      // Combine data, excluding current assignee
+      const combinedUsers: OrganizationUser[] = (profiles || [])
+        .filter(p => p.id !== lead.assigned_to)
+        .map(p => ({
+          id: p.id,
+          full_name: p.full_name,
+          email: p.email,
+          role: roleMap.get(p.id) || 'agent',
+          department_name: p.department_id ? deptMap.get(p.department_id) : undefined,
+        }));
+
+      setUsers(combinedUsers);
+    } catch (error) {
+      console.error('Error fetching users:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selectedUser = users.find(u => u.id === targetUserId);
 
   const handleTransfer = () => {
-    if (!targetUserId) return;
-    onTransfer(targetUserId, notes || undefined);
+    if (!targetUserId || !selectedUser) return;
+    onTransfer(targetUserId, selectedUser.full_name, notes || undefined);
     setTargetUserId('');
     setNotes('');
     onOpenChange(false);
@@ -59,7 +124,7 @@ export function TransferLeadDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ArrowRightLeft className="h-5 w-5" />
-            Transfer Lead
+            Transfer Lead to Colleague
           </DialogTitle>
           <DialogDescription>
             Transfer {lead.full_name} to another team member
@@ -100,40 +165,61 @@ export function TransferLeadDialog({
           {/* Target User Selection */}
           <div className="space-y-2">
             <label className="text-sm font-medium">Transfer to</label>
-            <Select value={targetUserId} onValueChange={setTargetUserId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select team member" />
-              </SelectTrigger>
-              <SelectContent>
-                {availableUsers.map(user => (
-                  <SelectItem key={user.id} value={user.id}>
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-6 w-6">
-                        <AvatarFallback className="text-xs">
-                          {user.full_name.split(' ').map(n => n[0]).join('')}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span>{user.full_name}</span>
-                      <Badge variant="outline" className="ml-2 capitalize text-xs">
-                        <Shield className="h-3 w-3 mr-1" />
-                        {user.role}
-                      </Badge>
+            {loading ? (
+              <div className="flex items-center justify-center py-4">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                <span className="ml-2 text-sm text-muted-foreground">Loading team members...</span>
+              </div>
+            ) : (
+              <Select value={targetUserId} onValueChange={setTargetUserId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select team member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {users.length === 0 ? (
+                    <div className="p-2 text-sm text-muted-foreground text-center">
+                      No other team members available
                     </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                  ) : (
+                    users.map(user => (
+                      <SelectItem key={user.id} value={user.id}>
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-6 w-6">
+                            <AvatarFallback className="text-xs">
+                              {user.full_name.split(' ').map(n => n[0]).join('')}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex flex-col">
+                            <span>{user.full_name}</span>
+                            {user.department_name && (
+                              <span className="text-xs text-muted-foreground">{user.department_name}</span>
+                            )}
+                          </div>
+                          <Badge variant="outline" className="ml-2 capitalize text-xs">
+                            <Shield className="h-3 w-3 mr-1" />
+                            {user.role}
+                          </Badge>
+                        </div>
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
-          {/* Transfer Notes */}
+          {/* Transfer Reason */}
           <div className="space-y-2">
-            <label className="text-sm font-medium">Notes (optional)</label>
+            <label className="text-sm font-medium">Reason for transfer</label>
             <Textarea
-              placeholder="Add a note about why you're transferring this lead..."
+              placeholder="e.g., Client prefers Russian speaker, closer to client location..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
             />
+            <p className="text-xs text-muted-foreground">
+              (e.g., language preference, specialization, availability, location, workload balancing)
+            </p>
           </div>
         </div>
 
@@ -141,7 +227,7 @@ export function TransferLeadDialog({
           <Button variant="outline" onClick={handleClose}>
             Cancel
           </Button>
-          <Button onClick={handleTransfer} disabled={!targetUserId}>
+          <Button onClick={handleTransfer} disabled={!targetUserId || loading}>
             <ArrowRightLeft className="h-4 w-4 mr-2" />
             Transfer Lead
           </Button>
