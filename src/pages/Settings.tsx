@@ -81,6 +81,8 @@ const Settings = () => {
 
   // Fetch user profile and departments
   useEffect(() => {
+    let isMounted = true;
+
     const fetchData = async () => {
       // Wait for auth to complete loading before checking user
       if (authLoading) {
@@ -88,7 +90,9 @@ const Settings = () => {
       }
       
       if (!user) {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
         return;
       }
       
@@ -106,6 +110,8 @@ const Settings = () => {
             .order('name')
         ]);
 
+        if (!isMounted) return;
+
         if (profileResult.error) {
           console.error('Error fetching profile:', profileResult.error);
         }
@@ -118,6 +124,13 @@ const Settings = () => {
             preferred_language: profileResult.data.preferred_language || 'English',
             department_id: profileResult.data.department_id,
           });
+        } else {
+          // If no profile exists, use auth user data as fallback
+          setProfile(prev => ({
+            ...prev,
+            email: user.email || '',
+            full_name: user.user_metadata?.full_name || user.email || '',
+          }));
         }
 
         if (departmentsResult.data) {
@@ -125,13 +138,21 @@ const Settings = () => {
         }
       } catch (error) {
         console.error('Error fetching profile:', error);
-        toast.error('Failed to load profile data');
+        if (isMounted) {
+          toast.error('Failed to load profile data');
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchData();
+
+    return () => {
+      isMounted = false;
+    };
   }, [user, authLoading]);
 
   const handleSaveProfile = async () => {
@@ -310,14 +331,14 @@ const Settings = () => {
                   <div className="space-y-2">
                     <Label htmlFor="department">Department</Label>
                     <Select 
-                      value={profile.department_id || ''} 
-                      onValueChange={(value) => setProfile(prev => ({ ...prev, department_id: value || null }))}
+                      value={profile.department_id || 'none'} 
+                      onValueChange={(value) => setProfile(prev => ({ ...prev, department_id: value === 'none' ? null : value }))}
                     >
                       <SelectTrigger id="department">
                         <SelectValue placeholder="Select department" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">No department</SelectItem>
+                        <SelectItem value="none">No department</SelectItem>
                         {departments.map((dept) => (
                           <SelectItem key={dept.id} value={dept.id}>
                             {dept.name}
