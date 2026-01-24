@@ -48,21 +48,30 @@ const Auth = () => {
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
   const [signupErrors, setSignupErrors] = useState<{ fullName?: string; email?: string; password?: string; confirmPassword?: string }>({});
 
-  // Check if this is a password reset flow
-  const isPasswordReset = searchParams.get('reset') === 'true';
+  // Check if this is a password reset flow from URL param
+  const isPasswordResetFromParam = searchParams.get('reset') === 'true';
+  
+  // Also check for recovery token in URL hash (Supabase appends #type=recovery)
+  const hasRecoveryHash = window.location.hash.includes('type=recovery');
   
   // Use ref to track if we're in password recovery mode to prevent race conditions
-  const isRecoveryMode = useRef(isPasswordReset);
+  const isRecoveryMode = useRef(isPasswordResetFromParam || hasRecoveryHash);
   
-  // Update ref when URL param changes
+  // Update ref when URL param or hash changes
   useEffect(() => {
-    isRecoveryMode.current = isPasswordReset;
-  }, [isPasswordReset]);
+    const checkRecovery = isPasswordResetFromParam || window.location.hash.includes('type=recovery');
+    isRecoveryMode.current = checkRecovery;
+    
+    // If we detect recovery mode on mount/update, show dialog immediately
+    if (checkRecovery) {
+      setResetPasswordOpen(true);
+    }
+  }, [isPasswordResetFromParam]);
 
   // Handle password reset flow and auth state changes
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log('Auth event:', event, 'Recovery mode:', isRecoveryMode.current);
+      console.log('Auth event:', event, 'Recovery mode:', isRecoveryMode.current, 'Hash:', window.location.hash);
       
       // For PASSWORD_RECOVERY event, always show the dialog and block redirect
       if (event === 'PASSWORD_RECOVERY') {
@@ -71,7 +80,14 @@ const Auth = () => {
         return;
       }
       
-      // If we're in recovery mode, show dialog but don't redirect
+      // Check for recovery in hash on any auth event with session
+      if (session?.user && window.location.hash.includes('type=recovery')) {
+        isRecoveryMode.current = true;
+        setResetPasswordOpen(true);
+        return;
+      }
+      
+      // If we're in recovery mode (from param or hash), show dialog but don't redirect
       if (isRecoveryMode.current && session?.user) {
         setResetPasswordOpen(true);
         return;
@@ -85,10 +101,14 @@ const Auth = () => {
 
     // Check existing session on mount
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (isRecoveryMode.current && session?.user) {
+      // Check hash again for recovery
+      const hashHasRecovery = window.location.hash.includes('type=recovery');
+      
+      if ((isRecoveryMode.current || hashHasRecovery) && session?.user) {
         // Password reset flow - show dialog
+        isRecoveryMode.current = true;
         setResetPasswordOpen(true);
-      } else if (session?.user && !isRecoveryMode.current) {
+      } else if (session?.user && !isRecoveryMode.current && !hashHasRecovery) {
         // Normal session - redirect
         navigate('/');
       }
