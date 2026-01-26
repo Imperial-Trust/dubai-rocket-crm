@@ -85,7 +85,7 @@ serve(async (req) => {
           full_name: body.full_name || "Test Meta Lead",
           phone: body.phone || "+1234567890",
           email: body.email || null,
-          source: "meta",
+          source: "Meta",
           source_campaign: body.campaign || "Test Campaign",
           status: "New",
           temperature: "Warm",
@@ -212,7 +212,7 @@ serve(async (req) => {
                     full_name: fullName,
                     phone: phone || "+0000000000", // Fallback if no phone
                     email: email || null,
-                    source: "meta",
+                    source: "Meta",
                     source_campaign: `Form: ${formId}${adId ? ` | Ad: ${adId}` : ""}`,
                     status: "New",
                     temperature: "Warm",

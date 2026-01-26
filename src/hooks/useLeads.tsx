@@ -38,6 +38,20 @@ interface DatabaseLead {
   won_lost_reason: string | null;
 }
 
+// Normalize source to match LeadSource type (handle case differences)
+function normalizeSource(source: string): LeadSource {
+  const sourceMap: Record<string, LeadSource> = {
+    'meta': 'Meta',
+    'google': 'Google',
+    'tiktok': 'TikTok',
+    'referral': 'Referral',
+    'website': 'Website',
+    'whatsapp': 'WhatsApp',
+    'other': 'Other',
+  };
+  return sourceMap[source.toLowerCase()] || 'Other';
+}
+
 function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
   return {
     id: dbLead.id,
@@ -55,7 +69,7 @@ function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
     preferred_unit_type: dbLead.preferred_unit_type || undefined,
     lead_notes: dbLead.lead_notes || undefined,
     tags: dbLead.tags || undefined,
-    source: (dbLead.source as LeadSource) || 'Other',
+    source: normalizeSource(dbLead.source),
     source_campaign: dbLead.source_campaign || undefined,
     status: (dbLead.status as LeadStatus) || 'New',
     temperature: (dbLead.temperature as LeadTemperature) || undefined,
