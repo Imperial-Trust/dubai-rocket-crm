@@ -9,5 +9,5 @@ verify_jwt = false
 [functions.send-whatsapp]
 verify_jwt = false
 
-[functions.meta-webhook]
+[functions.receive-meta-lead]
 verify_jwt = false
