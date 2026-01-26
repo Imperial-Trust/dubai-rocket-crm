@@ -205,24 +205,39 @@ export function useLead(leadId: string | undefined) {
   const { user } = useAuth();
 
   const fetchLead = async () => {
-    if (!user || !leadId) {
+    if (!leadId) {
+      setLoading(false);
+      return;
+    }
+    
+    // Wait a bit for auth to settle if user is null
+    if (!user) {
+      console.log('[useLead] Waiting for user auth...');
       setLoading(false);
       return;
     }
     
     setLoading(true);
+    console.log('[useLead] Fetching lead:', leadId, 'for user:', user.id);
+    
     try {
-      const { data, error } = await supabase
+      const { data, error, status } = await supabase
         .from('leads')
         .select('*')
         .eq('id', leadId)
         .maybeSingle();
 
+      console.log('[useLead] Response:', { data: data?.full_name, error, status });
+
       if (error) throw error;
+      
+      if (!data) {
+        console.warn('[useLead] Lead not found or access denied for lead:', leadId);
+      }
       
       setLead(data ? mapDatabaseLeadToLead(data) : null);
     } catch (error) {
-      console.error('Error fetching lead:', error);
+      console.error('[useLead] Error fetching lead:', error);
       toast.error('Failed to load lead');
     } finally {
       setLoading(false);
