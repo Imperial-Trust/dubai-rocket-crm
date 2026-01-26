@@ -68,6 +68,64 @@ serve(async (req) => {
 
   const url = new URL(req.url);
 
+  // Handle manual test lead creation (POST with ?test=true)
+  if (req.method === "POST" && url.searchParams.get("test") === "true") {
+    try {
+      const body = await req.json();
+      console.log("Creating test lead:", JSON.stringify(body, null, 2));
+
+      const supabase = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      );
+
+      const { data: newLead, error: insertError } = await supabase
+        .from("leads")
+        .insert({
+          full_name: body.full_name || "Test Meta Lead",
+          phone: body.phone || "+1234567890",
+          email: body.email || null,
+          source: "meta",
+          source_campaign: body.campaign || "Test Campaign",
+          status: "New",
+          temperature: "Warm",
+          lead_notes: `Test lead created manually\n${body.notes || ""}`,
+          preferred_area: body.area || null,
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        console.error("Failed to insert test lead:", insertError);
+        return new Response(JSON.stringify({ error: insertError.message }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Create activity for the new lead
+      await supabase.from("activities").insert({
+        lead_id: newLead.id,
+        type: "lead_created",
+        title: "Test lead created",
+        body: "Manual test lead for Meta integration testing",
+        created_by_type: "system",
+      });
+
+      console.log("Test lead created successfully:", newLead.id);
+      return new Response(JSON.stringify({ success: true, lead: newLead }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    } catch (error) {
+      console.error("Test lead creation error:", error);
+      return new Response(JSON.stringify({ error: "Failed to create test lead" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+  }
+
   // Webhook verification (GET request from Meta)
   if (req.method === "GET") {
     const mode = url.searchParams.get("hub.mode");
@@ -156,8 +214,8 @@ serve(async (req) => {
                     email: email || null,
                     source: "meta",
                     source_campaign: `Form: ${formId}${adId ? ` | Ad: ${adId}` : ""}`,
-                    status: "new",
-                    temperature: "warm",
+                    status: "New",
+                    temperature: "Warm",
                     lead_notes: `Imported from Meta Lead Ads\nPage ID: ${pageId}\nLead ID: ${leadgenId}`,
                     language: fields.locale || null,
                     nationality: fields.country || null,
