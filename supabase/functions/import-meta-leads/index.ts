@@ -21,7 +21,29 @@ serve(async (req) => {
       throw new Error('META_ACCESS_TOKEN not configured');
     }
 
-    const { pageId, formName } = await req.json();
+    const { pageId, formName, debugToken } = await req.json();
+    
+    // Debug mode: check what type of token we have
+    if (debugToken) {
+      console.log('Checking token type...');
+      const debugUrl = `https://graph.facebook.com/debug_token?input_token=${META_ACCESS_TOKEN}&access_token=${META_ACCESS_TOKEN}`;
+      const debugResponse = await fetch(debugUrl);
+      const debugData = await debugResponse.json();
+      console.log('Token debug info:', JSON.stringify(debugData, null, 2));
+      
+      // Also try to get the page token from user token
+      const meAccountsUrl = `https://graph.facebook.com/v21.0/me/accounts?access_token=${META_ACCESS_TOKEN}`;
+      const meAccountsResponse = await fetch(meAccountsUrl);
+      const meAccountsData = await meAccountsResponse.json();
+      console.log('Pages accessible:', JSON.stringify(meAccountsData, null, 2));
+      
+      return new Response(JSON.stringify({
+        tokenInfo: debugData,
+        pages: meAccountsData
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
     
     if (!pageId) {
       throw new Error('pageId is required');
@@ -30,8 +52,27 @@ serve(async (req) => {
     console.log(`Fetching lead forms for Page ID: ${pageId}`);
     console.log(`Looking for form: ${formName || 'all forms'}`);
 
+    // First, try to get a page access token from the user token
+    const meAccountsUrl = `https://graph.facebook.com/v21.0/me/accounts?access_token=${META_ACCESS_TOKEN}`;
+    const meAccountsResponse = await fetch(meAccountsUrl);
+    const meAccountsData = await meAccountsResponse.json();
+    
+    let pageAccessToken = META_ACCESS_TOKEN;
+    
+    if (meAccountsData.data) {
+      const page = meAccountsData.data.find((p: any) => p.id === pageId);
+      if (page && page.access_token) {
+        console.log(`Found page access token for page ${pageId}`);
+        pageAccessToken = page.access_token;
+      } else {
+        console.log('Available pages:', meAccountsData.data.map((p: any) => ({ id: p.id, name: p.name })));
+      }
+    } else if (meAccountsData.error) {
+      console.log('Could not get pages from user token, using token as-is:', meAccountsData.error.message);
+    }
+
     // Step 1: Get all lead forms for the page
-    const formsUrl = `https://graph.facebook.com/v21.0/${pageId}/leadgen_forms?access_token=${META_ACCESS_TOKEN}`;
+    const formsUrl = `https://graph.facebook.com/v21.0/${pageId}/leadgen_forms?access_token=${pageAccessToken}`;
     const formsResponse = await fetch(formsUrl);
     const formsData = await formsResponse.json();
 
@@ -78,7 +119,7 @@ serve(async (req) => {
     for (const form of targetForms) {
       console.log(`Fetching leads from form: ${form.name} (${form.id})`);
       
-      let nextUrl = `https://graph.facebook.com/v21.0/${form.id}/leads?access_token=${META_ACCESS_TOKEN}&limit=500`;
+      let nextUrl = `https://graph.facebook.com/v21.0/${form.id}/leads?access_token=${pageAccessToken}&limit=500`;
       
       while (nextUrl) {
         const leadsResponse = await fetch(nextUrl);
