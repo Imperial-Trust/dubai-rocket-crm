@@ -1,12 +1,14 @@
 import { cn } from '@/lib/utils';
 import { Lead, LeadStatus } from '@/types/crm';
-import { Phone, MessageCircle, Mail, FileText, Clock, User, ChevronRight, Bot } from 'lucide-react';
+import { Phone, MessageCircle, Mail, FileText, Clock, ChevronRight, Bot, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import { AssignLeadPopover } from './AssignLeadPopover';
 
 interface LeadsTableProps {
   leads: Lead[];
@@ -14,6 +16,7 @@ interface LeadsTableProps {
   onWhatsApp?: (lead: Lead) => void;
   onEmail?: (lead: Lead) => void;
   onSendBrochure?: (lead: Lead) => void;
+  onAssign?: (lead: Lead, agentId: string, agentName: string) => void;
   className?: string;
 }
 
@@ -81,9 +84,11 @@ export function LeadsTable({
   onWhatsApp,
   onEmail,
   onSendBrochure,
+  onAssign,
   className,
 }: LeadsTableProps) {
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
 
   const formatBudget = (min?: number, max?: number) => {
     if (!min && !max) return '-';
@@ -107,6 +112,9 @@ export function LeadsTable({
                 Lead
               </th>
               <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
+                Actions
+              </th>
+              <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
                 Age
               </th>
               <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
@@ -123,9 +131,6 @@ export function LeadsTable({
               </th>
               <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
                 Agent
-              </th>
-              <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
-                Actions
               </th>
             </tr>
           </thead>
@@ -147,6 +152,70 @@ export function LeadsTable({
                       <p className="font-medium text-sm">{lead.full_name}</p>
                       <p className="text-xs text-muted-foreground">{lead.phone}</p>
                     </div>
+                  </div>
+                </td>
+                <td className="py-3 px-4">
+                  <div className="flex items-center gap-1">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onCall?.(lead); }}
+                        >
+                          <Phone className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Call</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onWhatsApp?.(lead); }}
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>WhatsApp</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onEmail?.(lead); }}
+                        >
+                          <Mail className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Email</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(e) => { e.stopPropagation(); onSendBrochure?.(lead); }}
+                        >
+                          <FileText className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Send Brochure</TooltipContent>
+                    </Tooltip>
+                    {/* Assign To - Admin only, for unassigned leads */}
+                    {isAdmin && !lead.assigned_to && onAssign && (
+                      <AssignLeadPopover 
+                        lead={lead} 
+                        onAssign={(agentId, agentName) => onAssign(lead, agentId, agentName)} 
+                      />
+                    )}
+                    <ChevronRight className="h-4 w-4 text-muted-foreground ml-1" />
                   </div>
                 </td>
                 <td className="py-3 px-4">
@@ -200,63 +269,6 @@ export function LeadsTable({
                   ) : (
                     <span className="text-sm text-muted-foreground">Unassigned</span>
                   )}
-                </td>
-                <td className="py-3 px-4">
-                  <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={(e) => { e.stopPropagation(); onCall?.(lead); }}
-                        >
-                          <Phone className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Call</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={(e) => { e.stopPropagation(); onWhatsApp?.(lead); }}
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>WhatsApp</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={(e) => { e.stopPropagation(); onEmail?.(lead); }}
-                        >
-                          <Mail className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Email</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={(e) => { e.stopPropagation(); onSendBrochure?.(lead); }}
-                        >
-                          <FileText className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Send Brochure</TooltipContent>
-                    </Tooltip>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground ml-1" />
-                  </div>
                 </td>
               </tr>
             ))}
