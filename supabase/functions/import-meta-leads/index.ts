@@ -138,9 +138,18 @@ serve(async (req) => {
 
         for (const lead of leadsData.data || []) {
           try {
+            // Helper function to convert snake_case/underscore to Title Case
+            const formatFieldName = (name: string): string => {
+              return name
+                .replace(/_/g, ' ')
+                .replace(/\b\w/g, (char) => char.toUpperCase())
+                .replace(/\s+/g, ' ')
+                .trim();
+            };
+
             // Parse lead fields and build form answers for notes
             const fieldData: Record<string, string> = {};
-            const formAnswers: string[] = [];
+            const formAnswers: { question: string; answer: string }[] = [];
             
             for (const field of lead.field_data || []) {
               const fieldName = field.name;
@@ -149,7 +158,10 @@ serve(async (req) => {
               
               // Add all fields to form answers (readable format)
               if (fieldValue) {
-                formAnswers.push(`${fieldName}: ${fieldValue}`);
+                formAnswers.push({
+                  question: formatFieldName(fieldName),
+                  answer: fieldValue
+                });
               }
             }
 
@@ -173,13 +185,34 @@ serve(async (req) => {
               .eq('phone', phone)
               .maybeSingle();
 
-            // Build lead notes with all form answers
+            // Build lead notes with professional Q&A formatting
+            const formattedDate = new Date(lead.created_time).toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            });
+            
+            const formattedAnswers = formAnswers.map(qa => 
+              `• ${qa.question}\n  → ${qa.answer}`
+            ).join('\n\n');
+
             const leadNotes = [
-              `📋 Meta Lead Form: ${form.name}`,
-              `📅 Submitted: ${new Date(lead.created_time).toLocaleString()}`,
-              '',
-              '--- Form Answers ---',
-              ...formAnswers
+              `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+              `📋  META LEAD FORM SUBMISSION`,
+              `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+              ``,
+              `Form: ${form.name}`,
+              `Date: ${formattedDate}`,
+              ``,
+              `────────────────────────────────`,
+              `📝  FORM RESPONSES`,
+              `────────────────────────────────`,
+              ``,
+              formattedAnswers,
+              ``,
+              `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`
             ].join('\n');
 
             if (existing) {
