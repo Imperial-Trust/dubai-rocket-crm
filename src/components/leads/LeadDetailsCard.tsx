@@ -3,6 +3,7 @@ import { Lead } from '@/types/crm';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { formatDistanceToNow } from 'date-fns';
 import {
   User,
@@ -19,12 +20,124 @@ import {
   Link2,
   Bot,
   Pencil,
+  FileText,
+  ClipboardList,
 } from 'lucide-react';
 
 interface LeadDetailsCardProps {
   lead: Lead;
   className?: string;
   onEdit?: () => void;
+}
+
+// Component to parse and render formatted Meta lead notes
+function FormattedNotes({ notes }: { notes: string }) {
+  // Check if this is a Meta Lead Form submission (structured format)
+  const isMetaFormNotes = notes.includes('META LEAD FORM SUBMISSION') || 
+                          notes.includes('FORM RESPONSES');
+  
+  if (!isMetaFormNotes) {
+    // Plain text notes - render as simple paragraph
+    return (
+      <div className="bg-muted/30 rounded-lg p-4 text-sm whitespace-pre-wrap">
+        {notes}
+      </div>
+    );
+  }
+
+  // Parse the structured Meta form notes
+  const lines = notes.split('\n');
+  let formName = '';
+  let formDate = '';
+  const responses: { question: string; answer: string }[] = [];
+  
+  let inResponses = false;
+  let currentQuestion = '';
+  
+  for (const line of lines) {
+    const trimmed = line.trim();
+    
+    // Skip decorative lines
+    if (trimmed.startsWith('━') || trimmed.startsWith('─') || trimmed === '') continue;
+    
+    // Extract form name
+    if (trimmed.startsWith('Form:')) {
+      formName = trimmed.replace('Form:', '').trim();
+      continue;
+    }
+    
+    // Extract date
+    if (trimmed.startsWith('Date:')) {
+      formDate = trimmed.replace('Date:', '').trim();
+      continue;
+    }
+    
+    // Check if we're in the responses section
+    if (trimmed.includes('FORM RESPONSES')) {
+      inResponses = true;
+      continue;
+    }
+    
+    // Skip headers
+    if (trimmed.includes('META LEAD FORM')) continue;
+    
+    // Parse Q&A
+    if (inResponses) {
+      if (trimmed.startsWith('•')) {
+        currentQuestion = trimmed.replace('•', '').trim();
+      } else if (trimmed.startsWith('→') && currentQuestion) {
+        const answer = trimmed.replace('→', '').trim();
+        responses.push({ question: currentQuestion, answer });
+        currentQuestion = '';
+      }
+    }
+  }
+
+  return (
+    <div className="bg-card border border-border/50 rounded-xl overflow-hidden shadow-sm">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-primary/10 to-primary/5 px-4 py-3 border-b border-border/50">
+        <div className="flex items-center gap-2 text-primary mb-1">
+          <FileText className="h-4 w-4" />
+          <span className="text-sm font-semibold uppercase tracking-wide">Meta Lead Form</span>
+        </div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs text-muted-foreground">
+          {formName && <span className="font-medium text-foreground/80">{formName}</span>}
+          {formDate && <span>{formDate}</span>}
+        </div>
+      </div>
+      
+      {/* Responses */}
+      <ScrollArea className="max-h-[280px]">
+        <div className="p-4">
+          <div className="flex items-center gap-2 text-muted-foreground mb-3">
+            <ClipboardList className="h-4 w-4" />
+            <span className="text-xs font-medium uppercase tracking-wider">Form Responses</span>
+          </div>
+          
+          <div className="space-y-3">
+            {responses.map((response, index) => (
+              <div 
+                key={index} 
+                className="bg-muted/40 rounded-lg p-3 transition-colors hover:bg-muted/60"
+              >
+                <p className="text-xs font-medium text-muted-foreground mb-1">
+                  {response.question}
+                </p>
+                <p className="text-sm font-medium text-foreground">
+                  {response.answer}
+                </p>
+              </div>
+            ))}
+          </div>
+          
+          {responses.length === 0 && (
+            <p className="text-sm text-muted-foreground italic">No form responses available</p>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
 }
 
 export function LeadDetailsCard({ lead, className, onEdit }: LeadDetailsCardProps) {
@@ -135,11 +248,11 @@ export function LeadDetailsCard({ lead, className, onEdit }: LeadDetailsCardProp
 
       {/* Notes */}
       {lead.lead_notes && (
-        <div className="space-y-2 border-t pt-4">
+        <div className="space-y-3 border-t pt-4">
           <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
             Notes
           </h3>
-          <p className="text-sm bg-muted/50 p-3 rounded-lg">{lead.lead_notes}</p>
+          <FormattedNotes notes={lead.lead_notes} />
         </div>
       )}
 
