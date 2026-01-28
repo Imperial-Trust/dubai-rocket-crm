@@ -58,10 +58,10 @@ const FreshLeads = () => {
     }
   };
 
-  const handleAssign = async (lead: Lead, agentId: string, agentName: string) => {
+  const handleTransfer = async (lead: Lead, agentId: string, agentName: string) => {
     const updated = await updateLead(lead.id, { assigned_to: agentId });
     if (updated) {
-      toast.success(`Lead assigned to ${agentName}`);
+      toast.success(`Lead transferred to ${agentName}`);
     }
   };
 
@@ -168,7 +168,7 @@ const FreshLeads = () => {
               onCall={handleCall}
               onWhatsApp={handleWhatsApp}
               onEmail={handleEmail}
-              onAssign={handleAssign}
+              onTransfer={handleTransfer}
             />
 
             {filteredLeads.length === 0 && (
