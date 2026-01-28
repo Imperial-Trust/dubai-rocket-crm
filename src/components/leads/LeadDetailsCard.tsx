@@ -99,7 +99,7 @@ function FormattedNotes({ notes }: { notes: string }) {
       <div className="bg-gradient-to-r from-primary/10 to-primary/5 px-4 py-3 border-b border-border/50">
         <div className="flex items-center gap-2 text-primary mb-1">
           <FileText className="h-4 w-4" />
-          <span className="text-sm font-semibold uppercase tracking-wide">Meta Lead Form</span>
+          <span className="text-sm font-semibold uppercase tracking-wide">Lead Q&A</span>
         </div>
         <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-xs text-muted-foreground">
           {formName && <span className="font-medium text-foreground/80">{formName}</span>}
