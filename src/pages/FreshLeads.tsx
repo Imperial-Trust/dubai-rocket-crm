@@ -15,6 +15,7 @@ import { Search, Filter, Plus, RefreshCw, Loader2 } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
 import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
 import { useLeads } from '@/hooks/useLeads';
+import { toast } from 'sonner';
 
 const FreshLeads = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -22,7 +23,7 @@ const FreshLeads = () => {
   const [sourceFilter, setSourceFilter] = useState<LeadSource | 'all'>('all');
   const [addLeadOpen, setAddLeadOpen] = useState(false);
 
-  const { leads, loading, createLead, refetch } = useLeads();
+  const { leads, loading, createLead, updateLead, refetch } = useLeads();
 
   const filteredLeads = leads.filter((lead) => {
     const matchesSearch = lead.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -54,6 +55,13 @@ const FreshLeads = () => {
     const newLead = await createLead(leadData);
     if (newLead) {
       setAddLeadOpen(false);
+    }
+  };
+
+  const handleAssign = async (lead: Lead, agentId: string, agentName: string) => {
+    const updated = await updateLead(lead.id, { assigned_to: agentId });
+    if (updated) {
+      toast.success(`Lead assigned to ${agentName}`);
     }
   };
 
@@ -160,6 +168,7 @@ const FreshLeads = () => {
               onCall={handleCall}
               onWhatsApp={handleWhatsApp}
               onEmail={handleEmail}
+              onAssign={handleAssign}
             />
 
             {filteredLeads.length === 0 && (
