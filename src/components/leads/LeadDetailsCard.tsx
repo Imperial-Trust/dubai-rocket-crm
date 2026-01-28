@@ -108,34 +108,32 @@ function FormattedNotes({ notes }: { notes: string }) {
       </div>
       
       {/* Responses */}
-      <ScrollArea className="h-[280px]" type="always">
-        <div className="p-4">
-          <div className="flex items-center gap-2 text-muted-foreground mb-3">
-            <ClipboardList className="h-4 w-4" />
-            <span className="text-xs font-medium uppercase tracking-wider">Form Responses</span>
-          </div>
-          
-          <div className="space-y-3">
-            {responses.map((response, index) => (
-              <div 
-                key={index} 
-                className="bg-muted/40 rounded-lg p-3 transition-colors hover:bg-muted/60"
-              >
-                <p className="text-xs font-medium text-muted-foreground mb-1">
-                  {response.question}
-                </p>
-                <p className="text-sm font-medium text-foreground">
-                  {response.answer}
-                </p>
-              </div>
-            ))}
-          </div>
-          
-          {responses.length === 0 && (
-            <p className="text-sm text-muted-foreground italic">No form responses available</p>
-          )}
+      <div className="max-h-[300px] overflow-y-auto p-4">
+        <div className="flex items-center gap-2 text-muted-foreground mb-3">
+          <ClipboardList className="h-4 w-4" />
+          <span className="text-xs font-medium uppercase tracking-wider">Form Responses</span>
         </div>
-      </ScrollArea>
+        
+        <div className="space-y-3">
+          {responses.map((response, index) => (
+            <div 
+              key={index} 
+              className="bg-muted/40 rounded-lg p-3 transition-colors hover:bg-muted/60"
+            >
+              <p className="text-xs font-medium text-muted-foreground mb-1">
+                {response.question}
+              </p>
+              <p className="text-sm font-medium text-foreground">
+                {response.answer}
+              </p>
+            </div>
+          ))}
+        </div>
+        
+        {responses.length === 0 && (
+          <p className="text-sm text-muted-foreground italic">No form responses available</p>
+        )}
+      </div>
     </div>
   );
 }
