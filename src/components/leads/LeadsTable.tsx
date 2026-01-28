@@ -1,14 +1,13 @@
 import { cn } from '@/lib/utils';
 import { Lead, LeadStatus } from '@/types/crm';
-import { Phone, MessageCircle, Mail, FileText, Clock, ChevronRight, Bot, UserPlus } from 'lucide-react';
+import { Phone, MessageCircle, Mail, FileText, Clock, ChevronRight, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/hooks/useAuth';
-import { AssignLeadPopover } from './AssignLeadPopover';
+import { TransferLeadPopover } from './TransferLeadPopover';
 
 interface LeadsTableProps {
   leads: Lead[];
@@ -16,7 +15,7 @@ interface LeadsTableProps {
   onWhatsApp?: (lead: Lead) => void;
   onEmail?: (lead: Lead) => void;
   onSendBrochure?: (lead: Lead) => void;
-  onAssign?: (lead: Lead, agentId: string, agentName: string) => void;
+  onTransfer?: (lead: Lead, agentId: string, agentName: string) => void;
   className?: string;
 }
 
@@ -84,11 +83,10 @@ export function LeadsTable({
   onWhatsApp,
   onEmail,
   onSendBrochure,
-  onAssign,
+  onTransfer,
   className,
 }: LeadsTableProps) {
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
 
   const formatBudget = (min?: number, max?: number) => {
     if (!min && !max) return '-';
@@ -208,11 +206,11 @@ export function LeadsTable({
                       </TooltipTrigger>
                       <TooltipContent>Send Brochure</TooltipContent>
                     </Tooltip>
-                    {/* Assign To - Admin only, for unassigned leads */}
-                    {isAdmin && !lead.assigned_to && onAssign && (
-                      <AssignLeadPopover 
+                    {/* Transfer - Available to all users */}
+                    {onTransfer && (
+                      <TransferLeadPopover 
                         lead={lead} 
-                        onAssign={(agentId, agentName) => onAssign(lead, agentId, agentName)} 
+                        onTransfer={(agentId, agentName) => onTransfer(lead, agentId, agentName)} 
                       />
                     )}
                     <ChevronRight className="h-4 w-4 text-muted-foreground ml-1" />
