@@ -21,7 +21,7 @@ serve(async (req) => {
       throw new Error('META_ACCESS_TOKEN not configured');
     }
 
-    const { pageId, formName, debugToken } = await req.json();
+    const { pageId, formName, debugToken, updateExisting } = await req.json();
     
     // Debug mode: check what type of token we have
     if (debugToken) {
@@ -51,6 +51,7 @@ serve(async (req) => {
 
     console.log(`Fetching lead forms for Page ID: ${pageId}`);
     console.log(`Looking for form: ${formName || 'all forms'}`);
+    console.log(`Update existing leads: ${updateExisting ? 'YES' : 'NO'}`);
 
     // First, try to get a page access token from the user token
     const meAccountsUrl = `https://graph.facebook.com/v21.0/me/accounts?access_token=${META_ACCESS_TOKEN}`;
@@ -113,7 +114,9 @@ serve(async (req) => {
     const supabase = createClient(SUPABASE_URL!, SUPABASE_SERVICE_ROLE_KEY!);
     let totalImported = 0;
     let totalSkipped = 0;
+    let totalUpdated = 0;
     const importedLeads: any[] = [];
+    const updatedLeads: any[] = [];
     const errors: string[] = [];
 
     for (const form of targetForms) {
@@ -166,15 +169,9 @@ serve(async (req) => {
             // Check for duplicate by phone
             const { data: existing } = await supabase
               .from('leads')
-              .select('id')
+              .select('id, lead_notes')
               .eq('phone', phone)
               .maybeSingle();
-
-            if (existing) {
-              console.log(`Skipping duplicate lead with phone: ${phone}`);
-              totalSkipped++;
-              continue;
-            }
 
             // Build lead notes with all form answers
             const leadNotes = [
@@ -184,6 +181,34 @@ serve(async (req) => {
               '--- Form Answers ---',
               ...formAnswers
             ].join('\n');
+
+            if (existing) {
+              // If updateExisting flag is set, update the lead_notes
+              if (updateExisting) {
+                const { error: updateError } = await supabase
+                  .from('leads')
+                  .update({ lead_notes: leadNotes })
+                  .eq('id', existing.id);
+
+                if (updateError) {
+                  console.error(`Error updating lead notes:`, updateError);
+                  errors.push(`Update ${phone}: ${updateError.message}`);
+                } else {
+                  console.log(`Updated notes for lead: ${fullName} (${phone})`);
+                  totalUpdated++;
+                  updatedLeads.push({
+                    id: existing.id,
+                    name: fullName,
+                    phone: phone
+                  });
+                }
+              } else {
+                console.log(`Skipping duplicate lead with phone: ${phone}`);
+                totalSkipped++;
+              }
+              continue;
+            }
+
 
             // Insert the lead
             const leadRecord = {
@@ -237,12 +262,15 @@ serve(async (req) => {
       }
     }
 
-    console.log(`Import complete: ${totalImported} imported, ${totalSkipped} skipped`);
+    console.log(`Import complete: ${totalImported} imported, ${totalUpdated} updated, ${totalSkipped} skipped`);
 
     return new Response(JSON.stringify({
       success: true,
-      message: `Successfully imported ${totalImported} leads`,
+      message: updateExisting 
+        ? `Updated ${totalUpdated} leads with form answers`
+        : `Successfully imported ${totalImported} leads`,
       totalImported,
+      totalUpdated,
       totalSkipped,
       formsProcessed: targetForms.map((f: any) => f.name),
       errors: errors.length > 0 ? errors : undefined
