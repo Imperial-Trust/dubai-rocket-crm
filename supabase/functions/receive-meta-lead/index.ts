@@ -126,10 +126,19 @@ serve(async (req: Request) => {
               const leadData = await leadRes.json();
               console.log("[receive-meta-lead] Lead data:", JSON.stringify(leadData));
 
-              // Parse fields
+              // Parse fields and build form answers for notes
               const fields: Record<string, string> = {};
+              const formAnswers: string[] = [];
+              
               for (const f of leadData.field_data || []) {
-                fields[f.name.toLowerCase()] = f.values?.[0] || "";
+                const fieldName = f.name;
+                const fieldValue = f.values?.[0] || "";
+                fields[fieldName.toLowerCase()] = fieldValue;
+                
+                // Add all fields to form answers (readable format)
+                if (fieldValue) {
+                  formAnswers.push(`${fieldName}: ${fieldValue}`);
+                }
               }
 
               const fullName = fields.full_name || fields.name ||
@@ -137,6 +146,18 @@ serve(async (req: Request) => {
                 "Meta Lead";
               const phone = fields.phone_number || fields.phone || fields.mobile || "+0000000000";
               const email = fields.email || null;
+
+              // Build lead notes with all form answers
+              const leadNotes = [
+                `📋 Meta Lead Ads`,
+                `📄 Form ID: ${form_id}`,
+                ad_id ? `📢 Ad ID: ${ad_id}` : null,
+                `📅 Page ID: ${page_id}`,
+                `🔗 Lead ID: ${leadgen_id}`,
+                '',
+                '--- Form Answers ---',
+                ...formAnswers
+              ].filter(Boolean).join('\n');
 
               // Insert lead
               const { data: newLead, error } = await supabase
@@ -149,7 +170,7 @@ serve(async (req: Request) => {
                   source_campaign: `Form: ${form_id}${ad_id ? ` | Ad: ${ad_id}` : ""}`,
                   status: "New",
                   temperature: "Warm",
-                  lead_notes: `Meta Lead Ads\nPage: ${page_id}\nLead ID: ${leadgen_id}`,
+                  lead_notes: leadNotes,
                   language: fields.locale || null,
                   nationality: fields.country || null,
                   preferred_area: fields.city || fields.location || null,

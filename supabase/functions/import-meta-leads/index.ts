@@ -135,10 +135,19 @@ serve(async (req) => {
 
         for (const lead of leadsData.data || []) {
           try {
-            // Parse lead fields
+            // Parse lead fields and build form answers for notes
             const fieldData: Record<string, string> = {};
+            const formAnswers: string[] = [];
+            
             for (const field of lead.field_data || []) {
-              fieldData[field.name.toLowerCase()] = field.values?.[0] || '';
+              const fieldName = field.name;
+              const fieldValue = field.values?.[0] || '';
+              fieldData[fieldName.toLowerCase()] = fieldValue;
+              
+              // Add all fields to form answers (readable format)
+              if (fieldValue) {
+                formAnswers.push(`${fieldName}: ${fieldValue}`);
+              }
             }
 
             const fullName = fieldData['full_name'] || fieldData['name'] || 
@@ -167,6 +176,15 @@ serve(async (req) => {
               continue;
             }
 
+            // Build lead notes with all form answers
+            const leadNotes = [
+              `📋 Meta Lead Form: ${form.name}`,
+              `📅 Submitted: ${new Date(lead.created_time).toLocaleString()}`,
+              '',
+              '--- Form Answers ---',
+              ...formAnswers
+            ].join('\n');
+
             // Insert the lead
             const leadRecord = {
               full_name: fullName,
@@ -177,7 +195,7 @@ serve(async (req) => {
               status: 'New',
               temperature: 'Warm',
               created_at: lead.created_time || new Date().toISOString(),
-              lead_notes: `Imported from Meta Lead Form: ${form.name}`,
+              lead_notes: leadNotes,
             };
 
             const { data: inserted, error: insertError } = await supabase
