@@ -125,7 +125,7 @@ export function LeadTimeline({
                     activityColors[activity.type]
                   )}
                 >
-                  {activity.created_by_type === 'AI' ? (
+                  {(activity.created_by_type || 'System') === 'AI' ? (
                     <Bot className="h-5 w-5" />
                   ) : (
                     <Icon className="h-5 w-5" />
@@ -144,12 +144,12 @@ export function LeadTimeline({
                     )}
                     <Badge
                       variant="outline"
-                      className={cn('text-[10px] px-1.5 py-0', creatorColors[activity.created_by_type])}
+                      className={cn('text-[10px] px-1.5 py-0', creatorColors[activity.created_by_type || 'System'])}
                     >
-                      {activity.created_by_type === 'AI' && <Bot className="h-3 w-3 mr-1" />}
-                      {activity.created_by_type === 'Human' && <User className="h-3 w-3 mr-1" />}
-                      {activity.created_by_type === 'System' && <Zap className="h-3 w-3 mr-1" />}
-                      {activity.created_by_type}
+                      {(activity.created_by_type || 'System') === 'AI' && <Bot className="h-3 w-3 mr-1" />}
+                      {(activity.created_by_type || 'System') === 'Human' && <User className="h-3 w-3 mr-1" />}
+                      {(activity.created_by_type || 'System') === 'System' && <Zap className="h-3 w-3 mr-1" />}
+                      {activity.created_by_type || 'System'}
                     </Badge>
                     {activity.completed && (
                       <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-success/10 text-success border-success/30">
