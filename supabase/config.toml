@@ -14,3 +14,15 @@ verify_jwt = false
 
 [functions.import-meta-leads]
 verify_jwt = false
+
+[functions.ai-voice-call]
+verify_jwt = false
+
+[functions.ai-whatsapp-bot]
+verify_jwt = false
+
+[functions.ai-email-sequence]
+verify_jwt = false
+
+[functions.ai-orchestrator]
+verify_jwt = false

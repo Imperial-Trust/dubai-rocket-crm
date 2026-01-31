@@ -78,6 +78,11 @@ export interface Lead {
   ai_state: AIState;
   ai_last_message_at?: string;
   won_lost_reason?: string;
+  // AI engagement fields
+  last_ai_contact_at?: string;
+  ai_engagement_score?: number;
+  preferred_channel?: string;
+  voice_call_opt_in?: boolean;
   // Joined fields
   assigned_user?: User;
 }

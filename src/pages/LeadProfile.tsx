@@ -10,6 +10,7 @@ import { LogCallDialog, CallLogData } from '@/components/leads/LogCallDialog';
 import { ScheduleCallbackDialog } from '@/components/leads/ScheduleCallbackDialog';
 import { TransferLeadDialog } from '@/components/leads/TransferLeadDialog';
 import { EditLeadDialog } from '@/components/leads/EditLeadDialog';
+import { AIEngagementPanel } from '@/components/leads/AIEngagementPanel';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -345,11 +346,14 @@ const LeadProfile = () => {
 
         {/* Main Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column - Details */}
+          {/* Left Column - Details & AI */}
           <div className="lg:col-span-3 space-y-6">
             <div className="bg-card rounded-xl border p-4">
               <LeadDetailsCard lead={lead} onEdit={() => setEditDialogOpen(true)} />
             </div>
+            
+            {/* AI Engagement Panel */}
+            <AIEngagementPanel lead={lead} onRefresh={() => {}} />
           </div>
 
           {/* Center Column - Actions & Status */}

@@ -64,6 +64,150 @@ export type Database = {
           },
         ]
       }
+      ai_channel_interactions: {
+        Row: {
+          ai_model: string | null
+          call_duration_seconds: number | null
+          channel: string
+          completed_at: string | null
+          created_at: string
+          direction: string
+          elevenlabs_conversation_id: string | null
+          id: string
+          lead_id: string | null
+          metadata: Json | null
+          sentiment: string | null
+          status: string
+          summary: string | null
+          transcript: string | null
+        }
+        Insert: {
+          ai_model?: string | null
+          call_duration_seconds?: number | null
+          channel: string
+          completed_at?: string | null
+          created_at?: string
+          direction: string
+          elevenlabs_conversation_id?: string | null
+          id?: string
+          lead_id?: string | null
+          metadata?: Json | null
+          sentiment?: string | null
+          status?: string
+          summary?: string | null
+          transcript?: string | null
+        }
+        Update: {
+          ai_model?: string | null
+          call_duration_seconds?: number | null
+          channel?: string
+          completed_at?: string | null
+          created_at?: string
+          direction?: string
+          elevenlabs_conversation_id?: string | null
+          id?: string
+          lead_id?: string | null
+          metadata?: Json | null
+          sentiment?: string | null
+          status?: string
+          summary?: string | null
+          transcript?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_channel_interactions_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_email_sequences: {
+        Row: {
+          created_at: string
+          current_step: number
+          id: string
+          lead_id: string | null
+          next_email_at: string | null
+          sequence_type: string
+          status: string
+          total_steps: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          current_step?: number
+          id?: string
+          lead_id?: string | null
+          next_email_at?: string | null
+          sequence_type: string
+          status?: string
+          total_steps?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          current_step?: number
+          id?: string
+          lead_id?: string | null
+          next_email_at?: string | null
+          sequence_type?: string
+          status?: string
+          total_steps?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_email_sequences_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_orchestration_log: {
+        Row: {
+          confidence_score: number | null
+          created_at: string
+          decision: string
+          executed: boolean | null
+          id: string
+          lead_id: string | null
+          reasoning: string | null
+          selected_channel: string | null
+        }
+        Insert: {
+          confidence_score?: number | null
+          created_at?: string
+          decision: string
+          executed?: boolean | null
+          id?: string
+          lead_id?: string | null
+          reasoning?: string | null
+          selected_channel?: string | null
+        }
+        Update: {
+          confidence_score?: number | null
+          created_at?: string
+          decision?: string
+          executed?: boolean | null
+          id?: string
+          lead_id?: string | null
+          reasoning?: string | null
+          selected_channel?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_orchestration_log_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       callbacks: {
         Row: {
           callback_time: string
@@ -126,6 +270,7 @@ export type Database = {
       leads: {
         Row: {
           ai_enabled_override: boolean | null
+          ai_engagement_score: number | null
           ai_state: string | null
           answered_at: string | null
           answered_by: string | null
@@ -141,11 +286,13 @@ export type Database = {
           id: string
           language: string | null
           last_activity_at: string | null
+          last_ai_contact_at: string | null
           lead_notes: string | null
           nationality: string | null
           next_contact_date: string | null
           phone: string
           preferred_area: string | null
+          preferred_channel: string | null
           preferred_unit_type: string | null
           purpose: string | null
           source: string
@@ -154,11 +301,13 @@ export type Database = {
           tags: string[] | null
           temperature: string | null
           updated_at: string
+          voice_call_opt_in: boolean | null
           whatsapp_opt_in: boolean | null
           won_lost_reason: string | null
         }
         Insert: {
           ai_enabled_override?: boolean | null
+          ai_engagement_score?: number | null
           ai_state?: string | null
           answered_at?: string | null
           answered_by?: string | null
@@ -174,11 +323,13 @@ export type Database = {
           id?: string
           language?: string | null
           last_activity_at?: string | null
+          last_ai_contact_at?: string | null
           lead_notes?: string | null
           nationality?: string | null
           next_contact_date?: string | null
           phone: string
           preferred_area?: string | null
+          preferred_channel?: string | null
           preferred_unit_type?: string | null
           purpose?: string | null
           source?: string
@@ -187,11 +338,13 @@ export type Database = {
           tags?: string[] | null
           temperature?: string | null
           updated_at?: string
+          voice_call_opt_in?: boolean | null
           whatsapp_opt_in?: boolean | null
           won_lost_reason?: string | null
         }
         Update: {
           ai_enabled_override?: boolean | null
+          ai_engagement_score?: number | null
           ai_state?: string | null
           answered_at?: string | null
           answered_by?: string | null
@@ -207,11 +360,13 @@ export type Database = {
           id?: string
           language?: string | null
           last_activity_at?: string | null
+          last_ai_contact_at?: string | null
           lead_notes?: string | null
           nationality?: string | null
           next_contact_date?: string | null
           phone?: string
           preferred_area?: string | null
+          preferred_channel?: string | null
           preferred_unit_type?: string | null
           purpose?: string | null
           source?: string
@@ -220,6 +375,7 @@ export type Database = {
           tags?: string[] | null
           temperature?: string | null
           updated_at?: string
+          voice_call_opt_in?: boolean | null
           whatsapp_opt_in?: boolean | null
           won_lost_reason?: string | null
         }
