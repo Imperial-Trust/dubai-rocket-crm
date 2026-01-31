@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { Lead, LeadStatus } from '@/types/crm';
-import { Phone, MessageCircle, Mail, FileText, Clock, ChevronRight, Bot } from 'lucide-react';
+import { Phone, MessageCircle, Mail, FileText, Clock, ChevronRight, Bot, PhoneCall, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -16,6 +16,8 @@ interface LeadsTableProps {
   onEmail?: (lead: Lead) => void;
   onSendBrochure?: (lead: Lead) => void;
   onTransfer?: (lead: Lead, agentId: string, agentName: string) => void;
+  onAICall?: (lead: Lead) => void;
+  onAIWhatsApp?: (lead: Lead) => void;
   className?: string;
 }
 
@@ -84,6 +86,8 @@ export function LeadsTable({
   onEmail,
   onSendBrochure,
   onTransfer,
+  onAICall,
+  onAIWhatsApp,
   className,
 }: LeadsTableProps) {
   const navigate = useNavigate();
@@ -233,24 +237,51 @@ export function LeadsTable({
                   </Badge>
                 </td>
                 <td className="py-3 px-4">
-                  <Tooltip>
-                    <TooltipTrigger>
-                      <div className={cn(
-                        'flex items-center gap-1 px-2 py-1 rounded-md text-xs',
-                        lead.ai_state === 'AIEngaging' && 'bg-accent/10 text-accent',
-                        lead.ai_state === 'TimerRunning' && 'bg-info/10 text-info',
-                        lead.ai_state === 'HumanTookOver' && 'bg-success/10 text-success',
-                        (lead.ai_state === 'Idle' || lead.ai_state === 'Disabled') && 'bg-muted text-muted-foreground',
-                      )}>
-                        <Bot className="h-3 w-3" />
-                        {lead.ai_state === 'AIEngaging' && 'Active'}
-                        {lead.ai_state === 'TimerRunning' && 'Timer'}
-                        {lead.ai_state === 'HumanTookOver' && 'Human'}
-                        {(lead.ai_state === 'Idle' || lead.ai_state === 'Disabled') && 'Off'}
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent>AI State: {lead.ai_state}</TooltipContent>
-                  </Tooltip>
+                  <div className="flex items-center gap-1">
+                    {/* AI Quick Actions */}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-accent hover:text-accent hover:bg-accent/10"
+                          onClick={(e) => { e.stopPropagation(); onAICall?.(lead); }}
+                          disabled={lead.do_not_call || lead.do_not_contact}
+                        >
+                          <PhoneCall className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>AI Voice Call</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-accent hover:text-accent hover:bg-accent/10"
+                          onClick={(e) => { e.stopPropagation(); onAIWhatsApp?.(lead); }}
+                          disabled={lead.do_not_contact || lead.whatsapp_opt_in === false}
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>AI WhatsApp</TooltipContent>
+                    </Tooltip>
+                    {/* AI State Indicator */}
+                    <div className={cn(
+                      'flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px]',
+                      lead.ai_state === 'AIEngaging' && 'bg-accent/10 text-accent',
+                      lead.ai_state === 'TimerRunning' && 'bg-info/10 text-info',
+                      lead.ai_state === 'HumanTookOver' && 'bg-success/10 text-success',
+                      (lead.ai_state === 'Idle' || lead.ai_state === 'Disabled') && 'bg-muted text-muted-foreground',
+                    )}>
+                      <Bot className="h-2.5 w-2.5" />
+                      {lead.ai_state === 'AIEngaging' && 'Active'}
+                      {lead.ai_state === 'TimerRunning' && 'Timer'}
+                      {lead.ai_state === 'HumanTookOver' && 'Human'}
+                      {(lead.ai_state === 'Idle' || lead.ai_state === 'Disabled') && 'Off'}
+                    </div>
+                  </div>
                 </td>
                 <td className="py-3 px-4">
                   {lead.assigned_user ? (
