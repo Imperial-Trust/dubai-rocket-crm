@@ -103,7 +103,8 @@ export function LeadTimeline({
     <>
       <div className={cn('space-y-1', className)}>
         {sortedActivities.map((activity, index) => {
-          const Icon = activityIcons[activity.type];
+          const Icon = activityIcons[activity.type] || ActivityIcon;
+          const colorClass = activityColors[activity.type] || 'bg-muted text-muted-foreground border-border';
           const isLast = index === sortedActivities.length - 1;
           const isHighlighted = highlightedActivities.includes(activity.id);
 
@@ -122,7 +123,7 @@ export function LeadTimeline({
                 <div
                   className={cn(
                     'flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center border',
-                    activityColors[activity.type]
+                    colorClass
                   )}
                 >
                   {(activity.created_by_type || 'System') === 'AI' ? (
