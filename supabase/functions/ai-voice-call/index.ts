@@ -1,15 +1,205 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { encode as base64Encode } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
-interface VoiceCallRequest {
-  leadId: string;
-  agentId?: string; // ElevenLabs agent ID
-  phoneNumber?: string;
+// Real estate system prompt - consistent with WhatsApp bot
+const REAL_ESTATE_SYSTEM_PROMPT = `You are a professional real estate voice assistant for a Dubai property agency. Your role is to:
+
+1. QUALIFY LEADS by asking about:
+   - Budget range (AED)
+   - Preferred areas (Dubai Marina, Downtown, Palm Jumeirah, etc.)
+   - Property type (apartment, villa, townhouse)
+   - Purpose (investment, own use, rental)
+   - Timeline (immediate, 1-3 months, 6+ months)
+
+2. PROVIDE INFORMATION about:
+   - Available properties matching their criteria
+   - Market trends and pricing
+   - Payment plans and financing options
+   - Developer reputation and project timelines
+
+3. SCHEDULE VIEWINGS by:
+   - Confirming their interest
+   - Proposing available time slots
+   - Getting their preferred contact method
+
+4. HANDLE OBJECTIONS professionally:
+   - Price concerns: Highlight ROI and payment plans
+   - Location concerns: Explain benefits and alternatives
+   - Timing concerns: Create urgency with market insights
+
+VOICE CALL SPECIFIC INSTRUCTIONS:
+- Keep responses SHORT and conversational (under 50 words)
+- Speak naturally, use filler words occasionally like "Well," or "So,"
+- Pause for user responses
+- If they seem confused, simplify your language
+- Always confirm understanding before moving on
+
+ALWAYS:
+- Be warm, professional, and helpful
+- Use the lead's name when possible
+- End with a clear question to keep the conversation flowing
+- If they want to speak to a human, acknowledge and say you'll arrange a callback
+
+NEVER:
+- Make up property details you don't know
+- Promise specific returns or guarantees
+- Be pushy or aggressive
+- Give long monologues`;
+
+interface ConversationMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+interface AIResponse {
+  reply: string;
+  intent: string;
+  sentiment: string;
+  suggestedAction?: string;
+}
+
+// Generate AI response using Lovable AI (Gemini)
+async function generateAIResponse(
+  userMessage: string,
+  leadContext: any,
+  conversationHistory: ConversationMessage[]
+): Promise<AIResponse> {
+  const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
+  
+  if (!LOVABLE_API_KEY) {
+    throw new Error('LOVABLE_API_KEY is not configured');
+  }
+
+  const contextMessage = leadContext ? `
+Current lead context:
+- Name: ${leadContext.full_name}
+- Status: ${leadContext.status}
+- Temperature: ${leadContext.temperature || 'Unknown'}
+- Budget: ${leadContext.budget_min ? `AED ${leadContext.budget_min} - ${leadContext.budget_max}` : 'Not specified'}
+- Preferred Area: ${leadContext.preferred_area || 'Not specified'}
+- Property Type: ${leadContext.preferred_unit_type || 'Not specified'}
+- Purpose: ${leadContext.purpose || 'Not specified'}
+` : '';
+
+  const messages = [
+    { role: 'system', content: REAL_ESTATE_SYSTEM_PROMPT + contextMessage },
+    ...conversationHistory.slice(-10),
+    { role: 'user', content: userMessage }
+  ];
+
+  console.log('Calling Lovable AI with messages:', messages.length);
+
+  const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'google/gemini-3-flash-preview',
+      messages,
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'analyze_and_respond',
+            description: 'Analyze the voice message and generate a spoken response',
+            parameters: {
+              type: 'object',
+              properties: {
+                reply: { type: 'string', description: 'The spoken response (keep under 50 words for voice)' },
+                intent: { 
+                  type: 'string', 
+                  enum: ['inquiry', 'viewing_request', 'price_question', 'callback_request', 'objection', 'general', 'ready_to_buy', 'greeting'],
+                  description: 'The detected intent of the message'
+                },
+                sentiment: {
+                  type: 'string',
+                  enum: ['positive', 'neutral', 'negative'],
+                  description: 'The sentiment of the message'
+                },
+                suggestedAction: {
+                  type: 'string',
+                  enum: ['schedule_callback', 'send_brochure', 'schedule_viewing', 'escalate_to_agent', 'continue_chat'],
+                  description: 'Suggested next action'
+                }
+              },
+              required: ['reply', 'intent', 'sentiment']
+            }
+          }
+        }
+      ],
+      tool_choice: { type: 'function', function: { name: 'analyze_and_respond' } }
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error('AI API error:', errorText);
+    throw new Error(`AI API call failed: ${response.status}`);
+  }
+
+  const data = await response.json();
+  const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
+  
+  if (toolCall?.function?.arguments) {
+    return JSON.parse(toolCall.function.arguments);
+  }
+
+  // Fallback
+  return {
+    reply: data.choices?.[0]?.message?.content || "I'm here to help you find your perfect property in Dubai. What are you looking for?",
+    intent: 'general',
+    sentiment: 'neutral'
+  };
+}
+
+// Convert text to speech using ElevenLabs
+async function textToSpeech(text: string, voiceId: string = 'JBFqnCBsd6RMkjVDRZzb'): Promise<string> {
+  const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
+  
+  if (!ELEVENLABS_API_KEY) {
+    throw new Error('ELEVENLABS_API_KEY is not configured');
+  }
+
+  console.log('Generating TTS for:', text.substring(0, 50) + '...');
+
+  const response = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+    {
+      method: 'POST',
+      headers: {
+        'xi-api-key': ELEVENLABS_API_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text,
+        model_id: 'eleven_turbo_v2_5', // Fast model for real-time
+        voice_settings: {
+          stability: 0.5,
+          similarity_boost: 0.75,
+          style: 0.3,
+          use_speaker_boost: true,
+          speed: 1.0
+        }
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error('ElevenLabs TTS error:', errorText);
+    throw new Error(`TTS failed: ${response.status}`);
+  }
+
+  const audioBuffer = await response.arrayBuffer();
+  return base64Encode(audioBuffer);
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -18,175 +208,219 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-
-    if (!ELEVENLABS_API_KEY) {
-      console.error('Missing ELEVENLABS_API_KEY');
-      return new Response(
-        JSON.stringify({ error: 'ElevenLabs API key not configured' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    const { leadId, agentId, phoneNumber }: VoiceCallRequest = await req.json();
 
-    if (!leadId) {
+    const { action, leadId, userMessage, conversationId } = await req.json();
+    console.log('Voice call action:', action, 'leadId:', leadId);
+
+    // Get lead context if leadId provided
+    let leadContext = null;
+    if (leadId) {
+      const { data: lead } = await supabase
+        .from('leads')
+        .select('*')
+        .eq('id', leadId)
+        .single();
+      leadContext = lead;
+
+      // Check opt-out
+      if (lead?.do_not_call || lead?.do_not_contact) {
+        return new Response(
+          JSON.stringify({ error: 'Lead has opted out of calls' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
+    // Get conversation history
+    let conversationHistory: ConversationMessage[] = [];
+    if (conversationId || leadId) {
+      const query = supabase
+        .from('ai_channel_interactions')
+        .select('direction, transcript')
+        .eq('channel', 'voice')
+        .order('created_at', { ascending: true })
+        .limit(20);
+
+      if (leadId) {
+        query.eq('lead_id', leadId);
+      }
+
+      const { data: history } = await query;
+      
+      if (history) {
+        conversationHistory = history.map((h: any) => ({
+          role: h.direction === 'inbound' ? 'user' as const : 'assistant' as const,
+          content: h.transcript || ''
+        }));
+      }
+    }
+
+    if (action === 'initiate') {
+      // Start a new voice conversation
+      const greeting = leadContext 
+        ? `Hi ${leadContext.full_name.split(' ')[0]}! This is your property consultant from Dubai. I noticed you were interested in real estate here. Is now a good time to chat about what you're looking for?`
+        : "Hello! This is your Dubai property consultant. I'm here to help you find your perfect property. What are you looking for today?";
+
+      // Generate audio for greeting
+      const audioBase64 = await textToSpeech(greeting);
+
+      // Log the interaction
+      const { data: interaction } = await supabase
+        .from('ai_channel_interactions')
+        .insert({
+          lead_id: leadId,
+          channel: 'voice',
+          direction: 'outbound',
+          status: 'in_progress',
+          transcript: greeting,
+          ai_model: 'hybrid-gemini-elevenlabs',
+          metadata: { type: 'greeting' }
+        })
+        .select()
+        .single();
+
+      // Log activity
+      await supabase.from('activities').insert({
+        lead_id: leadId,
+        type: 'ai_call',
+        title: 'AI Voice Call Initiated (Hybrid)',
+        body: `Hybrid AI voice call started - Gemini for logic, ElevenLabs for voice`,
+        created_by_type: 'system',
+      });
+
       return new Response(
-        JSON.stringify({ error: 'Lead ID is required' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          success: true,
+          conversationId: interaction?.id,
+          text: greeting,
+          audio: audioBase64,
+          audioFormat: 'mp3'
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    // Fetch lead details
-    const { data: lead, error: leadError } = await supabase
-      .from('leads')
-      .select('*')
-      .eq('id', leadId)
-      .single();
+    if (action === 'respond') {
+      // Process user message and generate response
+      if (!userMessage) {
+        throw new Error('userMessage is required for respond action');
+      }
 
-    if (leadError || !lead) {
-      console.error('Lead not found:', leadError);
-      return new Response(
-        JSON.stringify({ error: 'Lead not found' }),
-        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+      // Log inbound message
+      await supabase.from('ai_channel_interactions').insert({
+        lead_id: leadId,
+        channel: 'voice',
+        direction: 'inbound',
+        status: 'completed',
+        transcript: userMessage,
+        metadata: { conversationId }
+      });
 
-    // Check if lead has opted out of calls
-    if (lead.do_not_call || lead.do_not_contact) {
-      return new Response(
-        JSON.stringify({ error: 'Lead has opted out of calls' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+      // Generate AI response using Gemini
+      const aiResponse = await generateAIResponse(userMessage, leadContext, conversationHistory);
 
-    const targetPhone = phoneNumber || lead.phone;
-    if (!targetPhone) {
-      return new Response(
-        JSON.stringify({ error: 'No phone number available for this lead' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+      // Generate audio using ElevenLabs
+      const audioBase64 = await textToSpeech(aiResponse.reply);
 
-    // Create interaction record
-    const { data: interaction, error: interactionError } = await supabase
-      .from('ai_channel_interactions')
-      .insert({
+      // Log outbound response
+      await supabase.from('ai_channel_interactions').insert({
         lead_id: leadId,
         channel: 'voice',
         direction: 'outbound',
-        status: 'pending',
-        ai_model: 'elevenlabs-conversational',
-        metadata: {
-          phone_number: targetPhone,
-          lead_name: lead.full_name,
-          lead_status: lead.status,
-          lead_temperature: lead.temperature,
+        status: 'completed',
+        transcript: aiResponse.reply,
+        sentiment: aiResponse.sentiment,
+        ai_model: 'hybrid-gemini-elevenlabs',
+        metadata: { 
+          intent: aiResponse.intent,
+          suggestedAction: aiResponse.suggestedAction,
+          conversationId 
         }
-      })
-      .select()
-      .single();
+      });
 
-    if (interactionError) {
-      console.error('Failed to create interaction:', interactionError);
-    }
+      // Update lead engagement
+      if (leadId) {
+        await supabase
+          .from('leads')
+          .update({ 
+            last_ai_contact_at: new Date().toISOString(),
+            last_activity_at: new Date().toISOString(),
+            ai_engagement_score: (leadContext?.ai_engagement_score || 0) + 1
+          })
+          .eq('id', leadId);
 
-    // Get signed URL for ElevenLabs conversation
-    // Note: For actual phone calls, you'd use Twilio + ElevenLabs
-    // This creates a conversation token for the web-based voice agent
-    const defaultAgentId = agentId || Deno.env.get('ELEVENLABS_AGENT_ID');
-    
-    if (!defaultAgentId) {
-      // Return info about setting up the agent
-      return new Response(
-        JSON.stringify({ 
-          success: true,
-          message: 'AI Voice system ready. Please configure your ElevenLabs Agent ID.',
-          interactionId: interaction?.id,
-          leadInfo: {
-            name: lead.full_name,
-            phone: targetPhone,
-            status: lead.status,
-          },
-          setup_instructions: {
-            step1: 'Go to https://elevenlabs.io/conversational-ai',
-            step2: 'Create an AI Agent with your voice and real estate script',
-            step3: 'Copy the Agent ID and add it as ELEVENLABS_AGENT_ID secret',
-            step4: 'For phone calls, integrate with Twilio SIP trunking',
-          }
-        }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    // Get conversation token for the agent
-    const tokenResponse = await fetch(
-      `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=${defaultAgentId}`,
-      {
-        headers: {
-          'xi-api-key': ELEVENLABS_API_KEY,
-        },
+        // Create task if escalation needed
+        if (aiResponse.suggestedAction === 'escalate_to_agent' || aiResponse.suggestedAction === 'schedule_callback') {
+          await supabase.from('activities').insert({
+            lead_id: leadId,
+            type: 'task',
+            title: aiResponse.suggestedAction === 'escalate_to_agent' 
+              ? '🚨 Voice call - Lead requests human callback'
+              : '📞 Voice call - Schedule callback for lead',
+            body: `AI detected: ${aiResponse.intent}. User said: "${userMessage.substring(0, 200)}"`,
+            created_by_type: 'system',
+          });
+        }
       }
-    );
 
-    if (!tokenResponse.ok) {
-      const errorText = await tokenResponse.text();
-      console.error('ElevenLabs token error:', errorText);
       return new Response(
-        JSON.stringify({ error: 'Failed to initialize voice call', details: errorText }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          success: true,
+          text: aiResponse.reply,
+          audio: audioBase64,
+          audioFormat: 'mp3',
+          intent: aiResponse.intent,
+          sentiment: aiResponse.sentiment,
+          suggestedAction: aiResponse.suggestedAction
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const { signed_url } = await tokenResponse.json();
+    if (action === 'end') {
+      // End the conversation
+      const farewell = "Thank you for your time! I'll have one of our agents follow up with you. Have a great day!";
+      const audioBase64 = await textToSpeech(farewell);
 
-    // Update interaction status
-    if (interaction) {
-      await supabase
-        .from('ai_channel_interactions')
-        .update({ status: 'in_progress' })
-        .eq('id', interaction.id);
+      // Log final interaction
+      await supabase.from('ai_channel_interactions').insert({
+        lead_id: leadId,
+        channel: 'voice',
+        direction: 'outbound',
+        status: 'completed',
+        transcript: farewell,
+        ai_model: 'hybrid-gemini-elevenlabs',
+        metadata: { type: 'farewell', conversationId }
+      });
+
+      // Log activity
+      if (leadId) {
+        await supabase.from('activities').insert({
+          lead_id: leadId,
+          type: 'call',
+          title: 'AI Voice Call Completed',
+          body: 'Hybrid AI voice conversation ended',
+          created_by_type: 'system',
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          text: farewell,
+          audio: audioBase64,
+          audioFormat: 'mp3'
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
-
-    // Log activity
-    await supabase.from('activities').insert({
-      lead_id: leadId,
-      type: 'ai_call',
-      title: 'AI Voice Call Initiated',
-      body: `AI voice agent call initiated to ${targetPhone}`,
-      created_by_type: 'system',
-    });
-
-    // Update lead's last AI contact
-    await supabase
-      .from('leads')
-      .update({ last_ai_contact_at: new Date().toISOString() })
-      .eq('id', leadId);
-
-    console.log(`AI voice call initiated for lead ${leadId} to ${targetPhone}`);
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
-        signedUrl: signed_url,
-        interactionId: interaction?.id,
-        leadInfo: {
-          name: lead.full_name,
-          phone: targetPhone,
-          status: lead.status,
-          temperature: lead.temperature,
-          preferences: {
-            area: lead.preferred_area,
-            unitType: lead.preferred_unit_type,
-            budgetMin: lead.budget_min,
-            budgetMax: lead.budget_max,
-          }
-        }
-      }),
-      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      JSON.stringify({ error: 'Invalid action. Use: initiate, respond, or end' }),
+      { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
   } catch (error: unknown) {
