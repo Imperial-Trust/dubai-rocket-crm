@@ -77,7 +77,7 @@ export function AIEngagementPanel({ lead, onRefresh }: AIEngagementPanelProps) {
     setIsLoading('voice');
     try {
       const { data, error } = await supabase.functions.invoke('ai-voice-call', {
-        body: { leadId: lead.id },
+        body: { leadId: lead.id, action: 'initiate' },
       });
 
       if (error) throw error;
