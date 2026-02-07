@@ -96,7 +96,7 @@ serve(async (req) => {
         lead_id: leadId,
         channel: 'voice',
         direction: 'outbound',
-        status: 'initiating',
+        status: 'pending', // Use 'pending' as initial status (matches DB constraint)
         ai_model: 'elevenlabs-twilio',
         metadata: {
           to_number: to,
