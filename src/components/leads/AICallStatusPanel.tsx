@@ -235,23 +235,40 @@ export function AICallStatusPanel({
     }
   };
 
-  const handleStopCall = async () => {
-    if (!interaction?.metadata?.twilio_call_sid) {
-      toast.error('Cannot stop call - no call SID found');
-      return;
-    }
-
+  const handleStopCall = async (graceful: boolean = false) => {
     setIsStopping(true);
     try {
       const { error } = await supabase.functions.invoke('twilio-stop-call', {
-        body: { callSid: interaction.metadata.twilio_call_sid },
+        body: { 
+          callSid: interaction?.metadata?.twilio_call_sid || null,
+          graceful,
+          interactionId: interactionId,
+        },
       });
 
       if (error) throw error;
-      toast.success('Call stopped');
+      toast.success(graceful ? 'Call ending gracefully...' : 'Call stopped');
     } catch (error) {
       console.error('Error stopping call:', error);
       toast.error('Failed to stop call');
+    } finally {
+      setIsStopping(false);
+    }
+  };
+
+  const handleForceDismiss = async () => {
+    setIsStopping(true);
+    try {
+      const { error } = await supabase.functions.invoke('twilio-stop-call', {
+        body: { interactionId },
+      });
+
+      if (error) throw error;
+      toast.success('Panel dismissed');
+      onOpenChange(false);
+    } catch (error) {
+      console.error('Error dismissing:', error);
+      toast.error('Failed to dismiss');
     } finally {
       setIsStopping(false);
     }
@@ -415,19 +432,45 @@ export function AICallStatusPanel({
                 </Button>
               </>
             ) : (
-              <Button
-                variant="destructive"
-                className="flex-1 gap-2"
-                onClick={handleStopCall}
-                disabled={isStopping}
-              >
-                {isStopping ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <PhoneOff className="h-4 w-4" />
-                )}
-                Stop Call
-              </Button>
+              <div className="flex-1 flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-2"
+                    onClick={() => handleStopCall(true)}
+                    disabled={isStopping}
+                  >
+                    {isStopping ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Phone className="h-4 w-4" />
+                    )}
+                    End Politely
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    className="flex-1 gap-2"
+                    onClick={() => handleStopCall(false)}
+                    disabled={isStopping}
+                  >
+                    {isStopping ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <PhoneOff className="h-4 w-4" />
+                    )}
+                    Hang Up
+                  </Button>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs text-muted-foreground"
+                  onClick={handleForceDismiss}
+                  disabled={isStopping}
+                >
+                  Call already ended? Dismiss panel
+                </Button>
+              </div>
             )}
           </div>
         </div>
