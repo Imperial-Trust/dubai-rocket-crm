@@ -12,6 +12,7 @@ import { TransferLeadDialog } from '@/components/leads/TransferLeadDialog';
 import { EditLeadDialog } from '@/components/leads/EditLeadDialog';
 import { AIEngagementPanel } from '@/components/leads/AIEngagementPanel';
 import { AIVoiceCallDialog } from '@/components/leads/AIVoiceCallDialog';
+import { AICallStatusPanel } from '@/components/leads/AICallStatusPanel';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -44,6 +45,9 @@ const LeadProfile = () => {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [aiCallDialogOpen, setAiCallDialogOpen] = useState(false);
   const [aiCallLoading, setAiCallLoading] = useState(false);
+  const [aiCallStatusOpen, setAiCallStatusOpen] = useState(false);
+  const [currentCallInteractionId, setCurrentCallInteractionId] = useState<string | null>(null);
+  const [currentCallVoiceName, setCurrentCallVoiceName] = useState('AI Voice');
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
   
   // User's voice settings
@@ -338,37 +342,54 @@ const LeadProfile = () => {
   const handleStartAICall = async (voiceId: string, voiceName: string) => {
     setAiCallLoading(true);
     try {
-      // Log the AI call initiation
-      await createActivity({
-        lead_id: lead.id,
-        type: 'call',
-        title: `AI Call initiated with ${voiceName} voice`,
-        body: `AI is calling ${lead.full_name} at ${lead.phone}`,
-        completed: false,
-        created_by_type: 'AI',
-        metadata: {
-          voice_id: voiceId,
-          voice_name: voiceName,
-          call_type: 'ai_outbound',
+      // Call the Twilio AI Call edge function
+      const { data, error } = await supabase.functions.invoke('twilio-ai-call', {
+        body: { 
+          leadId: lead.id, 
+          to: lead.phone,
         },
       });
-      
-      // Update lead AI state
-      await updateLead({
-        ai_state: 'AIEngaging',
-        last_ai_contact_at: new Date().toISOString(),
-      });
-      
-      toast.success(`AI calling ${lead.full_name} with ${voiceName} voice...`);
+
+      if (error) throw error;
+
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to initiate call');
+      }
+
+      // Store the interaction ID and open the status panel
+      setCurrentCallInteractionId(data.interactionId || null);
+      setCurrentCallVoiceName(voiceName);
       setAiCallDialogOpen(false);
+      setAiCallStatusOpen(true);
       
-      // TODO: Integrate with actual ElevenLabs/Twilio call initiation
+      toast.success(`AI calling ${lead.full_name}...`);
     } catch (error) {
       console.error('Error starting AI call:', error);
-      toast.error('Failed to start AI call');
+      toast.error(error instanceof Error ? error.message : 'Failed to start AI call');
     } finally {
       setAiCallLoading(false);
     }
+  };
+
+  const handleCallComplete = async (notes: string, status: string) => {
+    // Log the completed call to timeline
+    await createActivity({
+      lead_id: lead.id,
+      type: 'call',
+      title: `AI Call ${status === 'completed' ? 'Completed' : status === 'no_answer' ? 'No Answer' : 'Ended'}`,
+      body: notes || `AI call ended with status: ${status}`,
+      completed: true,
+      created_by_type: 'AI',
+      metadata: {
+        call_type: 'ai_outbound',
+        voice_name: currentCallVoiceName,
+        call_status: status,
+        interaction_id: currentCallInteractionId,
+      },
+    });
+
+    // Reset call state
+    setCurrentCallInteractionId(null);
   };
 
   return (
@@ -596,6 +617,15 @@ const LeadProfile = () => {
         defaultVoiceId={defaultVoiceId}
         onStartCall={handleStartAICall}
         isLoading={aiCallLoading}
+      />
+
+      <AICallStatusPanel
+        open={aiCallStatusOpen}
+        onOpenChange={setAiCallStatusOpen}
+        lead={lead}
+        interactionId={currentCallInteractionId}
+        voiceName={currentCallVoiceName}
+        onCallComplete={handleCallComplete}
       />
     </AppLayout>
   );
