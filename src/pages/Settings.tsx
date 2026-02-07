@@ -23,10 +23,12 @@ import {
   Bot,
   Save,
   Loader2,
+  Mic,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { ChangePasswordDialog } from '@/components/auth/ChangePasswordDialog';
+import { VoiceSettings } from '@/components/settings/VoiceSettings';
 import { supabase } from '@/integrations/supabase/client';
 
 interface ProfileData {
@@ -35,6 +37,8 @@ interface ProfileData {
   phone: string;
   preferred_language: string;
   department_id: string | null;
+  elevenlabs_voice_id: string | null;
+  elevenlabs_voice_name: string | null;
 }
 
 interface Department {
@@ -55,6 +59,8 @@ const Settings = () => {
     phone: '',
     preferred_language: 'English',
     department_id: null,
+    elevenlabs_voice_id: null,
+    elevenlabs_voice_name: null,
   });
 
   const [company, setCompany] = useState({
@@ -123,6 +129,8 @@ const Settings = () => {
             phone: profileResult.data.phone || '',
             preferred_language: profileResult.data.preferred_language || 'English',
             department_id: profileResult.data.department_id,
+            elevenlabs_voice_id: profileResult.data.elevenlabs_voice_id || null,
+            elevenlabs_voice_name: profileResult.data.elevenlabs_voice_name || null,
           });
         } else {
           // If no profile exists, use auth user data as fallback
@@ -250,6 +258,10 @@ const Settings = () => {
             <TabsTrigger value="ai" className="gap-2">
               <Bot className="h-4 w-4" />
               AI Settings
+            </TabsTrigger>
+            <TabsTrigger value="voice" className="gap-2">
+              <Mic className="h-4 w-4" />
+              Voice
             </TabsTrigger>
             <TabsTrigger value="security" className="gap-2">
               <Shield className="h-4 w-4" />
@@ -561,6 +573,32 @@ const Settings = () => {
                 </Button>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          {/* Voice Tab */}
+          <TabsContent value="voice">
+            <VoiceSettings
+              userId={user.id}
+              currentVoiceId={profile.elevenlabs_voice_id}
+              currentVoiceName={profile.elevenlabs_voice_name}
+              onUpdate={() => {
+                // Refetch profile to get updated voice settings
+                supabase
+                  .from('profiles')
+                  .select('elevenlabs_voice_id, elevenlabs_voice_name')
+                  .eq('id', user.id)
+                  .maybeSingle()
+                  .then(({ data }) => {
+                    if (data) {
+                      setProfile((prev) => ({
+                        ...prev,
+                        elevenlabs_voice_id: data.elevenlabs_voice_id,
+                        elevenlabs_voice_name: data.elevenlabs_voice_name,
+                      }));
+                    }
+                  });
+              }}
+            />
           </TabsContent>
 
           {/* Security Tab */}

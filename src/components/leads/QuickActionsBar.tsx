@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 interface QuickActionsBarProps {
   lead: Lead;
   onCall: () => void;
+  onAICall: () => void;
   onWhatsApp: () => void;
   onEmail: () => void;
   onSendBrochure: () => void;
@@ -37,6 +38,7 @@ interface QuickActionsBarProps {
 export function QuickActionsBar({
   lead,
   onCall,
+  onAICall,
   onWhatsApp,
   onEmail,
   onSendBrochure,
@@ -86,7 +88,7 @@ export function QuickActionsBar({
       )}
 
       {/* Primary Actions */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-5 gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -99,6 +101,20 @@ export function QuickActionsBar({
             </Button>
           </TooltipTrigger>
           <TooltipContent>Click to call {lead.phone}</TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="default"
+              className="flex flex-col items-center gap-1 h-auto py-3 bg-primary hover:bg-primary/90"
+              onClick={onAICall}
+            >
+              <Bot className="h-5 w-5" />
+              <span className="text-xs">AI Call</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Let AI call this lead</TooltipContent>
         </Tooltip>
 
         <Tooltip>

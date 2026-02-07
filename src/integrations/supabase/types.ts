@@ -386,6 +386,8 @@ export type Database = {
           avatar_url: string | null
           created_at: string
           department_id: string | null
+          elevenlabs_voice_id: string | null
+          elevenlabs_voice_name: string | null
           email: string
           full_name: string
           id: string
@@ -399,6 +401,8 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           department_id?: string | null
+          elevenlabs_voice_id?: string | null
+          elevenlabs_voice_name?: string | null
           email: string
           full_name: string
           id: string
@@ -412,6 +416,8 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           department_id?: string | null
+          elevenlabs_voice_id?: string | null
+          elevenlabs_voice_name?: string | null
           email?: string
           full_name?: string
           id?: string
