@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LeadDetailsCard } from '@/components/leads/LeadDetailsCard';
@@ -11,6 +11,7 @@ import { ScheduleCallbackDialog } from '@/components/leads/ScheduleCallbackDialo
 import { TransferLeadDialog } from '@/components/leads/TransferLeadDialog';
 import { EditLeadDialog } from '@/components/leads/EditLeadDialog';
 import { AIEngagementPanel } from '@/components/leads/AIEngagementPanel';
+import { AIVoiceCallDialog } from '@/components/leads/AIVoiceCallDialog';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -25,6 +26,7 @@ import { useActivities } from '@/hooks/useActivities';
 import { useCallbacks } from '@/hooks/useCallbacks';
 import { useLead } from '@/hooks/useLeads';
 import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
 
 const LeadProfile = () => {
   const { id } = useParams<{ id: string }>();
@@ -40,7 +42,36 @@ const LeadProfile = () => {
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [aiCallDialogOpen, setAiCallDialogOpen] = useState(false);
+  const [aiCallLoading, setAiCallLoading] = useState(false);
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
+  
+  // User's voice settings
+  const [userVoice, setUserVoice] = useState<{ id: string; name: string } | null>(null);
+  const [defaultVoiceId, setDefaultVoiceId] = useState<string | null>(null);
+  
+  // Fetch user's voice settings
+  useEffect(() => {
+    const fetchVoiceSettings = async () => {
+      if (!user) return;
+      
+      const { data } = await supabase
+        .from('profiles')
+        .select('elevenlabs_voice_id, elevenlabs_voice_name')
+        .eq('id', user.id)
+        .maybeSingle();
+      
+      if (data?.elevenlabs_voice_id) {
+        setUserVoice({
+          id: data.elevenlabs_voice_id,
+          name: data.elevenlabs_voice_name || 'My AI Voice',
+        });
+        setDefaultVoiceId(data.elevenlabs_voice_id);
+      }
+    };
+    
+    fetchVoiceSettings();
+  }, [user]);
 
   // Use database hooks for activities and callbacks
   const { 
@@ -300,6 +331,46 @@ const LeadProfile = () => {
     toast.success('You are now handling this lead');
   };
 
+  const handleAICall = () => {
+    setAiCallDialogOpen(true);
+  };
+
+  const handleStartAICall = async (voiceId: string, voiceName: string) => {
+    setAiCallLoading(true);
+    try {
+      // Log the AI call initiation
+      await createActivity({
+        lead_id: lead.id,
+        type: 'call',
+        title: `AI Call initiated with ${voiceName} voice`,
+        body: `AI is calling ${lead.full_name} at ${lead.phone}`,
+        completed: false,
+        created_by_type: 'AI',
+        metadata: {
+          voice_id: voiceId,
+          voice_name: voiceName,
+          call_type: 'ai_outbound',
+        },
+      });
+      
+      // Update lead AI state
+      await updateLead({
+        ai_state: 'AIEngaging',
+        last_ai_contact_at: new Date().toISOString(),
+      });
+      
+      toast.success(`AI calling ${lead.full_name} with ${voiceName} voice...`);
+      setAiCallDialogOpen(false);
+      
+      // TODO: Integrate with actual ElevenLabs/Twilio call initiation
+    } catch (error) {
+      console.error('Error starting AI call:', error);
+      toast.error('Failed to start AI call');
+    } finally {
+      setAiCallLoading(false);
+    }
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -365,6 +436,7 @@ const LeadProfile = () => {
               <QuickActionsBar
                 lead={lead}
                 onCall={handleCall}
+                onAICall={handleAICall}
                 onWhatsApp={handleWhatsApp}
                 onEmail={handleEmail}
                 onSendBrochure={handleSendBrochure}
@@ -514,6 +586,16 @@ const LeadProfile = () => {
         onSave={async (updates) => {
           await updateLead(updates);
         }}
+      />
+
+      <AIVoiceCallDialog
+        open={aiCallDialogOpen}
+        onOpenChange={setAiCallDialogOpen}
+        lead={lead}
+        userVoice={userVoice}
+        defaultVoiceId={defaultVoiceId}
+        onStartCall={handleStartAICall}
+        isLoading={aiCallLoading}
       />
     </AppLayout>
   );
