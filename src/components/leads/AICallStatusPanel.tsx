@@ -24,7 +24,8 @@ import { cn } from '@/lib/utils';
 
 // Call status types matching Twilio/backend
 type CallStatus = 
-  | 'initiating'
+  | 'pending'      // Initial state when call is being set up
+  | 'initiating'   // Legacy - connecting to phone network
   | 'ringing'
   | 'in_progress'
   | 'completed'
@@ -68,8 +69,15 @@ const statusConfig: Record<CallStatus, {
   bgColor: string;
   description: string;
 }> = {
-  initiating: { 
+  pending: { 
     label: 'Initiating Call', 
+    icon: Loader2, 
+    color: 'text-muted-foreground',
+    bgColor: 'bg-muted',
+    description: 'Setting up the call...'
+  },
+  initiating: { 
+    label: 'Connecting', 
     icon: Loader2, 
     color: 'text-muted-foreground',
     bgColor: 'bg-muted',
@@ -139,12 +147,13 @@ export function AICallStatusPanel({
   const [isSaving, setIsSaving] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
   
-  const currentStatus = interaction?.status || 'initiating';
-  const config = statusConfig[currentStatus];
+  const currentStatus = interaction?.status || 'pending';
+  const config = statusConfig[currentStatus as CallStatus] || statusConfig.pending;
   const StatusIcon = config.icon;
   
   const isCallEnded = ['completed', 'no_answer', 'busy', 'failed', 'canceled'].includes(currentStatus);
   const isCallActive = ['ringing', 'in_progress'].includes(currentStatus);
+  const isInitiating = ['pending', 'initiating'].includes(currentStatus);
 
   // Subscribe to real-time updates for this interaction
   useEffect(() => {
@@ -264,7 +273,7 @@ export function AICallStatusPanel({
               <StatusIcon className={cn(
                 'h-10 w-10',
                 config.color,
-                currentStatus === 'initiating' && 'animate-spin',
+                isInitiating && 'animate-spin',
                 currentStatus === 'ringing' && 'animate-pulse'
               )} />
             </div>
