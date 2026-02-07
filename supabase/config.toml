@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.twilio-recording-webhook]
 verify_jwt = false
+
+[functions.elevenlabs-tts-preview]
+verify_jwt = false
