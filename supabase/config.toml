@@ -26,3 +26,12 @@ verify_jwt = false
 
 [functions.ai-orchestrator]
 verify_jwt = false
+
+[functions.twilio-ai-call]
+verify_jwt = false
+
+[functions.twilio-call-status]
+verify_jwt = false
+
+[functions.twilio-recording-webhook]
+verify_jwt = false
