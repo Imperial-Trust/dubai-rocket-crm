@@ -43,16 +43,26 @@ serve(async (req) => {
           status = 'completed';
           break;
         case 'busy':
+          status = 'busy';
+          break;
         case 'no-answer':
-        case 'canceled':
           status = 'no_answer';
+          break;
+        case 'canceled':
+          status = 'canceled';
           break;
         case 'failed':
           status = 'failed';
           break;
         case 'ringing':
+          status = 'ringing';
+          break;
         case 'in-progress':
           status = 'in_progress';
+          break;
+        case 'initiated':
+        case 'queued':
+          status = 'pending';
           break;
       }
 
