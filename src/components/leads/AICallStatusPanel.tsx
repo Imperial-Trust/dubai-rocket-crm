@@ -145,6 +145,7 @@ export function AICallStatusPanel({
   const [interaction, setInteraction] = useState<CallInteraction | null>(null);
   const [notes, setNotes] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const [elapsedTime, setElapsedTime] = useState(0);
   
   const currentStatus = interaction?.status || 'pending';
@@ -234,6 +235,28 @@ export function AICallStatusPanel({
     }
   };
 
+  const handleStopCall = async () => {
+    if (!interaction?.metadata?.twilio_call_sid) {
+      toast.error('Cannot stop call - no call SID found');
+      return;
+    }
+
+    setIsStopping(true);
+    try {
+      const { error } = await supabase.functions.invoke('twilio-stop-call', {
+        body: { callSid: interaction.metadata.twilio_call_sid },
+      });
+
+      if (error) throw error;
+      toast.success('Call stopped');
+    } catch (error) {
+      console.error('Error stopping call:', error);
+      toast.error('Failed to stop call');
+    } finally {
+      setIsStopping(false);
+    }
+  };
+
   const handleClose = () => {
     if (isCallEnded) {
       // Allow closing after call ends
@@ -241,7 +264,7 @@ export function AICallStatusPanel({
       setNotes('');
     } else {
       // Warn if trying to close during active call
-      toast.warning('Call is still in progress');
+      toast.warning('Call is still in progress. Use Stop Call first.');
     }
   };
 
@@ -392,10 +415,19 @@ export function AICallStatusPanel({
                 </Button>
               </>
             ) : (
-              <div className="flex-1 text-center text-sm text-muted-foreground">
-                <AlertCircle className="h-4 w-4 inline-block mr-1" />
-                Panel will update automatically
-              </div>
+              <Button
+                variant="destructive"
+                className="flex-1 gap-2"
+                onClick={handleStopCall}
+                disabled={isStopping}
+              >
+                {isStopping ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <PhoneOff className="h-4 w-4" />
+                )}
+                Stop Call
+              </Button>
             )}
           </div>
         </div>
