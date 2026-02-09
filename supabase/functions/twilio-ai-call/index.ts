@@ -17,17 +17,11 @@ serve(async (req) => {
   }
 
   try {
-    const TWILIO_ACCOUNT_SID = Deno.env.get('TWILIO_ACCOUNT_SID');
-    const TWILIO_AUTH_TOKEN = Deno.env.get('TWILIO_AUTH_TOKEN');
-    const TWILIO_PHONE_NUMBER = Deno.env.get('TWILIO_PHONE_NUMBER');
     const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
     const ELEVENLABS_AGENT_ID = Deno.env.get('ELEVENLABS_AGENT_ID');
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-    if (!TWILIO_ACCOUNT_SID) throw new Error('TWILIO_ACCOUNT_SID is not configured');
-    if (!TWILIO_AUTH_TOKEN) throw new Error('TWILIO_AUTH_TOKEN is not configured');
-    if (!TWILIO_PHONE_NUMBER) throw new Error('TWILIO_PHONE_NUMBER is not configured');
     if (!ELEVENLABS_API_KEY) throw new Error('ELEVENLABS_API_KEY is not configured');
     if (!ELEVENLABS_AGENT_ID) throw new Error('ELEVENLABS_AGENT_ID is not configured');
 
@@ -71,10 +65,9 @@ serve(async (req) => {
         channel: 'voice',
         direction: 'outbound',
         status: 'pending',
-        ai_model: 'elevenlabs-twilio',
+        ai_model: 'elevenlabs-native',
         metadata: {
           to_number: to,
-          from_number: TWILIO_PHONE_NUMBER,
           lead_name: lead.full_name,
         },
       })
@@ -85,78 +78,62 @@ serve(async (req) => {
       console.error('Failed to log interaction:', interactionError);
     }
 
-    // Build the correct ElevenLabs Twilio outbound WebSocket URL
-    // Format: wss://api.elevenlabs.io/v1/convai/twilio/outbound
-    // With API key and agent_id as stream parameters in TwiML
-    const firstName = lead.full_name?.split(' ')[0] || 'there';
-    const firstMessage = `Hello ${firstName}, this is an AI assistant from Imperial Trust Real Estate. I'm calling to follow up on your property inquiry. How can I help you today?`;
+    console.log('Initiating ElevenLabs outbound call to:', to, 'Agent:', ELEVENLABS_AGENT_ID);
 
-    console.log('Initiating call with ElevenLabs agent:', ELEVENLABS_AGENT_ID);
+    // Use ElevenLabs native Twilio integration API to initiate the outbound call
+    // This is the correct endpoint for outbound calling
+    const elevenLabsResponse = await fetch(
+      `https://api.elevenlabs.io/v1/convai/agents/${ELEVENLABS_AGENT_ID}/initiate-call`,
+      {
+        method: 'POST',
+        headers: {
+          'xi-api-key': ELEVENLABS_API_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          phone_number: to,
+          first_message: `Hello, this is an AI assistant from Imperial Trust Real Estate. I'm calling to follow up on your property inquiry about ${lead.preferred_area || 'Dubai'}. How can I help you today?`,
+        }),
+      }
+    );
 
-    // Create TwiML that connects to ElevenLabs via Media Streams
-    // The correct endpoint for Twilio outbound is the /twilio/outbound path
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Connect>
-    <Stream url="wss://api.elevenlabs.io/v1/convai/twilio/outbound">
-      <Parameter name="xi-api-key" value="${ELEVENLABS_API_KEY}" />
-      <Parameter name="agent_id" value="${ELEVENLABS_AGENT_ID}" />
-      <Parameter name="first_message" value="${firstMessage.replace(/"/g, '&quot;')}" />
-    </Stream>
-  </Connect>
-</Response>`;
-
-    // Initiate outbound call via Twilio
-    const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls.json`;
-    
-    const callParams = new URLSearchParams({
-      To: to,
-      From: TWILIO_PHONE_NUMBER,
-      Twiml: twiml,
-      Record: 'true',
-      RecordingStatusCallback: `${SUPABASE_URL}/functions/v1/twilio-recording-webhook`,
-      StatusCallback: `${SUPABASE_URL}/functions/v1/twilio-call-status`,
-      StatusCallbackEvent: 'initiated ringing answered completed',
-    });
-
-    const twilioResponse = await fetch(twilioUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Basic ' + btoa(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`),
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: callParams.toString(),
-    });
-
-    if (!twilioResponse.ok) {
-      const errorText = await twilioResponse.text();
-      console.error('Twilio API error:', errorText);
+    if (!elevenLabsResponse.ok) {
+      const errorText = await elevenLabsResponse.text();
+      console.error('ElevenLabs API error:', errorText);
       
       if (interaction?.id) {
         await supabase
           .from('ai_channel_interactions')
-          .update({ status: 'failed', metadata: { error: errorText } })
+          .update({ 
+            status: 'failed', 
+            metadata: { 
+              error: errorText,
+              error_code: elevenLabsResponse.status,
+            } 
+          })
           .eq('id', interaction.id);
       }
       
       return new Response(
         JSON.stringify({ error: 'Failed to initiate call', details: errorText }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: elevenLabsResponse.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const callData = await twilioResponse.json();
-    console.log('Twilio call initiated:', callData.sid);
+    const callData = await elevenLabsResponse.json();
+    console.log('ElevenLabs outbound call initiated:', callData);
 
-    // Update interaction with call SID
+    // Update interaction with call details
     if (interaction?.id) {
       await supabase
         .from('ai_channel_interactions')
         .update({ 
           status: 'in_progress',
+          elevenlabs_conversation_id: callData.call_id || callData.conversation_id,
           metadata: { 
-            ...interaction.metadata,
-            twilio_call_sid: callData.sid,
+            to_number: to,
+            lead_name: lead.full_name,
+            elevenlabs_call_id: callData.call_id || callData.conversation_id,
           },
         })
         .eq('id', interaction.id);
@@ -180,9 +157,9 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({ 
         success: true, 
-        callSid: callData.sid,
+        callId: callData.call_id || callData.conversation_id,
         interactionId: interaction?.id,
-        message: 'AI call initiated successfully',
+        message: 'AI call initiated successfully via ElevenLabs',
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
