@@ -73,59 +73,51 @@ serve(async (req) => {
     // Using the ElevenLabs Conversational AI Agent
     const elevenLabsAgentId = Deno.env.get('ELEVENLABS_AGENT_ID');
     
-    let conversationToken = null;
-    if (elevenLabsAgentId) {
-      const tokenResponse = await fetch(
-        `https://api.elevenlabs.io/v1/convai/conversation/token?agent_id=${elevenLabsAgentId}`,
-        {
-          headers: {
-            'xi-api-key': ELEVENLABS_API_KEY,
-          },
-        }
-      );
-      if (tokenResponse.ok) {
-        const tokenData = await tokenResponse.json();
-        conversationToken = tokenData.token;
-      }
+    if (!elevenLabsAgentId) {
+      throw new Error('ELEVENLABS_AGENT_ID is not configured - create an agent at elevenlabs.io');
     }
 
-    // Log the call attempt in ai_channel_interactions
-    const { data: interaction, error: interactionError } = await supabase
-      .from('ai_channel_interactions')
-      .insert({
-        lead_id: leadId,
-        channel: 'voice',
-        direction: 'outbound',
-        status: 'pending', // Use 'pending' as initial status (matches DB constraint)
-        ai_model: 'elevenlabs-twilio',
-        metadata: {
-          to_number: to,
-          from_number: TWILIO_PHONE_NUMBER,
-          lead_name: lead.full_name,
+    // Get a signed URL for the Twilio <-> ElevenLabs WebSocket connection
+    // This is required for private agents and provides secure authentication
+    const signedUrlResponse = await fetch(
+      `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=${elevenLabsAgentId}`,
+      {
+        method: 'GET',
+        headers: {
+          'xi-api-key': ELEVENLABS_API_KEY,
         },
-      })
-      .select()
-      .single();
+      }
+    );
 
-    if (interactionError) {
-      console.error('Failed to log interaction:', interactionError);
+    if (!signedUrlResponse.ok) {
+      const errorText = await signedUrlResponse.text();
+      console.error('Failed to get ElevenLabs signed URL:', errorText);
+      throw new Error(`Failed to get ElevenLabs signed URL: ${signedUrlResponse.status}`);
     }
 
-    // Build TwiML for the call - this will connect to a websocket for ElevenLabs streaming
-    const webhookUrl = `${SUPABASE_URL}/functions/v1/twilio-voice-webhook`;
-    
-    // Create TwiML that starts a media stream for ElevenLabs
+    const signedUrlData = await signedUrlResponse.json();
+    const signedUrl = signedUrlData.signed_url;
+    console.log('Got ElevenLabs signed URL for agent:', elevenLabsAgentId);
+
+    // Build dynamic variables to pass lead context to the ElevenLabs agent
+    const dynamicVariables = {
+      lead_name: lead.full_name || 'there',
+      lead_budget: lead.budget_min ? `AED ${lead.budget_min?.toLocaleString()} - ${lead.budget_max?.toLocaleString()}` : 'not specified',
+      preferred_area: lead.preferred_area || 'Dubai',
+      lead_id: leadId,
+      interaction_id: interaction?.id || '',
+    };
+
+    // Encode variables as query params for the signed URL
+    const varsParam = encodeURIComponent(JSON.stringify(dynamicVariables));
+    const streamUrl = `${signedUrl}${signedUrl.includes('?') ? '&' : '?'}dynamic_variables=${varsParam}`;
+
+    // Create TwiML that starts a media stream to ElevenLabs
+    // The signed URL authenticates the connection - no API key in TwiML
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
-    <Stream url="wss://api.elevenlabs.io/v1/convai/twilio/outbound">
-      <Parameter name="xi-api-key" value="${ELEVENLABS_API_KEY}" />
-      ${elevenLabsAgentId ? `<Parameter name="agent_id" value="${elevenLabsAgentId}" />` : ''}
-      <Parameter name="first_message" value="Hello ${lead.full_name}, this is an AI assistant from Imperial Trust Real Estate. I'm calling to follow up on your property inquiry. How can I help you today?" />
-      <Parameter name="system_prompt" value="You are a professional real estate sales assistant for Imperial Trust Real Estate in Dubai. Be helpful, courteous, and informative. The lead's name is ${lead.full_name}. Their budget is ${lead.budget_min ? `AED ${lead.budget_min} - ${lead.budget_max}` : 'not specified'}. They are interested in ${lead.preferred_area || 'Dubai properties'}. Gather their requirements, answer questions about properties, and try to schedule a viewing or callback with a human agent." />
-      <Parameter name="lead_id" value="${leadId}" />
-      <Parameter name="interaction_id" value="${interaction?.id || ''}" />
-    </Stream>
+    <Stream url="${streamUrl}" />
   </Connect>
 </Response>`;
 
