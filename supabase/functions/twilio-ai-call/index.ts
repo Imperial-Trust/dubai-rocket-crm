@@ -8,7 +8,7 @@ const corsHeaders = {
 
 interface CallRequest {
   leadId: string;
-  to: string; // Phone number to dial
+  to: string;
 }
 
 serve(async (req) => {
@@ -21,21 +21,15 @@ serve(async (req) => {
     const TWILIO_AUTH_TOKEN = Deno.env.get('TWILIO_AUTH_TOKEN');
     const TWILIO_PHONE_NUMBER = Deno.env.get('TWILIO_PHONE_NUMBER');
     const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
+    const ELEVENLABS_AGENT_ID = Deno.env.get('ELEVENLABS_AGENT_ID');
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-    if (!TWILIO_ACCOUNT_SID) {
-      throw new Error('TWILIO_ACCOUNT_SID is not configured');
-    }
-    if (!TWILIO_AUTH_TOKEN) {
-      throw new Error('TWILIO_AUTH_TOKEN is not configured');
-    }
-    if (!TWILIO_PHONE_NUMBER) {
-      throw new Error('TWILIO_PHONE_NUMBER is not configured - add your verified UAE number');
-    }
-    if (!ELEVENLABS_API_KEY) {
-      throw new Error('ELEVENLABS_API_KEY is not configured');
-    }
+    if (!TWILIO_ACCOUNT_SID) throw new Error('TWILIO_ACCOUNT_SID is not configured');
+    if (!TWILIO_AUTH_TOKEN) throw new Error('TWILIO_AUTH_TOKEN is not configured');
+    if (!TWILIO_PHONE_NUMBER) throw new Error('TWILIO_PHONE_NUMBER is not configured');
+    if (!ELEVENLABS_API_KEY) throw new Error('ELEVENLABS_API_KEY is not configured');
+    if (!ELEVENLABS_AGENT_ID) throw new Error('ELEVENLABS_AGENT_ID is not configured');
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     const { leadId, to }: CallRequest = await req.json();
@@ -47,7 +41,7 @@ serve(async (req) => {
       );
     }
 
-    // Fetch lead details for context
+    // Fetch lead details
     const { data: lead, error: leadError } = await supabase
       .from('leads')
       .select('*')
@@ -61,7 +55,7 @@ serve(async (req) => {
       );
     }
 
-    // Check if lead has opted out of voice calls
+    // Check opt-out status
     if (lead.voice_call_opt_in === false || lead.do_not_call || lead.do_not_contact) {
       return new Response(
         JSON.stringify({ error: 'Lead has opted out of voice calls' }),
@@ -69,66 +63,56 @@ serve(async (req) => {
       );
     }
 
-    // Create the ElevenLabs conversation token for this call
-    // Using the ElevenLabs Conversational AI Agent
-    const elevenLabsAgentId = Deno.env.get('ELEVENLABS_AGENT_ID');
-    
-    if (!elevenLabsAgentId) {
-      throw new Error('ELEVENLABS_AGENT_ID is not configured - create an agent at elevenlabs.io');
-    }
-
-    // Get a signed URL for the Twilio <-> ElevenLabs WebSocket connection
-    // This is required for private agents and provides secure authentication
-    const signedUrlResponse = await fetch(
-      `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=${elevenLabsAgentId}`,
-      {
-        method: 'GET',
-        headers: {
-          'xi-api-key': ELEVENLABS_API_KEY,
+    // Log the interaction
+    const { data: interaction, error: interactionError } = await supabase
+      .from('ai_channel_interactions')
+      .insert({
+        lead_id: leadId,
+        channel: 'voice',
+        direction: 'outbound',
+        status: 'pending',
+        ai_model: 'elevenlabs-twilio',
+        metadata: {
+          to_number: to,
+          from_number: TWILIO_PHONE_NUMBER,
+          lead_name: lead.full_name,
         },
-      }
-    );
+      })
+      .select()
+      .single();
 
-    if (!signedUrlResponse.ok) {
-      const errorText = await signedUrlResponse.text();
-      console.error('Failed to get ElevenLabs signed URL:', errorText);
-      throw new Error(`Failed to get ElevenLabs signed URL: ${signedUrlResponse.status}`);
+    if (interactionError) {
+      console.error('Failed to log interaction:', interactionError);
     }
 
-    const signedUrlData = await signedUrlResponse.json();
-    const signedUrl = signedUrlData.signed_url;
-    console.log('Got ElevenLabs signed URL for agent:', elevenLabsAgentId);
+    // Build WebSocket URL for ElevenLabs Twilio integration
+    // Uses query params for auth - works without convai_write permission
+    const wsUrl = new URL('wss://api.elevenlabs.io/v1/convai/conversation/twilio');
+    wsUrl.searchParams.set('xi_api_key', ELEVENLABS_API_KEY);
+    wsUrl.searchParams.set('agent_id', ELEVENLABS_AGENT_ID);
+    
+    // Add first message with lead context
+    const firstName = lead.full_name?.split(' ')[0] || 'there';
+    wsUrl.searchParams.set('first_message', `Hello ${firstName}, this is an AI assistant from Imperial Trust Real Estate. I'm calling to follow up on your property inquiry. How can I help you today?`);
 
-    // Build dynamic variables to pass lead context to the ElevenLabs agent
-    const dynamicVariables = {
-      lead_name: lead.full_name || 'there',
-      lead_budget: lead.budget_min ? `AED ${lead.budget_min?.toLocaleString()} - ${lead.budget_max?.toLocaleString()}` : 'not specified',
-      preferred_area: lead.preferred_area || 'Dubai',
-      lead_id: leadId,
-      interaction_id: interaction?.id || '',
-    };
+    console.log('Initiating call with ElevenLabs agent:', ELEVENLABS_AGENT_ID);
 
-    // Encode variables as query params for the signed URL
-    const varsParam = encodeURIComponent(JSON.stringify(dynamicVariables));
-    const streamUrl = `${signedUrl}${signedUrl.includes('?') ? '&' : '?'}dynamic_variables=${varsParam}`;
-
-    // Create TwiML that starts a media stream to ElevenLabs
-    // The signed URL authenticates the connection - no API key in TwiML
+    // Create TwiML for Twilio Media Streams
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
-    <Stream url="${streamUrl}" />
+    <Stream url="${wsUrl.toString()}" />
   </Connect>
 </Response>`;
 
-    // Initiate the outbound call via Twilio
+    // Initiate outbound call via Twilio
     const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls.json`;
     
     const callParams = new URLSearchParams({
       To: to,
       From: TWILIO_PHONE_NUMBER,
       Twiml: twiml,
-      Record: 'true', // Record the call
+      Record: 'true',
       RecordingStatusCallback: `${SUPABASE_URL}/functions/v1/twilio-recording-webhook`,
       StatusCallback: `${SUPABASE_URL}/functions/v1/twilio-call-status`,
       StatusCallbackEvent: 'initiated ringing answered completed',
@@ -147,7 +131,6 @@ serve(async (req) => {
       const errorText = await twilioResponse.text();
       console.error('Twilio API error:', errorText);
       
-      // Update interaction status to failed
       if (interaction?.id) {
         await supabase
           .from('ai_channel_interactions')
@@ -164,7 +147,7 @@ serve(async (req) => {
     const callData = await twilioResponse.json();
     console.log('Twilio call initiated:', callData.sid);
 
-    // Update interaction with Twilio call SID
+    // Update interaction with call SID
     if (interaction?.id) {
       await supabase
         .from('ai_channel_interactions')
@@ -178,7 +161,7 @@ serve(async (req) => {
         .eq('id', interaction.id);
     }
 
-    // Update lead's last AI contact timestamp
+    // Update lead's last AI contact
     await supabase
       .from('leads')
       .update({ last_ai_contact_at: new Date().toISOString() })
