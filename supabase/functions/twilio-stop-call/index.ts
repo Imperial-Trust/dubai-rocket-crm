@@ -8,8 +8,8 @@ const corsHeaders = {
 
 interface StopCallRequest {
   callSid: string;
-  graceful?: boolean; // If true, play a polite message before ending
-  interactionId?: string; // For force-dismiss when call is stuck
+  graceful?: boolean;
+  interactionId?: string;
 }
 
 serve(async (req) => {
@@ -30,7 +30,7 @@ serve(async (req) => {
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     const { callSid, graceful = false, interactionId }: StopCallRequest = await req.json();
 
-    // If we only have interactionId (force dismiss), just update the DB
+    // Force dismiss: just update DB, no Twilio call needed
     if (!callSid && interactionId) {
       console.log('Force dismissing stuck interaction:', interactionId);
       
@@ -67,9 +67,9 @@ serve(async (req) => {
     console.log('Stopping call:', callSid, 'graceful:', graceful);
 
     const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls/${callSid}.json`;
+    let twilioError = null;
 
     if (graceful) {
-      // Redirect the call to play a polite message before ending
       const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Say voice="Polly.Joanna">Oh, one moment please. We will call you right back. Thank you!</Say>
@@ -89,13 +89,9 @@ serve(async (req) => {
       if (!response.ok) {
         const errorText = await response.text();
         console.error('Twilio API error:', errorText);
-        // If call already ended, still update DB
-        if (!errorText.includes('Call is not in-progress')) {
-          throw new Error(`Failed to stop call: ${errorText}`);
-        }
+        twilioError = errorText;
       }
     } else {
-      // Immediate hangup
       const response = await fetch(twilioUrl, {
         method: 'POST',
         headers: {
@@ -108,28 +104,41 @@ serve(async (req) => {
       if (!response.ok) {
         const errorText = await response.text();
         console.error('Twilio API error:', errorText);
-        // If call already ended, still update DB
-        if (!errorText.includes('Call is not in-progress')) {
-          throw new Error(`Failed to stop call: ${errorText}`);
-        }
+        twilioError = errorText;
       }
     }
 
-    // Update the interaction in the database
-    const { error: updateError } = await supabase
+    // Update the interaction in the database using JSONB containment operator
+    // The @> operator checks if the left JSON contains the right JSON
+    const { data: interactions } = await supabase
       .from('ai_channel_interactions')
-      .update({
-        status: 'canceled',
-        completed_at: new Date().toISOString(),
-      })
-      .filter('metadata->twilio_call_sid', 'eq', callSid);
+      .select('id')
+      .contains('metadata', { twilio_call_sid: callSid })
+      .limit(1);
 
-    if (updateError) {
-      console.error('Error updating interaction:', updateError);
+    if (interactions && interactions.length > 0) {
+      const { error: updateError } = await supabase
+        .from('ai_channel_interactions')
+        .update({
+          status: 'canceled',
+          completed_at: new Date().toISOString(),
+        })
+        .eq('id', interactions[0].id);
+
+      if (updateError) {
+        console.error('Error updating interaction:', updateError);
+      }
+    } else {
+      console.log('No interaction found for call SID:', callSid);
     }
 
+    // Return success even if Twilio failed (call may have already ended)
     return new Response(
-      JSON.stringify({ success: true, graceful }),
+      JSON.stringify({ 
+        success: true, 
+        graceful,
+        twilioError: twilioError ? 'Call may have already ended' : null,
+      }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 

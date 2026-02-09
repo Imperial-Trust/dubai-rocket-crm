@@ -85,23 +85,24 @@ serve(async (req) => {
       console.error('Failed to log interaction:', interactionError);
     }
 
-    // Build WebSocket URL for ElevenLabs Twilio integration
-    // Uses query params for auth - works without convai_write permission
-    const wsUrl = new URL('wss://api.elevenlabs.io/v1/convai/conversation/twilio');
-    wsUrl.searchParams.set('xi_api_key', ELEVENLABS_API_KEY);
-    wsUrl.searchParams.set('agent_id', ELEVENLABS_AGENT_ID);
-    
-    // Add first message with lead context
+    // Build the correct ElevenLabs Twilio outbound WebSocket URL
+    // Format: wss://api.elevenlabs.io/v1/convai/twilio/outbound
+    // With API key and agent_id as stream parameters in TwiML
     const firstName = lead.full_name?.split(' ')[0] || 'there';
-    wsUrl.searchParams.set('first_message', `Hello ${firstName}, this is an AI assistant from Imperial Trust Real Estate. I'm calling to follow up on your property inquiry. How can I help you today?`);
+    const firstMessage = `Hello ${firstName}, this is an AI assistant from Imperial Trust Real Estate. I'm calling to follow up on your property inquiry. How can I help you today?`;
 
     console.log('Initiating call with ElevenLabs agent:', ELEVENLABS_AGENT_ID);
 
-    // Create TwiML for Twilio Media Streams
+    // Create TwiML that connects to ElevenLabs via Media Streams
+    // The correct endpoint for Twilio outbound is the /twilio/outbound path
     const twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect>
-    <Stream url="${wsUrl.toString()}" />
+    <Stream url="wss://api.elevenlabs.io/v1/convai/twilio/outbound">
+      <Parameter name="xi-api-key" value="${ELEVENLABS_API_KEY}" />
+      <Parameter name="agent_id" value="${ELEVENLABS_AGENT_ID}" />
+      <Parameter name="first_message" value="${firstMessage.replace(/"/g, '&quot;')}" />
+    </Stream>
   </Connect>
 </Response>`;
 
