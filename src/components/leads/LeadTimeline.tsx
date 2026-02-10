@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { Activity, ActivityType, CreatedByType } from '@/types/crm';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -32,6 +32,9 @@ import {
   Star,
   Trash2,
   MoreHorizontal,
+  Play,
+  Square,
+  Volume2,
 } from 'lucide-react';
 
 interface LeadTimelineProps {
@@ -81,7 +84,8 @@ export function LeadTimeline({
 }: LeadTimelineProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [activityToDelete, setActivityToDelete] = useState<string | null>(null);
-
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const sortedActivities = [...activities].sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   );
@@ -99,6 +103,31 @@ export function LeadTimeline({
     setActivityToDelete(null);
   };
 
+  const handlePlayRecording = (activityId: string, recordingUrl: string) => {
+    if (playingAudioId === activityId) {
+      // Stop playing
+      audioRef.current?.pause();
+      audioRef.current = null;
+      setPlayingAudioId(null);
+      return;
+    }
+
+    // Stop any current playback
+    audioRef.current?.pause();
+
+    const audio = new Audio(recordingUrl);
+    audio.onended = () => {
+      setPlayingAudioId(null);
+      audioRef.current = null;
+    };
+    audio.onerror = () => {
+      setPlayingAudioId(null);
+      audioRef.current = null;
+    };
+    audio.play();
+    audioRef.current = audio;
+    setPlayingAudioId(activityId);
+  };
   return (
     <>
       <div className={cn('space-y-1', className)}>
@@ -184,6 +213,35 @@ export function LeadTimeline({
                           {String(activity.metadata.scheduled_time)}
                         </Badge>
                       )}
+                    </div>
+                  )}
+
+                  {/* Recording playback button */}
+                  {activity.metadata?.recording_url && (
+                    <div className="mt-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1.5"
+                        onClick={() => handlePlayRecording(activity.id, String(activity.metadata!.recording_url))}
+                      >
+                        {playingAudioId === activity.id ? (
+                          <>
+                            <Square className="h-3 w-3 fill-current" />
+                            Stop Recording
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3 w-3 fill-current" />
+                            Play Recording
+                          </>
+                        )}
+                        {activity.metadata?.recording_duration && (
+                          <span className="text-muted-foreground ml-1">
+                            ({String(activity.metadata.recording_duration)}s)
+                          </span>
+                        )}
+                      </Button>
                     </div>
                   )}
 
