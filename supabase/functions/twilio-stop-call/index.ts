@@ -108,22 +108,31 @@ serve(async (req) => {
       }
     }
 
-    // Update the interaction in the database using JSONB containment operator
-    // The @> operator checks if the left JSON contains the right JSON
-    const { data: interactions } = await supabase
-      .from('ai_channel_interactions')
-      .select('id')
-      .contains('metadata', { twilio_call_sid: callSid })
-      .limit(1);
+    // Try to find interaction by callSid in metadata or by interactionId
+    let targetInteractionId: string | null = null;
 
-    if (interactions && interactions.length > 0) {
+    if (interactionId) {
+      targetInteractionId = interactionId;
+    } else {
+      const { data: interactions } = await supabase
+        .from('ai_channel_interactions')
+        .select('id')
+        .contains('metadata', { twilio_call_sid: callSid })
+        .limit(1);
+
+      if (interactions && interactions.length > 0) {
+        targetInteractionId = interactions[0].id;
+      }
+    }
+
+    if (targetInteractionId) {
       const { error: updateError } = await supabase
         .from('ai_channel_interactions')
         .update({
           status: 'canceled',
           completed_at: new Date().toISOString(),
         })
-        .eq('id', interactions[0].id);
+        .eq('id', targetInteractionId);
 
       if (updateError) {
         console.error('Error updating interaction:', updateError);

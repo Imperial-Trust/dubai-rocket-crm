@@ -238,7 +238,7 @@ export function AICallStatusPanel({
   const handleStopCall = async (graceful: boolean = false) => {
     setIsStopping(true);
     try {
-      const { error } = await supabase.functions.invoke('twilio-stop-call', {
+      const { data, error } = await supabase.functions.invoke('twilio-stop-call', {
         body: { 
           callSid: interaction?.metadata?.twilio_call_sid || null,
           graceful,
@@ -248,9 +248,12 @@ export function AICallStatusPanel({
 
       if (error) throw error;
       toast.success(graceful ? 'Call ending gracefully...' : 'Call stopped');
+      
+      // Manually update local state since realtime may not fire fast enough
+      setInteraction(prev => prev ? { ...prev, status: 'canceled' as CallStatus, completed_at: new Date().toISOString() } : prev);
     } catch (error) {
       console.error('Error stopping call:', error);
-      toast.error('Failed to stop call');
+      toast.error('Failed to stop call. Use "Dismiss panel" below.');
     } finally {
       setIsStopping(false);
     }
@@ -264,11 +267,16 @@ export function AICallStatusPanel({
       });
 
       if (error) throw error;
+      
+      // Immediately update local state and close
+      setInteraction(prev => prev ? { ...prev, status: 'failed' as CallStatus, completed_at: new Date().toISOString() } : prev);
       toast.success('Panel dismissed');
       onOpenChange(false);
     } catch (error) {
       console.error('Error dismissing:', error);
-      toast.error('Failed to dismiss');
+      // Force close anyway - the user wants to dismiss
+      toast.warning('Could not update backend, but closing panel');
+      onOpenChange(false);
     } finally {
       setIsStopping(false);
     }
