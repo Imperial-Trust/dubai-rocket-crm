@@ -6,6 +6,65 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
+async function fetchElevenLabsConversation(conversationId: string, apiKey: string) {
+  try {
+    console.log('Fetching ElevenLabs conversation:', conversationId);
+    const response = await fetch(
+      `https://api.elevenlabs.io/v1/convai/conversations/${conversationId}`,
+      {
+        headers: { 'xi-api-key': apiKey },
+      }
+    );
+
+    if (!response.ok) {
+      console.error('ElevenLabs conversation fetch failed:', response.status);
+      return null;
+    }
+
+    const data = await response.json();
+    console.log('ElevenLabs conversation data received');
+    return data;
+  } catch (err) {
+    console.error('Error fetching ElevenLabs conversation:', err);
+    return null;
+  }
+}
+
+function buildTranscriptText(transcript: any[]): string {
+  if (!transcript || !Array.isArray(transcript)) return '';
+  return transcript
+    .map((msg: any) => {
+      const role = msg.role === 'agent' ? 'AI' : 'Client';
+      return `${role}: ${msg.message}`;
+    })
+    .join('\n');
+}
+
+function buildSummaryBody(conversationData: any, callDuration: string | null): string {
+  const parts: string[] = [];
+
+  // Use the analysis summary if available
+  const analysis = conversationData?.analysis;
+  if (analysis?.call_successful !== undefined) {
+    parts.push(`Call successful: ${analysis.call_successful ? 'Yes' : 'No'}`);
+  }
+  if (analysis?.transcript_summary) {
+    parts.push(`Summary: ${analysis.transcript_summary}`);
+  }
+  if (analysis?.data_collection_results && Object.keys(analysis.data_collection_results).length > 0) {
+    const collected = Object.entries(analysis.data_collection_results)
+      .map(([key, val]: [string, any]) => `• ${key}: ${val.value || 'N/A'}`)
+      .join('\n');
+    parts.push(`Data collected:\n${collected}`);
+  }
+
+  if (callDuration) {
+    parts.push(`Duration: ${callDuration}s`);
+  }
+
+  return parts.join('\n\n') || 'Call completed - summary unavailable.';
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -14,6 +73,7 @@ serve(async (req) => {
   try {
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // Twilio sends form data
@@ -66,17 +126,39 @@ serve(async (req) => {
           break;
       }
 
+      // For completed calls, fetch the conversation summary from ElevenLabs
+      let conversationData = null;
+      let transcriptText = '';
+      let summaryText = '';
+      const conversationId = interaction.elevenlabs_conversation_id || interaction.metadata?.elevenlabs_conversation_id;
+
+      if (callStatus === 'completed' && conversationId && ELEVENLABS_API_KEY) {
+        // Wait a few seconds for ElevenLabs to finalize the conversation analysis
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        
+        conversationData = await fetchElevenLabsConversation(conversationId, ELEVENLABS_API_KEY);
+        
+        if (conversationData) {
+          transcriptText = buildTranscriptText(conversationData.transcript);
+          summaryText = buildSummaryBody(conversationData, callDuration);
+        }
+      }
+
       await supabase
         .from('ai_channel_interactions')
         .update({
           status,
           call_duration_seconds: callDuration ? parseInt(callDuration, 10) : null,
           completed_at: callStatus === 'completed' ? new Date().toISOString() : null,
+          transcript: transcriptText || interaction.transcript,
+          summary: summaryText || interaction.summary,
+          sentiment: conversationData?.analysis?.user_sentiment || interaction.sentiment,
           metadata: {
             ...interaction.metadata,
             twilio_status: callStatus,
             to,
             from,
+            ...(conversationData?.analysis ? { elevenlabs_analysis: conversationData.analysis } : {}),
           },
         })
         .eq('id', interaction.id);
@@ -86,12 +168,22 @@ serve(async (req) => {
         const statusEmoji = callStatus === 'completed' ? '✅' : '❌';
         const durationText = callDuration ? ` (${callDuration}s)` : '';
         
+        // For completed calls, include the AI summary in the activity
+        const activityBody = callStatus === 'completed' && summaryText
+          ? summaryText
+          : `Call to ${to} ended with status: ${callStatus}`;
+
         await supabase.from('activities').insert({
           lead_id: interaction.lead_id,
           type: 'call',
           title: `${statusEmoji} AI Call ${callStatus}${durationText}`,
-          body: `Call to ${to} ended with status: ${callStatus}`,
+          body: activityBody,
           created_by_type: 'AI',
+          metadata: {
+            ...(callDuration ? { duration: `${callDuration}s` } : {}),
+            ...(conversationData?.analysis?.user_sentiment ? { outcome: `Sentiment: ${conversationData.analysis.user_sentiment}` } : {}),
+            ...(conversationData?.analysis?.call_successful !== undefined ? { call_successful: conversationData.analysis.call_successful } : {}),
+          },
         });
       }
     }
