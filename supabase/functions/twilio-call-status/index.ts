@@ -76,22 +76,72 @@ serve(async (req) => {
     const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-    // Twilio sends form data
-    const formData = await req.formData();
-    const callSid = formData.get('CallSid') as string;
-    const callStatus = formData.get('CallStatus') as string;
-    const callDuration = formData.get('CallDuration') as string;
-    const to = formData.get('To') as string;
-    const from = formData.get('From') as string;
+    // Detect payload format: ElevenLabs sends JSON, Twilio sends form data
+    const contentType = req.headers.get('content-type') || '';
+    let callSid: string | null = null;
+    let callStatus: string | null = null;
+    let callDuration: string | null = null;
+    let to: string | null = null;
+    let from: string | null = null;
+    let elevenLabsPayload: any = null;
+    let conversationIdFromWebhook: string | null = null;
 
-    console.log('Call status update:', { callSid, callStatus, callDuration });
+    if (contentType.includes('application/json')) {
+      // ElevenLabs post-call webhook (JSON)
+      const jsonBody = await req.json();
+      console.log('ElevenLabs post-call webhook received:', JSON.stringify(jsonBody).substring(0, 500));
+      
+      conversationIdFromWebhook = jsonBody.conversation_id || jsonBody.id;
+      elevenLabsPayload = jsonBody;
+      
+      // Map ElevenLabs status to call status
+      const elStatus = jsonBody.status || jsonBody.call_status;
+      if (elStatus === 'done' || elStatus === 'completed' || elStatus === 'ended') {
+        callStatus = 'completed';
+      } else if (elStatus === 'failed') {
+        callStatus = 'failed';
+      } else {
+        callStatus = elStatus || 'completed';
+      }
+      
+      // Extract duration if available
+      if (jsonBody.metadata?.call_duration_secs) {
+        callDuration = String(Math.round(jsonBody.metadata.call_duration_secs));
+      } else if (jsonBody.call_duration_secs) {
+        callDuration = String(Math.round(jsonBody.call_duration_secs));
+      }
+    } else {
+      // Twilio sends form data
+      const formData = await req.formData();
+      callSid = formData.get('CallSid') as string;
+      callStatus = formData.get('CallStatus') as string;
+      callDuration = formData.get('CallDuration') as string;
+      to = formData.get('To') as string;
+      from = formData.get('From') as string;
+    }
 
-    // Find the interaction by call SID
-    const { data: interactions } = await supabase
-      .from('ai_channel_interactions')
-      .select('*')
-      .filter('metadata->twilio_call_sid', 'eq', callSid)
-      .limit(1);
+    console.log('Call status update:', { callSid, callStatus, callDuration, conversationIdFromWebhook });
+
+    // Find the interaction by call SID or conversation ID
+    let interactions: any[] | null = null;
+    
+    if (conversationIdFromWebhook) {
+      const { data } = await supabase
+        .from('ai_channel_interactions')
+        .select('*')
+        .eq('elevenlabs_conversation_id', conversationIdFromWebhook)
+        .limit(1);
+      interactions = data;
+    }
+    
+    if ((!interactions || interactions.length === 0) && callSid) {
+      const { data } = await supabase
+        .from('ai_channel_interactions')
+        .select('*')
+        .filter('metadata->twilio_call_sid', 'eq', callSid)
+        .limit(1);
+      interactions = data;
+    }
 
     const interaction = interactions?.[0];
 
@@ -130,10 +180,16 @@ serve(async (req) => {
       let conversationData = null;
       let transcriptText = '';
       let summaryText = '';
-      const conversationId = interaction.elevenlabs_conversation_id || interaction.metadata?.elevenlabs_conversation_id;
+      const conversationId = conversationIdFromWebhook || interaction.elevenlabs_conversation_id || interaction.metadata?.elevenlabs_conversation_id;
 
-      if (callStatus === 'completed' && conversationId && ELEVENLABS_API_KEY) {
-        // Wait a few seconds for ElevenLabs to finalize the conversation analysis
+      // If we got data directly from ElevenLabs post-call webhook, use it
+      if (elevenLabsPayload?.analysis || elevenLabsPayload?.transcript) {
+        conversationData = elevenLabsPayload;
+        transcriptText = buildTranscriptText(conversationData.transcript);
+        summaryText = buildSummaryBody(conversationData, callDuration);
+        console.log('Using data from ElevenLabs post-call webhook directly');
+      } else if (callStatus === 'completed' && conversationId && ELEVENLABS_API_KEY) {
+        // Fallback: fetch from ElevenLabs API
         await new Promise(resolve => setTimeout(resolve, 5000));
         
         conversationData = await fetchElevenLabsConversation(conversationId, ELEVENLABS_API_KEY);
