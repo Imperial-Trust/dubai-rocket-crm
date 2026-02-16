@@ -460,6 +460,7 @@ export type Database = {
           full_name: string
           id: string
           is_active: boolean
+          personal_email: string | null
           phone: string | null
           preferred_language: string | null
           sender_email: string | null
@@ -476,6 +477,7 @@ export type Database = {
           full_name: string
           id: string
           is_active?: boolean
+          personal_email?: string | null
           phone?: string | null
           preferred_language?: string | null
           sender_email?: string | null
@@ -492,6 +494,7 @@ export type Database = {
           full_name?: string
           id?: string
           is_active?: boolean
+          personal_email?: string | null
           phone?: string | null
           preferred_language?: string | null
           sender_email?: string | null

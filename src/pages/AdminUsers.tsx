@@ -78,6 +78,7 @@ const AdminUsers = () => {
   // Form state
   const [formFullName, setFormFullName] = useState('');
   const [formEmail, setFormEmail] = useState('');
+  const [formPersonalEmail, setFormPersonalEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
   const [formDepartment, setFormDepartment] = useState('');
   const [formLanguage, setFormLanguage] = useState('English');
@@ -159,6 +160,7 @@ const AdminUsers = () => {
           department_id: formDepartment || undefined,
           preferred_language: formLanguage,
           role: formRole,
+          personal_email: formPersonalEmail || undefined,
         },
       });
 
@@ -180,6 +182,7 @@ const AdminUsers = () => {
       // Reset form
       setFormFullName('');
       setFormEmail('');
+      setFormPersonalEmail('');
       setFormPhone('');
       setFormDepartment('');
       setFormLanguage('English');
@@ -382,14 +385,28 @@ const AdminUsers = () => {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="email">Email *</Label>
+              <Label htmlFor="email">Login Email (@imperialtrust.ae) *</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="john@company.com"
+                placeholder="name@imperialtrust.ae"
                 value={formEmail}
                 onChange={(e) => setFormEmail(e.target.value)}
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="personal-email">Personal Email (for invitation & password resets)</Label>
+              <Input
+                id="personal-email"
+                type="email"
+                placeholder="john@gmail.com"
+                value={formPersonalEmail}
+                onChange={(e) => setFormPersonalEmail(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Login credentials will be sent to this email
+              </p>
             </div>
             
             <div className="space-y-2">
@@ -483,6 +500,9 @@ const AdminUsers = () => {
             <div className="p-4 bg-success/5 border border-success/20 rounded-lg text-center">
               <p className="text-sm text-muted-foreground mb-2">
                 The new team member can now log in and will be prompted to set a new password.
+              </p>
+              <p className="text-sm font-medium text-success">
+                ✉️ An invitation email with login details has been sent to their personal email.
               </p>
             </div>
             
