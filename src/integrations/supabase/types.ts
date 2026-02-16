@@ -457,6 +457,7 @@ export type Database = {
           elevenlabs_voice_id: string | null
           elevenlabs_voice_name: string | null
           email: string
+          email_signature: string | null
           full_name: string
           id: string
           is_active: boolean
@@ -474,6 +475,7 @@ export type Database = {
           elevenlabs_voice_id?: string | null
           elevenlabs_voice_name?: string | null
           email: string
+          email_signature?: string | null
           full_name: string
           id: string
           is_active?: boolean
@@ -491,6 +493,7 @@ export type Database = {
           elevenlabs_voice_id?: string | null
           elevenlabs_voice_name?: string | null
           email?: string
+          email_signature?: string | null
           full_name?: string
           id?: string
           is_active?: boolean

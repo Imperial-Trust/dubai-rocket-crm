@@ -24,6 +24,7 @@ import {
   Save,
   Loader2,
   Mic,
+  Mail,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
@@ -39,6 +40,7 @@ interface ProfileData {
   department_id: string | null;
   elevenlabs_voice_id: string | null;
   elevenlabs_voice_name: string | null;
+  email_signature: string;
 }
 
 interface Department {
@@ -61,6 +63,7 @@ const Settings = () => {
     department_id: null,
     elevenlabs_voice_id: null,
     elevenlabs_voice_name: null,
+    email_signature: '',
   });
 
   const [company, setCompany] = useState({
@@ -131,6 +134,7 @@ const Settings = () => {
             department_id: profileResult.data.department_id,
             elevenlabs_voice_id: profileResult.data.elevenlabs_voice_id || null,
             elevenlabs_voice_name: profileResult.data.elevenlabs_voice_name || null,
+            email_signature: (profileResult.data as any).email_signature || '',
           });
         } else {
           // If no profile exists, use auth user data as fallback
@@ -262,6 +266,10 @@ const Settings = () => {
             <TabsTrigger value="voice" className="gap-2">
               <Mic className="h-4 w-4" />
               Voice
+            </TabsTrigger>
+            <TabsTrigger value="email-settings" className="gap-2">
+              <Mail className="h-4 w-4" />
+              Email
             </TabsTrigger>
             <TabsTrigger value="security" className="gap-2">
               <Shield className="h-4 w-4" />
@@ -599,6 +607,70 @@ const Settings = () => {
                   });
               }}
             />
+          </TabsContent>
+
+          {/* Email Settings Tab */}
+          <TabsContent value="email-settings">
+            <Card>
+              <CardHeader>
+                <CardTitle>Email Settings</CardTitle>
+                <CardDescription>Configure your email signature and preferences</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="email-signature">Email Signature</Label>
+                  <p className="text-xs text-muted-foreground">
+                    This signature will be automatically appended to every email you send. You can use HTML for formatting.
+                  </p>
+                  <textarea
+                    id="email-signature"
+                    className="w-full min-h-[150px] rounded-md border bg-background px-3 py-2 text-sm font-mono"
+                    value={profile.email_signature}
+                    onChange={(e) => setProfile(prev => ({ ...prev, email_signature: e.target.value }))}
+                    placeholder={`<p><strong>Your Name</strong></p>\n<p>Sales Agent | Imperial Trust Real Estate</p>\n<p>📞 +971 50 123 4567</p>\n<p>🌐 imperialtrust.ae</p>`}
+                  />
+                </div>
+
+                {profile.email_signature && (
+                  <div className="space-y-2">
+                    <Label>Preview</Label>
+                    <div className="rounded-lg border p-4 bg-muted/30">
+                      <div
+                        className="text-sm"
+                        dangerouslySetInnerHTML={{ __html: profile.email_signature }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <Button
+                  onClick={async () => {
+                    if (!user) return;
+                    setSaving(true);
+                    try {
+                      const { error } = await supabase
+                        .from('profiles')
+                        .update({ email_signature: profile.email_signature || null } as any)
+                        .eq('id', user.id);
+                      if (error) throw error;
+                      toast.success('Email signature saved');
+                    } catch (error) {
+                      toast.error('Failed to save email signature');
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                  disabled={saving}
+                >
+                  {saving ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Save Signature
+                </Button>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           {/* Security Tab */}
