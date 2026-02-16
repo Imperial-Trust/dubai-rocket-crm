@@ -92,11 +92,14 @@ serve(async (req) => {
       const jsonBody = await req.json();
       console.log('ElevenLabs post-call webhook received:', JSON.stringify(jsonBody).substring(0, 500));
       
-      conversationIdFromWebhook = jsonBody.conversation_id || jsonBody.id;
-      elevenLabsPayload = jsonBody;
+      // ElevenLabs wraps payload in a "data" field: { type, event_timestamp, data: { ... } }
+      const payload = jsonBody.data || jsonBody;
+      
+      conversationIdFromWebhook = payload.conversation_id || payload.id;
+      elevenLabsPayload = payload;
       
       // Map ElevenLabs status to call status
-      const elStatus = jsonBody.status || jsonBody.call_status;
+      const elStatus = payload.status || payload.call_status;
       if (elStatus === 'done' || elStatus === 'completed' || elStatus === 'ended') {
         callStatus = 'completed';
       } else if (elStatus === 'failed') {
@@ -106,10 +109,10 @@ serve(async (req) => {
       }
       
       // Extract duration if available
-      if (jsonBody.metadata?.call_duration_secs) {
-        callDuration = String(Math.round(jsonBody.metadata.call_duration_secs));
-      } else if (jsonBody.call_duration_secs) {
-        callDuration = String(Math.round(jsonBody.call_duration_secs));
+      if (payload.metadata?.call_duration_secs) {
+        callDuration = String(Math.round(payload.metadata.call_duration_secs));
+      } else if (payload.call_duration_secs) {
+        callDuration = String(Math.round(payload.call_duration_secs));
       }
     } else {
       // Twilio sends form data
