@@ -14,6 +14,7 @@ import {
 import { Search, Filter, Plus, RefreshCw, Loader2 } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
 import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
+import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
 import { useLeads } from '@/hooks/useLeads';
 import { toast } from 'sonner';
 
@@ -22,6 +23,7 @@ const FreshLeads = () => {
   const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<LeadSource | 'all'>('all');
   const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const [emailLead, setEmailLead] = useState<Lead | null>(null);
 
   const { leads, loading, createLead, updateLead, refetch } = useLeads();
 
@@ -47,7 +49,9 @@ const FreshLeads = () => {
 
   const handleEmail = (lead: Lead) => {
     if (lead.email) {
-      window.open(`mailto:${lead.email}`, '_self');
+      setEmailLead(lead);
+    } else {
+      toast.error('This lead has no email address');
     }
   };
 
@@ -201,6 +205,14 @@ const FreshLeads = () => {
           onOpenChange={setAddLeadOpen}
           onLeadAdded={handleAddLead}
         />
+
+        {emailLead && (
+          <ComposeEmailDialog
+            open={!!emailLead}
+            onOpenChange={(open) => { if (!open) setEmailLead(null); }}
+            lead={emailLead}
+          />
+        )}
       </div>
     </AppLayout>
   );
