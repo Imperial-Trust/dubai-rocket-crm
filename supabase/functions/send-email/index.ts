@@ -18,6 +18,8 @@ interface EmailRequest {
   from?: string;
   leadId?: string;
   templateType?: "callback_reminder" | "follow_up" | "welcome" | "custom";
+  inReplyTo?: string;
+  threadId?: string;
 }
 
 const getEmailTemplate = (templateType: string, data: Record<string, any>) => {
@@ -72,7 +74,6 @@ const getEmailTemplate = (templateType: string, data: Record<string, any>) => {
 const handler = async (req: Request): Promise<Response> => {
   console.log("Send email function called");
 
-  // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -88,7 +89,11 @@ const handler = async (req: Request): Promise<Response> => {
       }
     );
 
-    // Verify user is authenticated
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
     const {
       data: { user },
       error: authError,
@@ -114,7 +119,6 @@ const handler = async (req: Request): Promise<Response> => {
       text: body.text,
     };
 
-    // If using a template, generate the content
     if (body.templateType && body.templateType !== "custom") {
       const template = getEmailTemplate(body.templateType, body as any);
       if (template) {
@@ -135,22 +139,58 @@ const handler = async (req: Request): Promise<Response> => {
       emailPayload.text = emailContent.text;
     }
     
-    // Ensure at least one content type is provided
     if (!emailPayload.html && !emailPayload.text) {
       emailPayload.text = "No content provided";
     }
 
-    const emailResponse = await resend.emails.send(emailPayload as any);
+    // Add reply-to headers if replying
+    if (body.inReplyTo) {
+      emailPayload.headers = {
+        "In-Reply-To": body.inReplyTo,
+        "References": body.inReplyTo,
+      };
+    }
 
+    const emailResponse = await resend.emails.send(emailPayload as any);
     console.log("Email sent successfully:", emailResponse);
 
-    // Log the activity if leadId is provided
+    // Store email in the emails table if leadId is provided
     if (body.leadId) {
-      await supabaseClient.from("activities").insert({
+      const toAddress = Array.isArray(body.to) ? body.to[0] : body.to;
+      const fromStr = emailPayload.from as string;
+      
+      // Parse from address
+      const fromMatch = fromStr.match(/<(.+)>/);
+      const fromAddress = fromMatch ? fromMatch[1] : fromStr;
+      const fromName = fromStr.replace(/<.+>/, '').trim();
+
+      const resendId = (emailResponse as any)?.data?.id || (emailResponse as any)?.id || null;
+      const threadId = body.threadId || resendId;
+
+      await supabaseAdmin.from("emails").insert({
+        lead_id: body.leadId,
+        from_address: fromAddress,
+        from_name: fromName || null,
+        to_address: toAddress,
+        subject: emailContent.subject || "No Subject",
+        body_html: emailContent.html || null,
+        body_text: emailContent.text || null,
+        direction: "outbound",
+        status: "sent",
+        resend_message_id: resendId,
+        in_reply_to: body.inReplyTo || null,
+        thread_id: threadId,
+        sent_by: user.id,
+      });
+
+      // Log activity
+      await supabaseAdmin.from("activities").insert({
         lead_id: body.leadId,
         type: "email",
-        description: `Email sent: ${emailContent.subject}`,
+        title: `Email sent: ${emailContent.subject}`,
+        completed: true,
         created_by: user.id,
+        created_by_type: "Human",
       });
     }
 
