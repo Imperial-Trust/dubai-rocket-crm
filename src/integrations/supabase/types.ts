@@ -267,6 +267,74 @@ export type Database = {
         }
         Relationships: []
       }
+      emails: {
+        Row: {
+          body_html: string | null
+          body_text: string | null
+          created_at: string
+          direction: string
+          from_address: string
+          from_name: string | null
+          id: string
+          in_reply_to: string | null
+          lead_id: string
+          read_at: string | null
+          resend_message_id: string | null
+          sent_by: string | null
+          status: string
+          subject: string
+          thread_id: string | null
+          to_address: string
+          to_name: string | null
+        }
+        Insert: {
+          body_html?: string | null
+          body_text?: string | null
+          created_at?: string
+          direction?: string
+          from_address: string
+          from_name?: string | null
+          id?: string
+          in_reply_to?: string | null
+          lead_id: string
+          read_at?: string | null
+          resend_message_id?: string | null
+          sent_by?: string | null
+          status?: string
+          subject: string
+          thread_id?: string | null
+          to_address: string
+          to_name?: string | null
+        }
+        Update: {
+          body_html?: string | null
+          body_text?: string | null
+          created_at?: string
+          direction?: string
+          from_address?: string
+          from_name?: string | null
+          id?: string
+          in_reply_to?: string | null
+          lead_id?: string
+          read_at?: string | null
+          resend_message_id?: string | null
+          sent_by?: string | null
+          status?: string
+          subject?: string
+          thread_id?: string | null
+          to_address?: string
+          to_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "emails_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       leads: {
         Row: {
           ai_enabled_override: boolean | null
@@ -394,6 +462,7 @@ export type Database = {
           is_active: boolean
           phone: string | null
           preferred_language: string | null
+          sender_email: string | null
           temp_password_set: boolean
           updated_at: string
         }
@@ -409,6 +478,7 @@ export type Database = {
           is_active?: boolean
           phone?: string | null
           preferred_language?: string | null
+          sender_email?: string | null
           temp_password_set?: boolean
           updated_at?: string
         }
@@ -424,6 +494,7 @@ export type Database = {
           is_active?: boolean
           phone?: string | null
           preferred_language?: string | null
+          sender_email?: string | null
           temp_password_set?: boolean
           updated_at?: string
         }
