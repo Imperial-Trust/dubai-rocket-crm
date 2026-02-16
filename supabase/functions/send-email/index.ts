@@ -127,7 +127,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const emailPayload: Record<string, any> = {
-      from: body.from || "CRM Notifications <onboarding@resend.dev>",
+      from: body.from || "Imperial Trust CRM <updates@updates.imperialtrust.ae>",
       to: Array.isArray(body.to) ? body.to : [body.to],
       subject: emailContent.subject || "No Subject",
     };

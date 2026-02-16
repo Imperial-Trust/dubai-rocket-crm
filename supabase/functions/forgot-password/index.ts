@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
     const resend = new Resend(resendApiKey);
 
     await resend.emails.send({
-      from: "Imperial Trust CRM <updates@imperialtrust.ae>",
+      from: "Imperial Trust CRM <updates@updates.imperialtrust.ae>",
       to: [targetEmail],
       subject: "Reset Your Password - Imperial Trust CRM",
       html: `
