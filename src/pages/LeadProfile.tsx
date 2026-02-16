@@ -13,13 +13,15 @@ import { EditLeadDialog } from '@/components/leads/EditLeadDialog';
 import { AIEngagementPanel } from '@/components/leads/AIEngagementPanel';
 import { AIVoiceCallDialog } from '@/components/leads/AIVoiceCallDialog';
 import { AICallStatusPanel } from '@/components/leads/AICallStatusPanel';
+import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
+import { LeadEmailInbox } from '@/components/leads/LeadEmailInbox';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { mockUsers } from '@/data/mockData';
 import { LeadStatus, LeadTemperature, CallOutcome, Activity, Lead } from '@/types/crm';
-import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2 } from 'lucide-react';
+import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -49,6 +51,8 @@ const LeadProfile = () => {
   const [currentCallInteractionId, setCurrentCallInteractionId] = useState<string | null>(null);
   const [currentCallVoiceName, setCurrentCallVoiceName] = useState('AI Voice');
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
+  const [composeEmailOpen, setComposeEmailOpen] = useState(false);
+  const [emailReplyTo, setEmailReplyTo] = useState<{ subject: string; messageId: string; threadId: string } | undefined>();
   
   // User's voice settings
   const [userVoice, setUserVoice] = useState<{ id: string; name: string } | null>(null);
@@ -296,8 +300,20 @@ const LeadProfile = () => {
 
   const handleEmail = () => {
     if (lead.email) {
-      window.open(`mailto:${lead.email}`, '_self');
+      setEmailReplyTo(undefined);
+      setComposeEmailOpen(true);
+    } else {
+      toast.error('This lead has no email address');
     }
+  };
+
+  const handleEmailReply = (email: any) => {
+    setEmailReplyTo({
+      subject: email.subject,
+      messageId: email.resend_message_id || '',
+      threadId: email.thread_id || '',
+    });
+    setComposeEmailOpen(true);
   };
 
   const handleSendBrochure = () => {
@@ -489,10 +505,14 @@ const LeadProfile = () => {
             <div className="bg-card rounded-xl border">
               <Tabs defaultValue="timeline" className="w-full">
                 <div className="px-4 pt-4 border-b">
-                  <TabsList className="grid w-full grid-cols-2">
+                  <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="timeline" className="gap-2">
                       <ActivityIcon className="h-4 w-4" />
                       Timeline
+                    </TabsTrigger>
+                    <TabsTrigger value="emails" className="gap-2">
+                      <Mail className="h-4 w-4" />
+                      Emails
                     </TabsTrigger>
                     <TabsTrigger value="tasks" className="gap-2">
                       <Clock className="h-4 w-4" />
@@ -525,6 +545,13 @@ const LeadProfile = () => {
                       )}
                     </div>
                   </ScrollArea>
+                </TabsContent>
+                <TabsContent value="emails" className="m-0">
+                  <LeadEmailInbox
+                    lead={lead}
+                    onCompose={() => { setEmailReplyTo(undefined); setComposeEmailOpen(true); }}
+                    onReply={handleEmailReply}
+                  />
                 </TabsContent>
                 <TabsContent value="tasks" className="m-0 p-4">
                   <div className="space-y-3">
@@ -626,6 +653,13 @@ const LeadProfile = () => {
         interactionId={currentCallInteractionId}
         voiceName={currentCallVoiceName}
         onCallComplete={handleCallComplete}
+      />
+
+      <ComposeEmailDialog
+        open={composeEmailOpen}
+        onOpenChange={setComposeEmailOpen}
+        lead={lead}
+        replyTo={emailReplyTo}
       />
     </AppLayout>
   );
