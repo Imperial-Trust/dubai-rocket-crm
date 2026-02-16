@@ -150,7 +150,7 @@ Deno.serve(async (req) => {
           const roleLabel = role === 'admin' ? 'Administrator' : role === 'manager' ? 'Sales Manager' : 'Sales Agent';
           
           await resend.emails.send({
-            from: "Imperial Trust CRM <updates@imperialtrust.ae>",
+            from: "Imperial Trust CRM <updates@updates.imperialtrust.ae>",
             to: [personal_email],
             subject: "Welcome to Imperial Trust CRM - Your Account Details",
             html: `
