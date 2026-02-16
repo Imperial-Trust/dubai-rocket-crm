@@ -220,6 +220,57 @@ serve(async (req) => {
         })
         .eq('id', interaction.id);
 
+      // For completed calls, try to fetch the recording from Twilio
+      if (callStatus === 'completed' && interaction.metadata?.twilio_call_sid) {
+        const TWILIO_ACCOUNT_SID = Deno.env.get('TWILIO_ACCOUNT_SID');
+        const TWILIO_AUTH_TOKEN = Deno.env.get('TWILIO_AUTH_TOKEN');
+        
+        if (TWILIO_ACCOUNT_SID && TWILIO_AUTH_TOKEN) {
+          try {
+            const twilioCallSid = interaction.metadata.twilio_call_sid;
+            const recordingsRes = await fetch(
+              `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls/${twilioCallSid}/Recordings.json`,
+              {
+                headers: {
+                  'Authorization': 'Basic ' + btoa(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`),
+                },
+              }
+            );
+            
+            if (recordingsRes.ok) {
+              const recordingsData = await recordingsRes.json();
+              const recording = recordingsData.recordings?.[0];
+              if (recording) {
+                const recordingUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Recordings/${recording.sid}.mp3`;
+                await supabase
+                  .from('ai_channel_interactions')
+                  .update({
+                    metadata: {
+                      ...interaction.metadata,
+                      recording_sid: recording.sid,
+                      recording_url: recordingUrl,
+                      recording_duration: recording.duration,
+                    },
+                  })
+                  .eq('id', interaction.id);
+                
+                await supabase.from('activities').insert({
+                  lead_id: interaction.lead_id,
+                  type: 'note',
+                  title: '🎙️ Call Recording Available',
+                  body: `Recording duration: ${recording.duration}s`,
+                  metadata: { recording_url: recordingUrl, recording_duration: recording.duration },
+                  created_by_type: 'AI',
+                });
+                console.log('Recording fetched from Twilio:', recording.sid);
+              }
+            }
+          } catch (recErr) {
+            console.error('Error fetching recording from Twilio:', recErr);
+          }
+        }
+      }
+
       // Log activity for completed or failed calls
       if (callStatus === 'completed' || callStatus === 'failed' || callStatus === 'no-answer') {
         const statusEmoji = callStatus === 'completed' ? '✅' : '❌';
