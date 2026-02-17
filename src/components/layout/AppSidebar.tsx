@@ -17,6 +17,7 @@ import {
   Shield,
   Crown,
   Sparkles,
+  Mail,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ import { useAuth } from '@/hooks/useAuth';
 const navigationItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Fresh Leads', href: '/leads', icon: Inbox, badge: 3 },
+  { name: 'Mailbox', href: '/mailbox', icon: Mail },
   { name: 'AI Hub', href: '/ai', icon: Sparkles },
   { name: 'Team', href: '/users', icon: Users },
   { name: 'Deals', href: '/deals', icon: Handshake },

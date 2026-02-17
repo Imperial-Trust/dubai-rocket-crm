@@ -3,16 +3,16 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
   Inbox,
+  Mail,
   Handshake,
-  CalendarCheck,
   Menu,
 } from 'lucide-react';
 
 const navItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Leads', href: '/leads', icon: Inbox, badge: 3 },
+  { name: 'Mailbox', href: '/mailbox', icon: Mail },
   { name: 'Deals', href: '/deals', icon: Handshake },
-  { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
 ];
 
 interface MobileNavProps {
