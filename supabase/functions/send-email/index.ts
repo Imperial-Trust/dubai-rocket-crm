@@ -126,10 +126,17 @@ const handler = async (req: Request): Promise<Response> => {
       }
     }
 
+    // Extract sender name from body.from if provided (e.g. "Name <email>")
+    const fromMatch = body.from?.match(/^(.+?)\s*<(.+)>$/);
+    const senderName = fromMatch ? fromMatch[1].trim() : "Imperial Trust CRM";
+    const replyToAddress = fromMatch ? fromMatch[2] : body.from;
+
+    // Always send from verified domain, use reply-to for the user's email
     const emailPayload: Record<string, any> = {
-      from: body.from || "Imperial Trust CRM <updates@updates.imperialtrust.ae>",
+      from: `${senderName} <updates@updates.imperialtrust.ae>`,
       to: Array.isArray(body.to) ? body.to : [body.to],
       subject: emailContent.subject || "No Subject",
+      reply_to: replyToAddress || undefined,
     };
 
     if (emailContent.html) {
