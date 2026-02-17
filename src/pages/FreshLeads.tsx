@@ -11,10 +11,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Search, Filter, Plus, RefreshCw, Loader2 } from 'lucide-react';
+import { Search, Filter, Plus, RefreshCw, Loader2, FileSpreadsheet } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
 import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
 import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
+import { ExcelImportDialog } from '@/components/email/ExcelImportDialog';
 import { useLeads } from '@/hooks/useLeads';
 import { toast } from 'sonner';
 
@@ -23,6 +24,7 @@ const FreshLeads = () => {
   const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<LeadSource | 'all'>('all');
   const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [emailLead, setEmailLead] = useState<Lead | null>(null);
 
   const { leads, loading, createLead, updateLead, refetch } = useLeads();
@@ -92,6 +94,13 @@ const FreshLeads = () => {
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+            >
+              <FileSpreadsheet className="h-4 w-4 mr-2" />
+              Import
             </Button>
             <Button 
               className="bg-accent text-accent-foreground hover:bg-accent/90"
@@ -213,6 +222,13 @@ const FreshLeads = () => {
             lead={emailLead}
           />
         )}
+
+        <ExcelImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          mode="leads"
+          onImportComplete={() => refetch()}
+        />
       </div>
     </AppLayout>
   );

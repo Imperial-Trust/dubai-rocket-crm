@@ -24,7 +24,14 @@ import {
   FileIcon,
   ImageIcon,
   FileText,
+  Sparkles,
+  Clock,
 } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 
 interface ComposeEmailDialogProps {
   open: boolean;
@@ -65,6 +72,10 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
   const [senderName, setSenderName] = useState('');
   const [emailSignature, setEmailSignature] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [sendMode, setSendMode] = useState<'now' | 'scheduled'>('now');
+  const [scheduleDate, setScheduleDate] = useState<Date>();
+  const [scheduleTime, setScheduleTime] = useState('09:00');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -147,6 +158,44 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
 
   const removeAttachment = (index: number) => {
     setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleAIDraft = async () => {
+    setAiGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-email-draft', {
+        body: { leadId: lead.id, action: 'draft', tone: 'professional' },
+      });
+      if (error) throw error;
+      if (data?.data?.subject && !replyTo) setSubject(data.data.subject);
+      if (data?.data?.html) editor?.commands.setContent(data.data.html);
+      toast.success('AI draft generated!');
+    } catch (err) {
+      toast.error('Failed to generate AI draft');
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleAIRewrite = async (tone: string) => {
+    const content = editor?.getHTML() || '';
+    if (!content.trim()) {
+      toast.error('Write something first, then rewrite');
+      return;
+    }
+    setAiGenerating(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('ai-email-draft', {
+        body: { leadId: lead.id, action: 'rewrite', existingContent: content, tone },
+      });
+      if (error) throw error;
+      if (data?.data?.html) editor?.commands.setContent(data.data.html);
+      toast.success(`Rewritten with ${tone} tone`);
+    } catch (err) {
+      toast.error('Failed to rewrite');
+    } finally {
+      setAiGenerating(false);
+    }
   };
 
   const uploadAttachments = async (): Promise<string[]> => {
@@ -348,11 +397,38 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
               variant="ghost"
               size="sm"
               onClick={() => fileInputRef.current?.click()}
-              title="Attach files"
             >
               <Paperclip className="h-4 w-4 mr-1" />
               Attach
             </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleAIDraft}
+              disabled={aiGenerating}
+            >
+              {aiGenerating ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Sparkles className="h-4 w-4 mr-1" />}
+              AI Draft
+            </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="sm" disabled={aiGenerating}>
+                  <Sparkles className="h-4 w-4 mr-1" />
+                  Rewrite
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-40 p-1" align="start">
+                {['professional', 'friendly', 'casual', 'urgent'].map(tone => (
+                  <button
+                    key={tone}
+                    onClick={() => handleAIRewrite(tone)}
+                    className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted capitalize"
+                  >
+                    {tone}
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
           </div>
 
           <div className="flex items-center gap-2">

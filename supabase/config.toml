@@ -44,3 +44,15 @@ verify_jwt = false
 
 [functions.receive-email]
 verify_jwt = false
+
+[functions.resend-webhook]
+verify_jwt = false
+
+[functions.process-email-queue]
+verify_jwt = false
+
+[functions.ai-email-draft]
+verify_jwt = false
+
+[functions.import-contacts]
+verify_jwt = false
