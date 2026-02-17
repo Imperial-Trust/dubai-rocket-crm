@@ -6,7 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Mail, Inbox, Send, Reply, ArrowLeft, Search, RefreshCw } from 'lucide-react';
+import { Loader2, Mail, Inbox, Send, Reply, ArrowLeft, Search, RefreshCw, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Link } from 'react-router-dom';
@@ -28,6 +28,10 @@ interface EmailRow {
   thread_id: string | null;
   read_at: string | null;
   sent_by: string | null;
+  delivered_at: string | null;
+  opened_at: string | null;
+  clicked_at: string | null;
+  bounced_at: string | null;
 }
 
 interface EmailWithLead extends EmailRow {
@@ -269,7 +273,20 @@ export default function Mailbox() {
                         {email.lead_name}
                       </Badge>
                     </div>
-                    <span className="text-xs text-muted-foreground shrink-0">
+                    <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1.5">
+                      {email.direction === 'outbound' && (
+                        <>
+                          {email.bounced_at ? (
+                            <AlertTriangle className="h-3 w-3 text-destructive" />
+                          ) : email.clicked_at ? (
+                            <MousePointerClick className="h-3 w-3 text-primary" />
+                          ) : email.opened_at ? (
+                            <Eye className="h-3 w-3 text-primary/70" />
+                          ) : email.delivered_at ? (
+                            <CheckCircle2 className="h-3 w-3 text-muted-foreground" />
+                          ) : null}
+                        </>
+                      )}
                       {format(new Date(email.created_at), 'MMM d, h:mm a')}
                     </span>
                   </div>

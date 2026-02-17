@@ -18,6 +18,7 @@ import {
   Crown,
   Sparkles,
   Mail,
+  Megaphone,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ const navigationItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Fresh Leads', href: '/leads', icon: Inbox, badge: 3 },
   { name: 'Mailbox', href: '/mailbox', icon: Mail },
+  { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
   { name: 'AI Hub', href: '/ai', icon: Sparkles },
   { name: 'Team', href: '/users', icon: Users },
   { name: 'Deals', href: '/deals', icon: Handshake },

@@ -4,7 +4,7 @@ import { Lead } from '@/types/crm';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { Mail, Send, Inbox, Loader2, Reply } from 'lucide-react';
+import { Mail, Send, Inbox, Loader2, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +22,10 @@ interface Email {
   created_at: string;
   resend_message_id: string | null;
   thread_id: string | null;
+  delivered_at?: string | null;
+  opened_at?: string | null;
+  clicked_at?: string | null;
+  bounced_at?: string | null;
 }
 
 interface LeadEmailInboxProps {
@@ -153,7 +157,20 @@ export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps
                     <span className="text-sm font-medium truncate">
                       {email.direction === 'outbound' ? `To: ${email.to_address}` : `From: ${email.from_name || email.from_address}`}
                     </span>
-                    <span className="text-xs text-muted-foreground shrink-0">
+                    <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1">
+                      {email.direction === 'outbound' && (
+                        <>
+                          {email.bounced_at ? (
+                            <AlertTriangle className="h-3 w-3 text-destructive" />
+                          ) : email.clicked_at ? (
+                            <MousePointerClick className="h-3 w-3 text-primary" />
+                          ) : email.opened_at ? (
+                            <Eye className="h-3 w-3 text-primary/70" />
+                          ) : email.delivered_at ? (
+                            <CheckCircle2 className="h-3 w-3 text-muted-foreground" />
+                          ) : null}
+                        </>
+                      )}
                       {format(new Date(email.created_at), 'MMM d')}
                     </span>
                   </div>
