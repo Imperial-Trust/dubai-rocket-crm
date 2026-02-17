@@ -19,6 +19,7 @@ import Settings from "./pages/Settings";
 import Auth from "./pages/Auth";
 import AdminUsers from "./pages/AdminUsers";
 import AIHub from "./pages/AIHub";
+import Mailbox from "./pages/Mailbox";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -45,6 +46,7 @@ const App = () => (
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="/admin/users" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
             <Route path="/ai" element={<ProtectedRoute><AIHub /></ProtectedRoute>} />
+            <Route path="/mailbox" element={<ProtectedRoute><Mailbox /></ProtectedRoute>} />
             <Route path="/docs" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
