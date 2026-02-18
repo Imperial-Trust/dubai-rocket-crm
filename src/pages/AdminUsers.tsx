@@ -164,12 +164,14 @@ const AdminUsers = () => {
         },
       });
 
+      // Extract the actual error message from the response body if available
+      const data = response.data;
       if (response.error) {
-        throw new Error(response.error.message);
+        const errorMessage = data?.error || response.error.message;
+        throw new Error(errorMessage);
       }
 
-      const data = response.data;
-      if (data.error) {
+      if (data?.error) {
         throw new Error(data.error);
       }
 
