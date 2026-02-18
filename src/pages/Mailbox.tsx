@@ -2,14 +2,19 @@ import { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Mail, Inbox, Send, Reply, ArrowLeft, Search, RefreshCw, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
-import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { StandaloneComposeDialog } from '@/components/email/StandaloneComposeDialog';
 import { Link } from 'react-router-dom';
+import { format, isToday, isYesterday } from 'date-fns';
+import { cn } from '@/lib/utils';
+import {
+  Loader2, Inbox, Send, RefreshCw, Search,
+  Pencil, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick,
+  Mail, ChevronRight, User,
+} from 'lucide-react';
 
 interface EmailRow {
   id: string;
@@ -32,10 +37,29 @@ interface EmailRow {
   opened_at: string | null;
   clicked_at: string | null;
   bounced_at: string | null;
+  in_reply_to: string | null;
 }
 
 interface EmailWithLead extends EmailRow {
   lead_name?: string;
+}
+
+type Folder = 'inbox' | 'sent' | 'all';
+
+function formatEmailDate(dateStr: string) {
+  const d = new Date(dateStr);
+  if (isToday(d)) return format(d, 'h:mm a');
+  if (isYesterday(d)) return 'Yesterday';
+  return format(d, 'MMM d');
+}
+
+function getStatusIcon(email: EmailWithLead) {
+  if (email.direction !== 'outbound') return null;
+  if (email.bounced_at) return <span title="Bounced"><AlertTriangle className="h-3 w-3 text-destructive" /></span>;
+  if (email.clicked_at) return <span title="Clicked"><MousePointerClick className="h-3 w-3 text-primary" /></span>;
+  if (email.opened_at) return <span title="Opened"><Eye className="h-3 w-3 text-primary/70" /></span>;
+  if (email.delivered_at) return <span title="Delivered"><CheckCircle2 className="h-3 w-3 text-muted-foreground" /></span>;
+  return null;
 }
 
 export default function Mailbox() {
@@ -44,47 +68,42 @@ export default function Mailbox() {
   const [loading, setLoading] = useState(true);
   const [selectedEmail, setSelectedEmail] = useState<EmailWithLead | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'inbox' | 'sent'>('all');
+  const [folder, setFolder] = useState<Folder>('inbox');
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [replyData, setReplyData] = useState<any>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [senderEmail, setSenderEmail] = useState<string | null>(null);
 
-  // Fetch user's sender email from profile
   useEffect(() => {
     if (!user) return;
-    supabase
-      .from('profiles')
-      .select('sender_email, email')
-      .eq('id', user.id)
-      .single()
+    supabase.from('profiles').select('sender_email, email').eq('id', user.id).single()
       .then(({ data }) => {
-        setUserEmail(data?.sender_email || data?.email || user.email || null);
+        const email = data?.sender_email || data?.email || user.email || null;
+        setUserEmail(email);
+        setSenderEmail(data?.sender_email || null);
       });
   }, [user]);
 
   const fetchEmails = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-
-    // Fetch all emails the user has access to (RLS handles permissions)
     const { data, error } = await supabase
       .from('emails')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(500);
 
     if (!error && data) {
-      // Fetch lead names for all unique lead_ids
-      const leadIds = [...new Set(data.map((e: any) => e.lead_id))];
-      const { data: leads } = await supabase
-        .from('leads')
-        .select('id, full_name')
-        .in('id', leadIds);
-
-      const leadMap = new Map(leads?.map((l: any) => [l.id, l.full_name]) || []);
-
+      const leadIds = [...new Set((data as any[]).map((e) => e.lead_id).filter(Boolean))];
+      let leadMap = new Map<string, string>();
+      if (leadIds.length > 0) {
+        const { data: leads } = await supabase.from('leads').select('id, full_name').in('id', leadIds);
+        leadMap = new Map(leads?.map((l: any) => [l.id, l.full_name]) || []);
+      }
       const enriched: EmailWithLead[] = (data as any[]).map((e) => ({
         ...e,
-        lead_name: leadMap.get(e.lead_id) || 'Unknown Lead',
+        lead_name: leadMap.get(e.lead_id) || undefined,
       }));
-
       setEmails(enriched);
     }
     setLoading(false);
@@ -92,40 +111,31 @@ export default function Mailbox() {
 
   useEffect(() => {
     fetchEmails();
-
-    // Realtime subscription
-    const channel = supabase
-      .channel('mailbox-emails')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'emails' }, () => {
-        fetchEmails();
-      })
+    const channel = supabase.channel('mailbox-emails')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'emails' }, () => fetchEmails())
       .subscribe();
-
     return () => { supabase.removeChannel(channel); };
   }, [fetchEmails]);
 
-  // Mark email as read
   const markAsRead = async (email: EmailWithLead) => {
     if (email.direction === 'inbound' && !email.read_at) {
-      await supabase
-        .from('emails')
-        .update({ read_at: new Date().toISOString() })
-        .eq('id', email.id);
+      await supabase.from('emails').update({ read_at: new Date().toISOString() }).eq('id', email.id);
+      setEmails(prev => prev.map(e => e.id === email.id ? { ...e, read_at: new Date().toISOString() } : e));
     }
     setSelectedEmail(email);
   };
 
   const filteredEmails = emails.filter((e) => {
-    if (filter === 'inbox' && e.direction !== 'inbound') return false;
-    if (filter === 'sent' && e.direction !== 'outbound') return false;
+    if (folder === 'inbox' && e.direction !== 'inbound') return false;
+    if (folder === 'sent' && e.direction !== 'outbound') return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return (
         e.subject.toLowerCase().includes(q) ||
         e.from_address.toLowerCase().includes(q) ||
         e.to_address.toLowerCase().includes(q) ||
-        e.lead_name?.toLowerCase().includes(q) ||
-        e.body_text?.toLowerCase().includes(q)
+        (e.lead_name?.toLowerCase().includes(q) ?? false) ||
+        (e.body_text?.toLowerCase().includes(q) ?? false)
       );
     }
     return true;
@@ -133,178 +143,273 @@ export default function Mailbox() {
 
   const unreadCount = emails.filter((e) => e.direction === 'inbound' && !e.read_at).length;
 
-  if (selectedEmail) {
-    return (
-      <AppLayout pageTitle="Mailbox">
-        <div className="max-w-4xl mx-auto space-y-4">
-          <Button variant="ghost" size="sm" onClick={() => setSelectedEmail(null)} className="gap-2">
-            <ArrowLeft className="h-4 w-4" />
-            Back to inbox
-          </Button>
+  const folders: { id: Folder; label: string; icon: React.ReactNode; count?: number }[] = [
+    { id: 'inbox', label: 'Inbox', icon: <Inbox className="h-4 w-4" />, count: unreadCount || undefined },
+    { id: 'sent', label: 'Sent', icon: <Send className="h-4 w-4" /> },
+    { id: 'all', label: 'All Mail', icon: <Mail className="h-4 w-4" /> },
+  ];
 
-          <div className="bg-card border rounded-xl p-6 space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-lg font-semibold">{selectedEmail.subject}</h2>
-                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
-                    {selectedEmail.direction === 'outbound' ? 'Sent' : 'Received'}
-                  </Badge>
-                  <span>
-                    {selectedEmail.direction === 'outbound'
-                      ? `To: ${selectedEmail.to_address}`
-                      : `From: ${selectedEmail.from_name || selectedEmail.from_address}`}
-                  </span>
-                  <span>·</span>
-                  <span>{format(new Date(selectedEmail.created_at), 'MMM d, yyyy h:mm a')}</span>
-                </div>
-              </div>
-              <Link to={`/leads/${selectedEmail.lead_id}`}>
-                <Badge variant="outline" className="cursor-pointer hover:bg-muted">
-                  {selectedEmail.lead_name}
-                </Badge>
-              </Link>
-            </div>
+  const handleReply = (email: EmailWithLead) => {
+    setReplyData({
+      subject: email.subject,
+      messageId: email.resend_message_id || email.id,
+      threadId: email.thread_id || email.id,
+      toAddress: email.direction === 'inbound' ? email.from_address : email.to_address,
+      leadId: email.lead_id,
+    });
+    setComposeOpen(true);
+  };
 
-            <div className="border rounded-lg p-4 bg-muted/30 min-h-[200px]">
-              {selectedEmail.body_html ? (
-                <div
-                  className="prose prose-sm max-w-none dark:prose-invert"
-                  dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
-                />
-              ) : (
-                <p className="text-sm whitespace-pre-wrap">{selectedEmail.body_text || 'No content'}</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </AppLayout>
-    );
-  }
+  const handleCompose = () => {
+    setReplyData(null);
+    setComposeOpen(true);
+  };
 
   return (
     <AppLayout pageTitle="Mailbox">
-      <div className="max-w-5xl mx-auto space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Mailbox</h1>
-            <p className="text-sm text-muted-foreground">
-              {userEmail ? `Emails for ${userEmail}` : 'Your email inbox'}
-              {unreadCount > 0 && ` · ${unreadCount} unread`}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" onClick={fetchEmails} className="gap-2">
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </Button>
-        </div>
+      <div className="flex h-[calc(100vh-4rem)] -m-4 md:-m-6 overflow-hidden">
 
-        {/* Filters & Search */}
-        <div className="flex items-center gap-3">
-          <div className="flex gap-1 bg-muted rounded-lg p-1">
-            {(['all', 'inbox', 'sent'] as const).map((f) => (
+        {/* ───── Left Sidebar ───── */}
+        <aside className="w-52 shrink-0 border-r bg-muted/20 flex flex-col py-4 px-3 gap-1">
+          {/* Compose */}
+          <Button onClick={handleCompose} className="w-full gap-2 mb-3 shadow-sm" size="sm">
+            <Pencil className="h-4 w-4" />
+            Compose
+          </Button>
+
+          {/* Folders */}
+          <nav className="space-y-0.5">
+            {folders.map((f) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
+                key={f.id}
+                onClick={() => { setFolder(f.id); setSelectedEmail(null); }}
                 className={cn(
-                  'px-3 py-1.5 rounded-md text-sm font-medium transition-colors capitalize',
-                  filter === f ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  'w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
+                  folder === f.id
+                    ? 'bg-primary text-primary-foreground font-medium'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 )}
               >
-                {f}
-                {f === 'inbox' && unreadCount > 0 && (
-                  <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs text-primary-foreground">
-                    {unreadCount}
+                <span className="flex items-center gap-2.5">
+                  {f.icon}
+                  {f.label}
+                </span>
+                {f.count != null && f.count > 0 && (
+                  <span className={cn(
+                    'text-[11px] font-semibold px-1.5 py-0.5 rounded-full min-w-[20px] text-center',
+                    folder === f.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary text-primary-foreground'
+                  )}>
+                    {f.count}
                   </span>
                 )}
               </button>
             ))}
+          </nav>
+
+          {/* User info */}
+          <div className="mt-auto px-2">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <User className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{senderEmail || userEmail || 'No sender configured'}</span>
+            </div>
           </div>
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search emails..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
+        </aside>
+
+        {/* ───── Email List ───── */}
+        <div className={cn(
+          'flex flex-col border-r bg-background transition-all',
+          selectedEmail ? 'w-72 shrink-0' : 'flex-1'
+        )}>
+          {/* List header */}
+          <div className="flex items-center gap-2 px-3 py-3 border-b shrink-0">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                placeholder="Search..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8 h-8 text-sm"
+              />
+            </div>
+            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={fetchEmails} title="Refresh">
+              <RefreshCw className="h-3.5 w-3.5" />
+            </Button>
           </div>
+
+          {/* List */}
+          <ScrollArea className="flex-1">
+            {loading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : filteredEmails.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center px-4">
+                <Inbox className="h-12 w-12 text-muted-foreground/20 mb-3" />
+                <p className="text-sm text-muted-foreground">
+                  {searchQuery ? 'No emails match your search' : `No emails in ${folder}`}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y">
+                {filteredEmails.map((email) => {
+                  const isUnread = email.direction === 'inbound' && !email.read_at;
+                  const isSelected = selectedEmail?.id === email.id;
+                  return (
+                    <button
+                      key={email.id}
+                      onClick={() => markAsRead(email)}
+                      className={cn(
+                        'w-full text-left px-3 py-3 transition-colors block',
+                        isSelected ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-muted/50',
+                        isUnread && !isSelected && 'bg-primary/5'
+                      )}
+                    >
+                      {/* Top row: sender + date */}
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
+                          {email.direction === 'outbound'
+                            ? (email.to_name || email.to_address)
+                            : (email.from_name || email.from_address)}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {getStatusIcon(email)}
+                          <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
+                        </div>
+                      </div>
+                      {/* Subject */}
+                      <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>
+                        {email.subject}
+                      </p>
+                      {/* Preview */}
+                      <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                        {email.body_text?.substring(0, 80) || '(No preview)'}
+                      </p>
+                      {/* Lead badge */}
+                      {email.lead_name && (
+                        <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">
+                          {email.lead_name}
+                        </Badge>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </ScrollArea>
         </div>
 
-        {/* Email List */}
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : filteredEmails.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <Inbox className="h-16 w-16 text-muted-foreground/20 mb-4" />
-            <p className="text-muted-foreground">No emails found</p>
+        {/* ───── Email Detail ───── */}
+        {selectedEmail ? (
+          <div className="flex-1 flex flex-col bg-background overflow-hidden">
+            {/* Detail header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b shrink-0">
+              <div className="flex-1 min-w-0">
+                <h2 className="text-base font-semibold truncate">{selectedEmail.subject}</h2>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
+                    {selectedEmail.direction === 'outbound' ? '↑ Sent' : '↓ Received'}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {selectedEmail.direction === 'outbound'
+                      ? `To: ${selectedEmail.to_name ? `${selectedEmail.to_name} <${selectedEmail.to_address}>` : selectedEmail.to_address}`
+                      : `From: ${selectedEmail.from_name ? `${selectedEmail.from_name} <${selectedEmail.from_address}>` : selectedEmail.from_address}`}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {format(new Date(selectedEmail.created_at), "MMM d, yyyy 'at' h:mm a")}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 ml-4">
+                {selectedEmail.lead_name && (
+                  <Link to={`/leads/${selectedEmail.lead_id}`}>
+                    <Badge variant="outline" className="cursor-pointer hover:bg-muted gap-1">
+                      <User className="h-3 w-3" />
+                      {selectedEmail.lead_name}
+                      <ChevronRight className="h-3 w-3 opacity-50" />
+                    </Badge>
+                  </Link>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                  onClick={() => handleReply(selectedEmail)}
+                >
+                  <Reply className="h-3.5 w-3.5" />
+                  Reply
+                </Button>
+              </div>
+            </div>
+
+            {/* Tracking info for outbound */}
+            {selectedEmail.direction === 'outbound' && (
+              <div className="flex items-center gap-4 px-6 py-2 bg-muted/30 border-b text-xs text-muted-foreground">
+                <span className={cn('flex items-center gap-1', selectedEmail.delivered_at && 'text-foreground')}>
+                  <CheckCircle2 className="h-3 w-3" /> Delivered {selectedEmail.delivered_at ? format(new Date(selectedEmail.delivered_at), 'MMM d, h:mm a') : '—'}
+                </span>
+                <span className={cn('flex items-center gap-1', selectedEmail.opened_at && 'text-primary')}>
+                  <Eye className="h-3 w-3" /> Opened {selectedEmail.opened_at ? format(new Date(selectedEmail.opened_at), 'MMM d, h:mm a') : '—'}
+                </span>
+                <span className={cn('flex items-center gap-1', selectedEmail.clicked_at && 'text-primary')}>
+                  <MousePointerClick className="h-3 w-3" /> Clicked {selectedEmail.clicked_at ? format(new Date(selectedEmail.clicked_at), 'MMM d, h:mm a') : '—'}
+                </span>
+                {selectedEmail.bounced_at && (
+                  <span className="flex items-center gap-1 text-destructive">
+                    <AlertTriangle className="h-3 w-3" /> Bounced {format(new Date(selectedEmail.bounced_at), 'MMM d, h:mm a')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Email body */}
+            <ScrollArea className="flex-1">
+              <div className="px-6 py-6 max-w-4xl">
+                <div className="bg-card border rounded-xl p-6 min-h-[300px]">
+                  {selectedEmail.body_html ? (
+                    <div
+                      className="prose prose-sm max-w-none dark:prose-invert"
+                      dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
+                    />
+                  ) : (
+                    <p className="text-sm whitespace-pre-wrap text-foreground">
+                      {selectedEmail.body_text || '(No content)'}
+                    </p>
+                  )}
+                </div>
+
+                {/* Reply button at bottom */}
+                <div className="mt-4">
+                  <button
+                    onClick={() => handleReply(selectedEmail)}
+                    className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 w-full transition-colors hover:bg-muted/50"
+                  >
+                    <Reply className="h-4 w-4" />
+                    Click to reply to {selectedEmail.direction === 'inbound' ? (selectedEmail.from_name || selectedEmail.from_address) : (selectedEmail.to_name || selectedEmail.to_address)}...
+                  </button>
+                </div>
+              </div>
+            </ScrollArea>
           </div>
         ) : (
-          <div className="bg-card border rounded-xl divide-y">
-            {filteredEmails.map((email) => (
-              <button
-                key={email.id}
-                onClick={() => markAsRead(email)}
-                className={cn(
-                  'w-full text-left px-4 py-3 hover:bg-muted/50 transition-colors flex items-start gap-3',
-                  email.direction === 'inbound' && !email.read_at && 'bg-primary/5'
-                )}
-              >
-                <div className={cn(
-                  'mt-2 h-2.5 w-2.5 rounded-full shrink-0',
-                  email.direction === 'outbound' ? 'bg-primary' : 'bg-accent',
-                  email.direction === 'inbound' && !email.read_at && 'ring-2 ring-primary/30'
-                )} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={cn(
-                        'text-sm truncate',
-                        email.direction === 'inbound' && !email.read_at ? 'font-semibold' : 'font-medium'
-                      )}>
-                        {email.direction === 'outbound'
-                          ? `To: ${email.to_address}`
-                          : `From: ${email.from_name || email.from_address}`}
-                      </span>
-                      <Badge variant="outline" className="text-[10px] shrink-0">
-                        {email.lead_name}
-                      </Badge>
-                    </div>
-                    <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1.5">
-                      {email.direction === 'outbound' && (
-                        <>
-                          {email.bounced_at ? (
-                            <AlertTriangle className="h-3 w-3 text-destructive" />
-                          ) : email.clicked_at ? (
-                            <MousePointerClick className="h-3 w-3 text-primary" />
-                          ) : email.opened_at ? (
-                            <Eye className="h-3 w-3 text-primary/70" />
-                          ) : email.delivered_at ? (
-                            <CheckCircle2 className="h-3 w-3 text-muted-foreground" />
-                          ) : null}
-                        </>
-                      )}
-                      {format(new Date(email.created_at), 'MMM d, h:mm a')}
-                    </span>
-                  </div>
-                  <p className={cn(
-                    'text-sm truncate',
-                    email.direction === 'inbound' && !email.read_at ? 'font-medium' : ''
-                  )}>
-                    {email.subject}
-                  </p>
-                  <p className="text-xs text-muted-foreground truncate">
-                    {email.body_text?.substring(0, 100) || 'No preview'}
-                  </p>
-                </div>
-              </button>
-            ))}
+          <div className="flex-1 hidden md:flex flex-col items-center justify-center text-center text-muted-foreground bg-muted/10">
+            <Mail className="h-16 w-16 mb-4 opacity-10" />
+            <p className="text-sm font-medium">Select an email to read</p>
+            <p className="text-xs mt-1">or</p>
+            <Button onClick={handleCompose} variant="outline" size="sm" className="mt-3 gap-2">
+              <Pencil className="h-4 w-4" />
+              Compose new email
+            </Button>
           </div>
         )}
       </div>
+
+      {/* Compose Dialog (floating, Gmail-style) */}
+      <StandaloneComposeDialog
+        open={composeOpen}
+        onOpenChange={(o) => { setComposeOpen(o); if (!o) setReplyData(null); }}
+        onSent={fetchEmails}
+        replyTo={replyData}
+      />
     </AppLayout>
   );
 }
