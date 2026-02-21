@@ -165,23 +165,23 @@ const handler = async (req: Request): Promise<Response> => {
     const emailResponse = await resend.emails.send(emailPayload as any);
     console.log("Email sent successfully:", emailResponse);
 
-    // Store email in the emails table if leadId is provided
-    if (body.leadId) {
+    // Always store email in the emails table
+    {
       const toAddress = Array.isArray(body.to) ? body.to[0] : body.to;
       const fromStr = emailPayload.from as string;
       
       // Parse from address
-      const fromMatch = fromStr.match(/<(.+)>/);
-      const fromAddress = fromMatch ? fromMatch[1] : fromStr;
-      const fromName = fromStr.replace(/<.+>/, '').trim();
+      const fromMatch2 = fromStr.match(/<(.+)>/);
+      const parsedFromAddress = fromMatch2 ? fromMatch2[1] : fromStr;
+      const parsedFromName = fromStr.replace(/<.+>/, '').trim();
 
       const resendId = (emailResponse as any)?.data?.id || (emailResponse as any)?.id || null;
       const threadId = body.threadId || resendId;
 
       await supabaseAdmin.from("emails").insert({
-        lead_id: body.leadId,
-        from_address: fromAddress,
-        from_name: fromName || null,
+        lead_id: body.leadId || null,
+        from_address: parsedFromAddress,
+        from_name: parsedFromName || null,
         to_address: toAddress,
         subject: emailContent.subject || "No Subject",
         body_html: emailContent.html || null,
@@ -194,15 +194,17 @@ const handler = async (req: Request): Promise<Response> => {
         sent_by: user.id,
       });
 
-      // Log activity
-      await supabaseAdmin.from("activities").insert({
-        lead_id: body.leadId,
-        type: "email",
-        title: `Email sent: ${emailContent.subject}`,
-        completed: true,
-        created_by: user.id,
-        created_by_type: "Human",
-      });
+      // Log activity if lead is associated
+      if (body.leadId) {
+        await supabaseAdmin.from("activities").insert({
+          lead_id: body.leadId,
+          type: "email",
+          title: `Email sent: ${emailContent.subject}`,
+          completed: true,
+          created_by: user.id,
+          created_by_type: "Human",
+        });
+      }
     }
 
     return new Response(JSON.stringify({ success: true, data: emailResponse }), {

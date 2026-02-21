@@ -493,7 +493,7 @@ export type Database = {
           from_name: string | null
           id: string
           in_reply_to: string | null
-          lead_id: string
+          lead_id: string | null
           opened_at: string | null
           read_at: string | null
           resend_message_id: string | null
@@ -517,7 +517,7 @@ export type Database = {
           from_name?: string | null
           id?: string
           in_reply_to?: string | null
-          lead_id: string
+          lead_id?: string | null
           opened_at?: string | null
           read_at?: string | null
           resend_message_id?: string | null
@@ -541,7 +541,7 @@ export type Database = {
           from_name?: string | null
           id?: string
           in_reply_to?: string | null
-          lead_id?: string
+          lead_id?: string | null
           opened_at?: string | null
           read_at?: string | null
           resend_message_id?: string | null
