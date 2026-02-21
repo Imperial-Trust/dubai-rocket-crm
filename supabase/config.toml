@@ -56,3 +56,12 @@ verify_jwt = false
 
 [functions.import-contacts]
 verify_jwt = false
+
+[functions.schedule-meeting]
+verify_jwt = false
+
+[functions.process-meeting-reminders]
+verify_jwt = false
+
+[functions.cancel-meeting]
+verify_jwt = false
