@@ -221,6 +221,42 @@ const LeadProfile = () => {
         created_by_type: 'Human',
       });
     }
+
+    // If meeting is scheduled, invoke the schedule-meeting edge function
+    if (data.meeting) {
+      try {
+        // Get agent name from profile
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', user!.id)
+          .maybeSingle();
+
+        const agentName = profile?.full_name || 'Your Agent';
+
+        const { data: meetingResult, error: meetingError } = await supabase.functions.invoke('schedule-meeting', {
+          body: {
+            leadId: lead.id,
+            agentName,
+            meetingDate: data.meeting.meetingDate.toISOString(),
+            meetingTime: data.meeting.meetingTime,
+            withReminder: data.meeting.withReminder,
+            message: data.meeting.message || `Your meeting with ${agentName} has been successfully scheduled for ${format(data.meeting.meetingDate, 'EEEE, MMMM d, yyyy')} at ${data.meeting.meetingTime}.`,
+            zoomLink: data.meeting.zoomLink,
+          },
+        });
+
+        if (meetingError) {
+          console.error('Error scheduling meeting:', meetingError);
+          toast.error('Call logged but meeting scheduling failed');
+        } else {
+          toast.success(`Meeting scheduled${data.meeting.withReminder ? ' with reminders' : ''}`);
+        }
+      } catch (err) {
+        console.error('Meeting scheduling error:', err);
+        toast.error('Call logged but meeting scheduling failed');
+      }
+    }
     
     toast.success('Call logged successfully');
   };
