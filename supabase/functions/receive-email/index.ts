@@ -20,8 +20,9 @@ serve(async (req: Request) => {
     const body = await req.json();
     console.log("Inbound email received:", JSON.stringify(body).substring(0, 500));
 
-    // Resend inbound webhook payload
-    const { from, to, subject, html, text, message_id, in_reply_to, headers: emailHeaders } = body;
+    // Resend inbound webhook wraps email fields inside body.data
+    const payload = body.data || body;
+    const { from, to, subject, html, text, message_id, in_reply_to, headers: emailHeaders } = payload;
 
     const fromAddress = typeof from === 'string' ? from : from?.email || from?.address || '';
     const toAddress = typeof to === 'string' ? to : (Array.isArray(to) ? (to[0]?.email || to[0]?.address || to[0]) : to?.email || to?.address || '');
