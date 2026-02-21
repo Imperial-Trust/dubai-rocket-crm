@@ -106,7 +106,7 @@ export function EditLeadDialog({ lead, open, onOpenChange, onSave }: EditLeadDia
       const updates: Partial<Lead> = {
         full_name: data.full_name,
         phone: data.phone,
-        email: data.email || undefined,
+        email: data.email || null,
         nationality: data.nationality || undefined,
         language: data.language || undefined,
         budget_min: data.budget_min ? parseInt(data.budget_min) : undefined,
