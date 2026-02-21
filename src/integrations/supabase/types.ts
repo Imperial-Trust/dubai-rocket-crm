@@ -683,6 +683,100 @@ export type Database = {
         }
         Relationships: []
       }
+      meeting_reminders: {
+        Row: {
+          created_at: string
+          id: string
+          interval_label: string
+          meeting_id: string
+          remind_at: string
+          reminder_type: string
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          interval_label: string
+          meeting_id: string
+          remind_at: string
+          reminder_type: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          interval_label?: string
+          meeting_id?: string
+          remind_at?: string
+          reminder_type?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_reminders_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meetings: {
+        Row: {
+          agent_name: string
+          cancelled_at: string | null
+          created_at: string
+          created_by: string
+          id: string
+          lead_id: string | null
+          meeting_date: string
+          message: string | null
+          status: string
+          updated_at: string
+          with_reminder: boolean
+          zoom_link: string | null
+        }
+        Insert: {
+          agent_name: string
+          cancelled_at?: string | null
+          created_at?: string
+          created_by: string
+          id?: string
+          lead_id?: string | null
+          meeting_date: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+          with_reminder?: boolean
+          zoom_link?: string | null
+        }
+        Update: {
+          agent_name?: string
+          cancelled_at?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          lead_id?: string | null
+          meeting_date?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+          with_reminder?: boolean
+          zoom_link?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meetings_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null

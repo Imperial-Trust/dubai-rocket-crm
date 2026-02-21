@@ -12,11 +12,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Calendar } from '@/components/ui/calendar';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { CallOutcome, LeadTemperature, LeadStatus } from '@/types/crm';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -29,6 +37,7 @@ import {
   Voicemail,
   Thermometer,
   CalendarIcon,
+  Video,
 } from 'lucide-react';
 
 interface LogCallDialogProps {
@@ -39,6 +48,14 @@ interface LogCallDialogProps {
   initialOutcome?: CallOutcome;
 }
 
+export interface MeetingData {
+  meetingDate: Date;
+  meetingTime: string;
+  withReminder: boolean;
+  message: string;
+  zoomLink?: string;
+}
+
 export interface CallLogData {
   outcome: CallOutcome;
   notes: string;
@@ -46,6 +63,7 @@ export interface CallLogData {
   temperature?: LeadTemperature;
   status?: LeadStatus;
   nextContactDate?: Date;
+  meeting?: MeetingData;
 }
 
 const callOutcomes: { outcome: CallOutcome; icon: React.ElementType; label: string; color: string }[] = [
@@ -71,6 +89,13 @@ const statusOptions: { value: LeadStatus; label: string }[] = [
   { value: 'Negotiation', label: 'Negotiation' },
 ];
 
+const timeSlots = [
+  '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
+  '12:00', '12:30', '13:00', '13:30', '14:00', '14:30',
+  '15:00', '15:30', '16:00', '16:30', '17:00', '17:30',
+  '18:00', '18:30', '19:00', '19:30', '20:00',
+];
+
 export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOutcome }: LogCallDialogProps) {
   const [selectedOutcome, setSelectedOutcome] = useState<CallOutcome | null>(initialOutcome || null);
   const [notes, setNotes] = useState('');
@@ -80,16 +105,37 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
   const [nextContactDate, setNextContactDate] = useState<Date | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
 
+  // Meeting scheduling state
+  const [scheduleMeeting, setScheduleMeeting] = useState(false);
+  const [meetingDate, setMeetingDate] = useState<Date | undefined>();
+  const [meetingTime, setMeetingTime] = useState('');
+  const [meetingCalendarOpen, setMeetingCalendarOpen] = useState(false);
+  const [withReminder, setWithReminder] = useState(true);
+  const [meetingMessage, setMeetingMessage] = useState('');
+  const [zoomLink, setZoomLink] = useState('');
+
   const handleSave = () => {
     if (selectedOutcome) {
-      onSave({
+      const callData: CallLogData = {
         outcome: selectedOutcome,
         notes,
         duration: duration || undefined,
         temperature: temperature || undefined,
         status: status || undefined,
         nextContactDate,
-      });
+      };
+
+      if (scheduleMeeting && meetingDate && meetingTime) {
+        callData.meeting = {
+          meetingDate,
+          meetingTime,
+          withReminder,
+          message: meetingMessage || `Your meeting has been successfully scheduled for ${format(meetingDate, 'EEEE, MMMM d, yyyy')} at ${meetingTime}.`,
+          zoomLink: zoomLink || undefined,
+        };
+      }
+
+      onSave(callData);
       handleClose();
     }
   };
@@ -101,7 +147,34 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
     setTemperature(null);
     setStatus(null);
     setNextContactDate(undefined);
+    setScheduleMeeting(false);
+    setMeetingDate(undefined);
+    setMeetingTime('');
+    setWithReminder(true);
+    setMeetingMessage('');
+    setZoomLink('');
     onOpenChange(false);
+  };
+
+  // Generate default meeting message when agent name or date changes
+  const getDefaultMessage = (agentName: string, date?: Date, time?: string) => {
+    if (!date || !time) return '';
+    return `Your meeting with ${agentName} has been successfully scheduled for ${format(date, 'EEEE, MMMM d, yyyy')} at ${time}.`;
+  };
+
+  const handleMeetingDateChange = (date: Date | undefined) => {
+    setMeetingDate(date);
+    setMeetingCalendarOpen(false);
+    if (!meetingMessage && date && meetingTime) {
+      setMeetingMessage(getDefaultMessage('Your Agent', date, meetingTime));
+    }
+  };
+
+  const handleMeetingTimeChange = (time: string) => {
+    setMeetingTime(time);
+    if (!meetingMessage && meetingDate && time) {
+      setMeetingMessage(getDefaultMessage('Your Agent', meetingDate, time));
+    }
   };
 
   return (
@@ -200,6 +273,104 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
                     </Button>
                   ))}
                 </div>
+              </div>
+
+              {/* Schedule Meeting */}
+              <div className="space-y-3 rounded-lg border p-4 bg-muted/30">
+                <div className="flex items-center justify-between">
+                  <Label className="flex items-center gap-2 cursor-pointer">
+                    <Video className="h-4 w-4 text-primary" />
+                    Schedule Meeting
+                  </Label>
+                  <Checkbox
+                    checked={scheduleMeeting}
+                    onCheckedChange={(checked) => setScheduleMeeting(checked === true)}
+                  />
+                </div>
+
+                {scheduleMeeting && (
+                  <div className="space-y-3 pt-2">
+                    {/* With Reminder checkbox */}
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="withReminder"
+                        checked={withReminder}
+                        onCheckedChange={(checked) => setWithReminder(checked === true)}
+                      />
+                      <Label htmlFor="withReminder" className="text-sm cursor-pointer">
+                        With Reminder (email + SMS at 24h, 60min, 30min, 5min, 1min before)
+                      </Label>
+                    </div>
+
+                    {/* Meeting Date */}
+                    <div className="space-y-1">
+                      <Label className="text-sm">Meeting Date</Label>
+                      <Popover open={meetingCalendarOpen} onOpenChange={setMeetingCalendarOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              'w-full justify-start text-left font-normal',
+                              !meetingDate && 'text-muted-foreground'
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {meetingDate ? format(meetingDate, 'PPP') : 'Pick a meeting date'}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <Calendar
+                            mode="single"
+                            selected={meetingDate}
+                            onSelect={handleMeetingDateChange}
+                            disabled={(date) => date < new Date()}
+                            initialFocus
+                            className={cn("p-3 pointer-events-auto")}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    {/* Meeting Time */}
+                    <div className="space-y-1">
+                      <Label className="text-sm">Meeting Time</Label>
+                      <Select value={meetingTime} onValueChange={handleMeetingTimeChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select time" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {timeSlots.map((slot) => (
+                            <SelectItem key={slot} value={slot}>{slot}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Zoom Link */}
+                    <div className="space-y-1">
+                      <Label className="text-sm">Zoom/Meeting Link (optional)</Label>
+                      <Input
+                        placeholder="https://zoom.us/j/..."
+                        value={zoomLink}
+                        onChange={(e) => setZoomLink(e.target.value)}
+                      />
+                    </div>
+
+                    {/* Editable Message */}
+                    <div className="space-y-1">
+                      <Label className="text-sm">Confirmation Message</Label>
+                      <Textarea
+                        placeholder="Customize the meeting confirmation message..."
+                        value={meetingMessage}
+                        onChange={(e) => setMeetingMessage(e.target.value)}
+                        className="min-h-[60px] resize-none text-sm"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        This message will be sent via email and SMS to the client.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           )}
