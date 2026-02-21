@@ -54,31 +54,35 @@ const LeadProfile = () => {
   const [composeEmailOpen, setComposeEmailOpen] = useState(false);
   const [emailReplyTo, setEmailReplyTo] = useState<{ subject: string; messageId: string; threadId: string } | undefined>();
   
-  // User's voice settings
+  // User's voice settings and profile
   const [userVoice, setUserVoice] = useState<{ id: string; name: string } | null>(null);
   const [defaultVoiceId, setDefaultVoiceId] = useState<string | null>(null);
+  const [agentFullName, setAgentFullName] = useState<string>('');
   
-  // Fetch user's voice settings
+  // Fetch user's voice settings and name
   useEffect(() => {
-    const fetchVoiceSettings = async () => {
+    const fetchUserProfile = async () => {
       if (!user) return;
       
       const { data } = await supabase
         .from('profiles')
-        .select('elevenlabs_voice_id, elevenlabs_voice_name')
+        .select('elevenlabs_voice_id, elevenlabs_voice_name, full_name')
         .eq('id', user.id)
         .maybeSingle();
       
-      if (data?.elevenlabs_voice_id) {
-        setUserVoice({
-          id: data.elevenlabs_voice_id,
-          name: data.elevenlabs_voice_name || 'My AI Voice',
-        });
-        setDefaultVoiceId(data.elevenlabs_voice_id);
+      if (data) {
+        setAgentFullName(data.full_name || '');
+        if (data.elevenlabs_voice_id) {
+          setUserVoice({
+            id: data.elevenlabs_voice_id,
+            name: data.elevenlabs_voice_name || 'My AI Voice',
+          });
+          setDefaultVoiceId(data.elevenlabs_voice_id);
+        }
       }
     };
     
-    fetchVoiceSettings();
+    fetchUserProfile();
   }, [user]);
 
   // Use database hooks for activities and callbacks
@@ -646,6 +650,7 @@ const LeadProfile = () => {
         onOpenChange={setCallDialogOpen}
         onSave={handleSaveCallLog}
         leadName={lead.full_name}
+        agentName={agentFullName}
         initialOutcome={pendingCallOutcome}
       />
 
