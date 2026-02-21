@@ -45,6 +45,7 @@ interface LogCallDialogProps {
   onOpenChange: (open: boolean) => void;
   onSave: (data: CallLogData) => void;
   leadName: string;
+  agentName?: string;
   initialOutcome?: CallOutcome;
 }
 
@@ -96,7 +97,7 @@ const timeSlots = [
   '18:00', '18:30', '19:00', '19:30', '20:00',
 ];
 
-export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOutcome }: LogCallDialogProps) {
+export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName, initialOutcome }: LogCallDialogProps) {
   const [selectedOutcome, setSelectedOutcome] = useState<CallOutcome | null>(initialOutcome || null);
   const [notes, setNotes] = useState('');
   const [duration, setDuration] = useState('');
@@ -157,23 +158,23 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, initialOut
   };
 
   // Generate default meeting message when agent name or date changes
-  const getDefaultMessage = (agentName: string, date?: Date, time?: string) => {
+  const getDefaultMessage = (name: string, date?: Date, time?: string) => {
     if (!date || !time) return '';
-    return `Your meeting with ${agentName} has been successfully scheduled for ${format(date, 'EEEE, MMMM d, yyyy')} at ${time}.`;
+    return `Your meeting with ${name} has been successfully scheduled for ${format(date, 'EEEE, MMMM d, yyyy')} at ${time}.`;
   };
 
   const handleMeetingDateChange = (date: Date | undefined) => {
     setMeetingDate(date);
     setMeetingCalendarOpen(false);
     if (!meetingMessage && date && meetingTime) {
-      setMeetingMessage(getDefaultMessage('Your Agent', date, meetingTime));
+      setMeetingMessage(getDefaultMessage(agentName || 'Your Agent', date, meetingTime));
     }
   };
 
   const handleMeetingTimeChange = (time: string) => {
     setMeetingTime(time);
     if (!meetingMessage && meetingDate && time) {
-      setMeetingMessage(getDefaultMessage('Your Agent', meetingDate, time));
+      setMeetingMessage(getDefaultMessage(agentName || 'Your Agent', meetingDate, time));
     }
   };
 
