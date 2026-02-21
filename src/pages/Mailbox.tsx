@@ -6,14 +6,26 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Checkbox } from '@/components/ui/checkbox';
 import { StandaloneComposeDialog } from '@/components/email/StandaloneComposeDialog';
 import { Link } from 'react-router-dom';
 import { format, isToday, isYesterday } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Loader2, Inbox, Send, RefreshCw, Search,
   Pencil, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick,
-  Mail, ChevronRight, User,
+  Mail, ChevronRight, User, Trash2, MailOpen, MailCheck, Archive,
 } from 'lucide-react';
 
 interface EmailRow {
@@ -73,6 +85,9 @@ export default function Mailbox() {
   const [replyData, setReplyData] = useState<any>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [senderEmail, setSenderEmail] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<'selected' | 'single' | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -165,24 +180,88 @@ export default function Mailbox() {
     setComposeOpen(true);
   };
 
+  // ── Selection helpers ──
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === filteredEmails.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredEmails.map(e => e.id)));
+    }
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  // ── Bulk actions ──
+  const handleBulkMarkRead = async () => {
+    const ids = [...selectedIds];
+    await supabase.from('emails').update({ read_at: new Date().toISOString() }).in('id', ids);
+    setEmails(prev => prev.map(e => ids.includes(e.id) ? { ...e, read_at: new Date().toISOString() } : e));
+    toast.success(`Marked ${ids.length} email(s) as read`);
+    clearSelection();
+  };
+
+  const handleBulkMarkUnread = async () => {
+    const ids = [...selectedIds];
+    await supabase.from('emails').update({ read_at: null }).in('id', ids);
+    setEmails(prev => prev.map(e => ids.includes(e.id) ? { ...e, read_at: null } : e));
+    toast.success(`Marked ${ids.length} email(s) as unread`);
+    clearSelection();
+  };
+
+  const confirmDelete = (target: 'selected' | 'single') => {
+    setDeleteTarget(target);
+    setDeleteConfirmOpen(true);
+  };
+
+  const executeDelete = async () => {
+    const ids = deleteTarget === 'single' && selectedEmail
+      ? [selectedEmail.id]
+      : [...selectedIds];
+
+    if (ids.length === 0) return;
+
+    const { error } = await supabase.from('emails').delete().in('id', ids);
+    if (error) {
+      toast.error('Failed to delete emails');
+    } else {
+      setEmails(prev => prev.filter(e => !ids.includes(e.id)));
+      if (deleteTarget === 'single' || (selectedEmail && ids.includes(selectedEmail.id))) {
+        setSelectedEmail(null);
+      }
+      clearSelection();
+      toast.success(`Deleted ${ids.length} email(s)`);
+    }
+    setDeleteConfirmOpen(false);
+    setDeleteTarget(null);
+  };
+
+  const hasSelection = selectedIds.size > 0;
+
   return (
     <AppLayout pageTitle="Mailbox">
       <div className="flex h-[calc(100vh-4rem)] -m-4 md:-m-6 overflow-hidden">
 
         {/* ───── Left Sidebar ───── */}
         <aside className="w-52 shrink-0 border-r bg-muted/20 flex flex-col py-4 px-3 gap-1">
-          {/* Compose */}
           <Button onClick={handleCompose} className="w-full gap-2 mb-3 shadow-sm" size="sm">
             <Pencil className="h-4 w-4" />
             Compose
           </Button>
 
-          {/* Folders */}
           <nav className="space-y-0.5">
             {folders.map((f) => (
               <button
                 key={f.id}
-                onClick={() => { setFolder(f.id); setSelectedEmail(null); }}
+                onClick={() => { setFolder(f.id); setSelectedEmail(null); clearSelection(); }}
                 className={cn(
                   'w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
                   folder === f.id
@@ -206,7 +285,6 @@ export default function Mailbox() {
             ))}
           </nav>
 
-          {/* User info */}
           <div className="mt-auto px-2">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <User className="h-3.5 w-3.5 shrink-0" />
@@ -220,20 +298,48 @@ export default function Mailbox() {
           'flex flex-col border-r bg-background transition-all',
           selectedEmail ? 'w-72 shrink-0' : 'flex-1'
         )}>
-          {/* List header */}
-          <div className="flex items-center gap-2 px-3 py-3 border-b shrink-0">
-            <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 h-8 text-sm"
-              />
-            </div>
-            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={fetchEmails} title="Refresh">
-              <RefreshCw className="h-3.5 w-3.5" />
-            </Button>
+          {/* Toolbar */}
+          <div className="flex items-center gap-1 px-3 py-2 border-b shrink-0 min-h-[44px]">
+            <Checkbox
+              checked={filteredEmails.length > 0 && selectedIds.size === filteredEmails.length}
+              onCheckedChange={toggleSelectAll}
+              className="mr-1"
+              aria-label="Select all"
+            />
+
+            {hasSelection ? (
+              <>
+                <span className="text-xs text-muted-foreground mr-1">{selectedIds.size} selected</span>
+                <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as read" onClick={handleBulkMarkRead}>
+                  <MailOpen className="h-3.5 w-3.5" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as unread" onClick={handleBulkMarkUnread}>
+                  <MailCheck className="h-3.5 w-3.5" />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Delete" onClick={() => confirmDelete('selected')}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+                <div className="flex-1" />
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="relative flex-1">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-8 h-7 text-sm"
+                  />
+                </div>
+                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails} title="Refresh">
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </Button>
+              </>
+            )}
           </div>
 
           {/* List */}
@@ -254,43 +360,51 @@ export default function Mailbox() {
                 {filteredEmails.map((email) => {
                   const isUnread = email.direction === 'inbound' && !email.read_at;
                   const isSelected = selectedEmail?.id === email.id;
+                  const isChecked = selectedIds.has(email.id);
                   return (
-                    <button
+                    <div
                       key={email.id}
-                      onClick={() => markAsRead(email)}
                       className={cn(
-                        'w-full text-left px-3 py-3 transition-colors block',
+                        'flex items-start gap-2 px-3 py-3 transition-colors group',
                         isSelected ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-muted/50',
-                        isUnread && !isSelected && 'bg-primary/5'
+                        isUnread && !isSelected && 'bg-primary/5',
+                        isChecked && 'bg-accent/50'
                       )}
                     >
-                      {/* Top row: sender + date */}
-                      <div className="flex items-center justify-between gap-1 mb-0.5">
-                        <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
-                          {email.direction === 'outbound'
-                            ? (email.to_name || email.to_address)
-                            : (email.from_name || email.from_address)}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {getStatusIcon(email)}
-                          <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => toggleSelect(email.id)}
+                        className="mt-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                      <button
+                        onClick={() => markAsRead(email)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                          <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
+                            {email.direction === 'outbound'
+                              ? (email.to_name || email.to_address)
+                              : (email.from_name || email.from_address)}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {getStatusIcon(email)}
+                            <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
+                          </div>
                         </div>
-                      </div>
-                      {/* Subject */}
-                      <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>
-                        {email.subject}
-                      </p>
-                      {/* Preview */}
-                      <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                        {email.body_text?.substring(0, 80) || '(No preview)'}
-                      </p>
-                      {/* Lead badge */}
-                      {email.lead_name && (
-                        <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">
-                          {email.lead_name}
-                        </Badge>
-                      )}
-                    </button>
+                        <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>
+                          {email.subject}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                          {email.body_text?.substring(0, 80) || '(No preview)'}
+                        </p>
+                        {email.lead_name && (
+                          <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">
+                            {email.lead_name}
+                          </Badge>
+                        )}
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -338,6 +452,15 @@ export default function Mailbox() {
                   <Reply className="h-3.5 w-3.5" />
                   Reply
                 </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="gap-1.5 text-destructive hover:text-destructive"
+                  onClick={() => confirmDelete('single')}
+                  title="Delete email"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
               </div>
             </div>
 
@@ -377,7 +500,6 @@ export default function Mailbox() {
                   )}
                 </div>
 
-                {/* Reply button at bottom */}
                 <div className="mt-4">
                   <button
                     onClick={() => handleReply(selectedEmail)}
@@ -403,12 +525,31 @@ export default function Mailbox() {
         )}
       </div>
 
-      {/* Compose Dialog (floating, Gmail-style) */}
+      {/* Delete confirmation dialog */}
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete email{deleteTarget === 'selected' && selectedIds.size > 1 ? 's' : ''}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget === 'selected'
+                ? `This will permanently delete ${selectedIds.size} selected email(s). This action cannot be undone.`
+                : 'This will permanently delete this email. This action cannot be undone.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={executeDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <StandaloneComposeDialog
         open={composeOpen}
-        onOpenChange={(o) => { setComposeOpen(o); if (!o) setReplyData(null); }}
+        onOpenChange={setComposeOpen}
         onSent={fetchEmails}
-        replyTo={replyData}
+        replyTo={replyData || undefined}
       />
     </AppLayout>
   );
