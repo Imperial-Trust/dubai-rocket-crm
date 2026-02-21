@@ -252,24 +252,34 @@ export function useLead(leadId: string | undefined) {
     if (!leadId) return null;
     
     try {
+      // Build update payload with only defined fields to avoid overwriting with null
+      const updatePayload: Record<string, any> = {};
+      const fieldMap: Record<string, string> = {
+        full_name: 'full_name',
+        phone: 'phone',
+        email: 'email',
+        status: 'status',
+        temperature: 'temperature',
+        budget_min: 'budget_min',
+        budget_max: 'budget_max',
+        purpose: 'purpose',
+        preferred_area: 'preferred_area',
+        preferred_unit_type: 'preferred_unit_type',
+        lead_notes: 'lead_notes',
+        ai_state: 'ai_state',
+        answered_at: 'answered_at',
+        answered_by: 'answered_by',
+      };
+
+      for (const [key, dbKey] of Object.entries(fieldMap)) {
+        if (updates[key as keyof Lead] !== undefined) {
+          updatePayload[dbKey] = updates[key as keyof Lead] ?? null;
+        }
+      }
+
       const { data, error } = await supabase
         .from('leads')
-        .update({
-          full_name: updates.full_name,
-          phone: updates.phone,
-          email: updates.email || null,
-          status: updates.status,
-          temperature: updates.temperature || null,
-          budget_min: updates.budget_min || null,
-          budget_max: updates.budget_max || null,
-          purpose: updates.purpose || null,
-          preferred_area: updates.preferred_area || null,
-          preferred_unit_type: updates.preferred_unit_type || null,
-          lead_notes: updates.lead_notes || null,
-          ai_state: updates.ai_state || null,
-          answered_at: updates.answered_at || null,
-          answered_by: updates.answered_by || null,
-        })
+        .update(updatePayload)
         .eq('id', leadId)
         .select()
         .single();
