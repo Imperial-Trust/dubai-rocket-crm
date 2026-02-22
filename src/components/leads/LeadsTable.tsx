@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { TransferLeadPopover } from './TransferLeadPopover';
@@ -19,6 +20,9 @@ interface LeadsTableProps {
   onAICall?: (lead: Lead) => void;
   onAIWhatsApp?: (lead: Lead) => void;
   className?: string;
+  selectable?: boolean;
+  selectedIds?: Set<string>;
+  onSelectionChange?: (selectedIds: Set<string>) => void;
 }
 
 const statusColors: Record<LeadStatus, string> = {
@@ -89,8 +93,34 @@ export function LeadsTable({
   onAICall,
   onAIWhatsApp,
   className,
+  selectable = false,
+  selectedIds = new Set(),
+  onSelectionChange,
 }: LeadsTableProps) {
   const navigate = useNavigate();
+
+  const allSelected = leads.length > 0 && leads.every(l => selectedIds.has(l.id));
+  const someSelected = leads.some(l => selectedIds.has(l.id)) && !allSelected;
+
+  const toggleAll = () => {
+    if (!onSelectionChange) return;
+    if (allSelected) {
+      onSelectionChange(new Set());
+    } else {
+      onSelectionChange(new Set(leads.map(l => l.id)));
+    }
+  };
+
+  const toggleOne = (leadId: string) => {
+    if (!onSelectionChange) return;
+    const next = new Set(selectedIds);
+    if (next.has(leadId)) {
+      next.delete(leadId);
+    } else {
+      next.add(leadId);
+    }
+    onSelectionChange(next);
+  };
 
   const formatBudget = (min?: number, max?: number) => {
     if (!min && !max) return '-';
@@ -110,6 +140,16 @@ export function LeadsTable({
         <table className="w-full">
           <thead>
             <tr className="border-b bg-muted/30">
+              {selectable && (
+                <th className="py-3 px-4 w-10">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={toggleAll}
+                    aria-label="Select all"
+                    {...(someSelected ? { 'data-state': 'indeterminate' } : {})}
+                  />
+                </th>
+              )}
               <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider py-3 px-4">
                 Lead
               </th>
@@ -143,6 +183,15 @@ export function LeadsTable({
                 className="hover:bg-muted/30 transition-colors cursor-pointer group"
                 onClick={() => navigate(`/leads/${lead.id}`)}
               >
+                {selectable && (
+                  <td className="py-3 px-4 w-10" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      checked={selectedIds.has(lead.id)}
+                      onCheckedChange={() => toggleOne(lead.id)}
+                      aria-label={`Select ${lead.full_name}`}
+                    />
+                  </td>
+                )}
                 <td className="py-3 px-4">
                   <div className="flex items-center gap-3">
                     <Avatar className="h-9 w-9">
