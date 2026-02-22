@@ -27,22 +27,17 @@ serve(async (req: Request) => {
     const fromAddress = typeof from === 'string' ? from : from?.email || from?.address || '';
     const toAddress = typeof to === 'string' ? to : (Array.isArray(to) ? (to[0]?.email || to[0]?.address || to[0]) : to?.email || to?.address || '');
 
-    // Find the lead by matching the sender's email
+    // Try to find a lead by matching the sender's email
     const { data: leads } = await supabaseAdmin
       .from("leads")
       .select("id, full_name")
       .eq("email", fromAddress)
       .limit(1);
 
-    if (!leads || leads.length === 0) {
-      console.log("No lead found for email:", fromAddress);
-      return new Response(JSON.stringify({ message: "No matching lead" }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const lead = leads && leads.length > 0 ? leads[0] : null;
+    if (!lead) {
+      console.log("No lead found for email:", fromAddress, "- storing as unlinked email");
     }
-
-    const lead = leads[0];
 
     // Try to find thread by in_reply_to
     let threadId: string | null = null;
@@ -60,9 +55,9 @@ serve(async (req: Request) => {
 
     // Store the inbound email
     const { error: insertError } = await supabaseAdmin.from("emails").insert({
-      lead_id: lead.id,
+      lead_id: lead?.id || null,
       from_address: fromAddress,
-      from_name: lead.full_name,
+      from_name: lead?.full_name || fromAddress,
       to_address: toAddress,
       subject: subject || "(No Subject)",
       body_html: html || null,
@@ -79,17 +74,19 @@ serve(async (req: Request) => {
       throw insertError;
     }
 
-    // Log activity
-    await supabaseAdmin.from("activities").insert({
-      lead_id: lead.id,
-      type: "email",
-      title: `Email received: ${subject || "(No Subject)"}`,
-      body: text?.substring(0, 200) || null,
-      completed: true,
-      created_by_type: "System",
-    });
+    // Log activity only if linked to a lead
+    if (lead) {
+      await supabaseAdmin.from("activities").insert({
+        lead_id: lead.id,
+        type: "email",
+        title: `Email received: ${subject || "(No Subject)"}`,
+        body: text?.substring(0, 200) || null,
+        completed: true,
+        created_by_type: "System",
+      });
+    }
 
-    console.log("Inbound email stored for lead:", lead.id);
+    console.log("Inbound email stored", lead ? `for lead: ${lead.id}` : "as unlinked email");
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
