@@ -11,7 +11,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Search, Filter, Plus, RefreshCw, Loader2, FileSpreadsheet } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Search, Filter, Plus, RefreshCw, Loader2, FileSpreadsheet, Trash2 } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
 import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
 import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
@@ -26,8 +36,11 @@ const FreshLeads = () => {
   const [addLeadOpen, setAddLeadOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [emailLead, setEmailLead] = useState<Lead | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const { leads, loading, createLead, updateLead, refetch } = useLeads();
+  const { leads, loading, createLead, updateLead, deleteLeads, refetch } = useLeads();
 
   const filteredLeads = leads.filter((lead) => {
     const matchesSearch = lead.full_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -69,6 +82,17 @@ const FreshLeads = () => {
     if (updated) {
       toast.success(`Lead transferred to ${agentName}`);
     }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    setIsDeleting(true);
+    const success = await deleteLeads(Array.from(selectedIds));
+    if (success) {
+      setSelectedIds(new Set());
+    }
+    setIsDeleting(false);
+    setDeleteConfirmOpen(false);
   };
 
   return (
@@ -175,6 +199,30 @@ const FreshLeads = () => {
           </div>
         ) : (
           <>
+            {/* Bulk Actions Bar */}
+            {selectedIds.size > 0 && (
+              <div className="flex items-center gap-3 p-3 bg-muted/50 border rounded-lg">
+                <span className="text-sm font-medium">
+                  {selectedIds.size} lead{selectedIds.size > 1 ? 's' : ''} selected
+                </span>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4 mr-1" />
+                  Delete Selected
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear Selection
+                </Button>
+              </div>
+            )}
+
             {/* Leads Table */}
             <LeadsTable
               leads={filteredLeads}
@@ -182,6 +230,9 @@ const FreshLeads = () => {
               onWhatsApp={handleWhatsApp}
               onEmail={handleEmail}
               onTransfer={handleTransfer}
+              selectable
+              selectedIds={selectedIds}
+              onSelectionChange={setSelectedIds}
             />
 
             {filteredLeads.length === 0 && (
@@ -229,6 +280,27 @@ const FreshLeads = () => {
           mode="leads"
           onImportComplete={() => refetch()}
         />
+        <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {selectedIds.size} lead{selectedIds.size > 1 ? 's' : ''}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This action cannot be undone. All data associated with the selected leads will be permanently deleted.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleBulkDelete}
+                disabled={isDeleting}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                {isDeleting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Trash2 className="h-4 w-4 mr-1" />}
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </AppLayout>
   );

@@ -190,11 +190,33 @@ export function useLeads() {
     }
   };
 
+  const deleteLeads = async (leadIds: string[]) => {
+    if (!user || leadIds.length === 0) return false;
+
+    try {
+      const { error } = await supabase
+        .from('leads')
+        .delete()
+        .in('id', leadIds);
+
+      if (error) throw error;
+
+      setLeads(prev => prev.filter(l => !leadIds.includes(l.id)));
+      toast.success(`${leadIds.length} lead${leadIds.length > 1 ? 's' : ''} deleted`);
+      return true;
+    } catch (error) {
+      console.error('Error deleting leads:', error);
+      toast.error('Failed to delete leads. You may not have permission.');
+      return false;
+    }
+  };
+
   return {
     leads,
     loading,
     createLead,
     updateLead,
+    deleteLeads,
     refetch: fetchLeads,
   };
 }
