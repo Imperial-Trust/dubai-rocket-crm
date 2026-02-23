@@ -22,21 +22,46 @@ serve(async (req: Request) => {
 
     // Resend inbound webhook wraps email fields inside body.data
     const payload = body.data || body;
-    const { from, to, subject, html, text, message_id, in_reply_to, headers: emailHeaders } = payload;
+    const { from, to, subject, html, text, message_id, in_reply_to } = payload;
 
     const fromAddress = typeof from === 'string' ? from : from?.email || from?.address || '';
     const toAddress = typeof to === 'string' ? to : (Array.isArray(to) ? (to[0]?.email || to[0]?.address || to[0]) : to?.email || to?.address || '');
 
-    // Try to find a lead by matching the sender's email
+    // Clean email addresses (strip "Name <email>" format to just email)
+    const cleanEmail = (addr: string): string => {
+      const match = addr.match(/<([^>]+)>/);
+      return (match ? match[1] : addr).trim().toLowerCase();
+    };
+    const cleanFrom = cleanEmail(fromAddress);
+    const cleanTo = cleanEmail(toAddress);
+
+    // Check if the sender is a team member (hybrid routing: Outlook → CRM)
+    const { data: senderProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, sender_email, email")
+      .or(`sender_email.eq.${cleanFrom},email.eq.${cleanFrom}`)
+      .limit(1);
+
+    const isTeamMember = senderProfile && senderProfile.length > 0;
+    const teamMember = isTeamMember ? senderProfile[0] : null;
+
+    if (isTeamMember) {
+      console.log(`Hybrid routing detected: email from team member ${teamMember!.full_name} (${cleanFrom})`);
+    }
+
+    // For team member emails, try to find the lead by the RECIPIENT address
+    // For external emails, try to find the lead by the SENDER address
+    const leadLookupEmail = isTeamMember ? cleanTo : cleanFrom;
+
     const { data: leads } = await supabaseAdmin
       .from("leads")
       .select("id, full_name")
-      .eq("email", fromAddress)
+      .eq("email", leadLookupEmail)
       .limit(1);
 
     const lead = leads && leads.length > 0 ? leads[0] : null;
     if (!lead) {
-      console.log("No lead found for email:", fromAddress, "- storing as unlinked email");
+      console.log("No lead found for email:", leadLookupEmail, "- storing as unlinked email");
     }
 
     // Try to find thread by in_reply_to
@@ -53,40 +78,53 @@ serve(async (req: Request) => {
       }
     }
 
-    // Store the inbound email
+    // Determine direction and names based on whether sender is a team member
+    const direction = isTeamMember ? "outbound" : "inbound";
+    const status = isTeamMember ? "sent" : "received";
+    const fromName = isTeamMember ? teamMember!.full_name : (lead?.full_name || fromAddress);
+    const toName = isTeamMember ? (lead?.full_name || toAddress) : (teamMember?.full_name || toAddress);
+
+    // Store the email
     const { error: insertError } = await supabaseAdmin.from("emails").insert({
       lead_id: lead?.id || null,
+      sent_by: isTeamMember ? teamMember!.id : null,
       from_address: fromAddress,
-      from_name: lead?.full_name || fromAddress,
+      from_name: fromName,
       to_address: toAddress,
+      to_name: toName,
       subject: subject || "(No Subject)",
       body_html: html || null,
       body_text: text || null,
-      direction: "inbound",
-      status: "received",
+      direction,
+      status,
       resend_message_id: message_id || null,
       in_reply_to: in_reply_to || null,
       thread_id: threadId,
     });
 
     if (insertError) {
-      console.error("Error inserting inbound email:", insertError);
+      console.error("Error inserting email:", insertError);
       throw insertError;
     }
 
-    // Log activity only if linked to a lead
+    // Log activity if linked to a lead
     if (lead) {
+      const activityTitle = isTeamMember
+        ? `Email sent (via Outlook): ${subject || "(No Subject)"}`
+        : `Email received: ${subject || "(No Subject)"}`;
+
       await supabaseAdmin.from("activities").insert({
         lead_id: lead.id,
         type: "email",
-        title: `Email received: ${subject || "(No Subject)"}`,
+        title: activityTitle,
         body: text?.substring(0, 200) || null,
         completed: true,
-        created_by_type: "System",
+        created_by: isTeamMember ? teamMember!.id : null,
+        created_by_type: isTeamMember ? "Human" : "System",
       });
     }
 
-    console.log("Inbound email stored", lead ? `for lead: ${lead.id}` : "as unlinked email");
+    console.log(`Email stored as ${direction}`, lead ? `for lead: ${lead.id}` : "as unlinked email");
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
