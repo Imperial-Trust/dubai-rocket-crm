@@ -19,6 +19,7 @@ import {
   Sparkles,
   Mail,
   Megaphone,
+  MessageSquareMore,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ const navigationItems = [
 ];
 
 const resourceItems = [
+  { name: 'WhatsApp Bulk', href: '/whatsapp-bulk', icon: MessageSquareMore },
   { name: 'Brochures', href: '/brochures', icon: FileText },
   { name: 'Quick Messages', href: '/messages', icon: MessageSquare },
 ];

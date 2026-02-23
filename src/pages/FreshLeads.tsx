@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Search, Filter, Plus, RefreshCw, Loader2, FileSpreadsheet, Trash2 } from 'lucide-react';
+import { Search, Filter, Plus, RefreshCw, Loader2, FileSpreadsheet, Trash2, MessageCircle, Mail, Phone } from 'lucide-react';
 import { Lead, LeadSource, LeadStatus } from '@/types/crm';
 import { AddLeadDialog } from '@/components/leads/AddLeadDialog';
 import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
@@ -205,20 +205,61 @@ const FreshLeads = () => {
                 <span className="text-sm font-medium">
                   {selectedIds.size} lead{selectedIds.size > 1 ? 's' : ''} selected
                 </span>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setDeleteConfirmOpen(true)}
-                >
-                  <Trash2 className="h-4 w-4 mr-1" />
-                  Delete Selected
-                </Button>
+                <div className="flex items-center gap-1 border-l pl-3">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const selectedLeads = filteredLeads.filter(l => selectedIds.has(l.id));
+                      const phones = selectedLeads.map(l => l.phone.replace(/[^0-9]/g, '')).filter(Boolean);
+                      if (phones.length > 0) {
+                        // Navigate to bulk WhatsApp page with selected lead IDs
+                        const params = new URLSearchParams();
+                        selectedLeads.forEach(l => params.append('ids', l.id));
+                        window.location.href = `/whatsapp-bulk?${params.toString()}`;
+                      }
+                    }}
+                    title="Bulk WhatsApp"
+                  >
+                    <MessageCircle className="h-4 w-4 mr-1" />
+                    WhatsApp
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const selectedLeads = filteredLeads.filter(l => selectedIds.has(l.id) && l.email);
+                      if (selectedLeads.length === 0) {
+                        toast.error('None of the selected leads have email addresses');
+                        return;
+                      }
+                      const params = new URLSearchParams();
+                      selectedLeads.forEach(l => params.append('ids', l.id));
+                      window.location.href = `/campaigns?${params.toString()}`;
+                    }}
+                    title="Bulk Email"
+                  >
+                    <Mail className="h-4 w-4 mr-1" />
+                    Email
+                  </Button>
+                </div>
+                <div className="flex items-center gap-1 border-l pl-3">
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setDeleteConfirmOpen(true)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-1" />
+                    Delete
+                  </Button>
+                </div>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setSelectedIds(new Set())}
+                  className="ml-auto"
                 >
-                  Clear Selection
+                  Clear
                 </Button>
               </div>
             )}
