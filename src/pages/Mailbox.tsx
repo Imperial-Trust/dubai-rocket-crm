@@ -366,8 +366,9 @@ export default function Mailbox() {
                       key={email.id}
                       className={cn(
                         'flex items-start gap-2 px-3 py-3 transition-colors group',
-                        isSelected ? 'bg-primary/10 border-l-2 border-primary' : 'hover:bg-muted/50',
-                        isUnread && !isSelected && 'bg-primary/5',
+                        isSelected ? 'bg-primary/10 border-l-2 border-primary' : '',
+                        isUnread && !isSelected && !isChecked && 'bg-white dark:bg-card font-medium shadow-[inset_0_-1px_0_0_hsl(var(--border))]',
+                        !isUnread && !isSelected && !isChecked && 'bg-muted/30 hover:bg-muted/50',
                         isChecked && 'bg-accent/50'
                       )}
                     >
