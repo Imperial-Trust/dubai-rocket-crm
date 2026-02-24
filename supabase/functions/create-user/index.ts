@@ -150,13 +150,13 @@ Deno.serve(async (req) => {
           const roleLabel = role === 'admin' ? 'Administrator' : role === 'manager' ? 'Sales Manager' : 'Sales Agent';
           
           await resend.emails.send({
-            from: "Imperial Trust CRM <updates@updates.imperialtrust.ae>",
+            from: "Imperial Trust <updates@updates.imperialtrust.ae>",
             to: [personal_email],
-            subject: "Welcome to Imperial Trust CRM - Your Account Details",
+            subject: "Welcome to Imperial Trust - Your Account Details",
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
                 <div style="text-align: center; margin-bottom: 30px;">
-                  <h1 style="color: #1a1a2e; margin: 0;">Imperial Trust CRM</h1>
+                  <h1 style="color: #1a1a2e; margin: 0;">Imperial Trust</h1>
                   <p style="color: #666; margin-top: 5px;">Welcome to the Team!</p>
                 </div>
                 
@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
                 <p>If you ever forget your password, use the "Forgot Password" option on the login page — the reset link will be sent to this email address.</p>
                 
                 <p style="color: #666; font-size: 13px; margin-top: 30px; border-top: 1px solid #eee; padding-top: 15px;">
-                  This is an automated message from Imperial Trust CRM. Please do not reply to this email.
+                  This is an automated message from Imperial Trust. Please do not reply to this email.
                 </p>
               </div>
             `,

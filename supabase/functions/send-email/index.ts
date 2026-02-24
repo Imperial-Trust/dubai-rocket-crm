@@ -128,7 +128,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Extract sender name and email from body.from if provided (e.g. "Name <email>")
     const fromMatch = body.from?.match(/^(.+?)\s*<(.+)>$/);
-    const senderName = fromMatch ? fromMatch[1].trim() : "Imperial Trust CRM";
+    const senderName = fromMatch ? fromMatch[1].trim() : "Imperial Trust";
     const senderEmail = fromMatch ? fromMatch[2] : body.from;
 
     // Send directly from user's @imperialtrust.ae address (domain is now verified)
