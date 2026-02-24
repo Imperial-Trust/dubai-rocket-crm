@@ -94,7 +94,7 @@ export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
                 <Crown className="h-5 w-5 text-primary-foreground" />
               </div>
               <div>
-                <DrawerTitle className="text-left">Imperial Trust CRM</DrawerTitle>
+                <DrawerTitle className="text-left">Imperial Trust</DrawerTitle>
                 <p className="text-xs text-muted-foreground">Menu</p>
               </div>
             </div>

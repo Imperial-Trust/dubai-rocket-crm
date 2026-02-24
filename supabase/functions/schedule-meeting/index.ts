@@ -142,7 +142,7 @@ serve(async (req: Request) => {
           : "";
 
         await resend.emails.send({
-          from: `Imperial Trust CRM <noreply@imperialtrust.ae>`,
+          from: `Imperial Trust <noreply@imperialtrust.ae>`,
           to: [lead.email],
           subject: `Meeting Scheduled - ${new Intl.DateTimeFormat("en-US", {
             dateStyle: "full",
@@ -168,7 +168,7 @@ serve(async (req: Request) => {
         await supabaseAdmin.from("emails").insert({
           lead_id: body.leadId,
           from_address: "noreply@imperialtrust.ae",
-          from_name: "Imperial Trust CRM",
+          from_name: "Imperial Trust",
           to_address: lead.email,
           subject: `Meeting Scheduled`,
           body_html: body.message,

@@ -91,13 +91,13 @@ Deno.serve(async (req) => {
     const resend = new Resend(resendApiKey);
 
     await resend.emails.send({
-      from: "Imperial Trust CRM <updates@updates.imperialtrust.ae>",
+      from: "Imperial Trust <updates@updates.imperialtrust.ae>",
       to: [targetEmail],
-      subject: "Reset Your Password - Imperial Trust CRM",
+      subject: "Reset Your Password - Imperial Trust",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
           <div style="text-align: center; margin-bottom: 30px;">
-            <h1 style="color: #1a1a2e; margin: 0;">Imperial Trust CRM</h1>
+            <h1 style="color: #1a1a2e; margin: 0;">Imperial Trust</h1>
             <p style="color: #666; margin-top: 5px;">Password Reset</p>
           </div>
           
@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
           <p style="color: #666; font-size: 13px;">If you didn't request this, you can safely ignore this email. The link will expire in 24 hours.</p>
           
           <p style="color: #666; font-size: 13px; margin-top: 30px; border-top: 1px solid #eee; padding-top: 15px;">
-            This is an automated message from Imperial Trust CRM. Please do not reply to this email.
+            This is an automated message from Imperial Trust. Please do not reply to this email.
           </p>
         </div>
       `,
