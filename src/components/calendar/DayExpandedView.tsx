@@ -208,8 +208,9 @@ export function DayExpandedView({
           {timelineEvents.map((item, idx) => {
             const top = (item.startMin / 60) * HOUR_HEIGHT;
             const height = Math.max(((item.endMin - item.startMin) / 60) * HOUR_HEIGHT, 28);
-            const colWidth = `calc((100% - 72px - 16px) / ${item.totalCols})`;
-            const colLeft = `calc(72px + (100% - 72px - 16px) * ${item.col} / ${item.totalCols})`;
+            const availableWidth = 100; // percentage of timeline area
+            const colWidthPct = availableWidth / item.totalCols;
+            const colLeftPct = item.col * colWidthPct;
             const isCompact = item.totalCols > 1;
 
             if (item.type === 'event' && item.event) {
@@ -218,7 +219,7 @@ export function DayExpandedView({
                 <div
                   key={`ev-${event.id}-${idx}`}
                   className="absolute z-10 group cursor-pointer pr-1"
-                  style={{ top, height: Math.max(height, 32), left: colLeft, width: colWidth }}
+                  style={{ top, height: Math.max(height, 32), left: `calc(72px + (100% - 72px) * ${colLeftPct} / 100)`, width: `calc((100% - 72px) * ${colWidthPct} / 100)` }}
                 >
                   <div className={cn(
                     'h-full rounded-lg border-l-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-2 py-1 overflow-hidden flex flex-col',
@@ -268,7 +269,7 @@ export function DayExpandedView({
                 <div
                   key={`cb-${callback.id}-${idx}`}
                   className="absolute z-10 cursor-pointer pr-1"
-                  style={{ top, height: Math.max(height, 28), left: colLeft, width: colWidth }}
+                  style={{ top, height: Math.max(height, 28), left: `calc(72px + (100% - 72px) * ${colLeftPct} / 100)`, width: `calc((100% - 72px) * ${colWidthPct} / 100)` }}
                   onClick={() => navigate(`/leads/${callback.lead_id}`)}
                 >
                   <div className={cn(
