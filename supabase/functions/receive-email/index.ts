@@ -39,7 +39,7 @@ serve(async (req: Request) => {
             await new Promise(r => setTimeout(r, 2000)); // 2s delay between retries
           }
           console.log("Fetching email content from Resend API for email_id:", email_id);
-          const res = await fetch(`https://api.resend.com/emails/received/${email_id}`, {
+          const res = await fetch(`https://api.resend.com/emails/receiving/${email_id}`, {
             headers: { Authorization: `Bearer ${resendApiKey}` },
           });
           if (res.ok) {
