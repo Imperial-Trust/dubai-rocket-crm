@@ -3,84 +3,153 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@/components/ui/badge';
 import {
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
-  User,
-  Phone,
+  ChevronLeft, ChevronRight, CalendarDays, Plus, Clock, Repeat,
 } from 'lucide-react';
 import {
-  format,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  addDays,
-  addMonths,
-  subMonths,
-  isSameMonth,
-  isSameDay,
-  isToday,
+  format, startOfMonth, endOfMonth, startOfWeek, endOfWeek,
+  addDays, addMonths, subMonths, isSameMonth, isSameDay, isToday, isBefore, addWeeks,
 } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { useNavigate } from 'react-router-dom';
-import { CalendarExportButton } from '@/components/calendar/CalendarExportButton';
 import { useCalendarCallbacks, Callback } from '@/hooks/useCallbacks';
+import { useCalendarEvents, CalendarEvent } from '@/hooks/useCalendarEvents';
+import { AddEventDialog } from '@/components/calendar/AddEventDialog';
+import { DayExpandedView } from '@/components/calendar/DayExpandedView';
 
 const Calendar = () => {
-  const navigate = useNavigate();
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  
-  // Fetch callbacks from database
-  const { callbacks, loading } = useCalendarCallbacks();
+  const [expandedDate, setExpandedDate] = useState<Date | null>(null);
+  const [addEventOpen, setAddEventOpen] = useState(false);
+  const [editEvent, setEditEvent] = useState<CalendarEvent | null>(null);
 
-  // Get callbacks for a specific date
-  const getCallbacksForDate = (date: Date): Callback[] => {
-    return callbacks.filter(callback => 
-      isSameDay(new Date(callback.callback_time), date)
-    );
-  };
+  const { callbacks, loading: callbacksLoading } = useCalendarCallbacks();
+  const { events, loading: eventsLoading, createEvent, updateEvent, deleteEvent } = useCalendarEvents();
+  const loading = callbacksLoading || eventsLoading;
 
-  // Get callbacks for selected date
-  const selectedDateCallbacks = selectedDate 
-    ? getCallbacksForDate(selectedDate) 
-    : [];
+  // Expand recurring events into occurrences for the current month view
+  const expandedEvents = useMemo(() => {
+    const monthStart = startOfMonth(currentMonth);
+    const monthEnd = endOfMonth(currentMonth);
+    const viewStart = startOfWeek(monthStart);
+    const viewEnd = endOfWeek(monthEnd);
+    const result: (CalendarEvent & { _occurrenceDate: string })[] = [];
 
-  // Generate calendar days
+    events.forEach(event => {
+      const baseDate = new Date(event.event_date + 'T00:00:00');
+      if (event.repeat_type === 'never') {
+        result.push({ ...event, _occurrenceDate: event.event_date });
+        return;
+      }
+      // Generate occurrences within the view range
+      let d = new Date(baseDate);
+      const maxIterations = 400;
+      let iter = 0;
+      while (d <= viewEnd && iter < maxIterations) {
+        if (d >= viewStart && d <= viewEnd) {
+          result.push({ ...event, _occurrenceDate: format(d, 'yyyy-MM-dd') });
+        }
+        iter++;
+        switch (event.repeat_type) {
+          case 'daily': d = addDays(d, 1); break;
+          case 'weekly': d = addWeeks(d, 1); break;
+          case 'biweekly': d = addWeeks(d, 2); break;
+          case 'monthly': d = new Date(d.getFullYear(), d.getMonth() + 1, d.getDate()); break;
+          case 'yearly': d = new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()); break;
+          default: iter = maxIterations;
+        }
+      }
+    });
+
+    return result;
+  }, [events, currentMonth]);
+
+  const getCallbacksForDate = (date: Date): Callback[] =>
+    callbacks.filter(c => isSameDay(new Date(c.callback_time), date));
+
+  const getEventsForDate = (date: Date): (CalendarEvent & { _occurrenceDate: string })[] =>
+    expandedEvents.filter(e => isSameDay(new Date(e._occurrenceDate + 'T00:00:00'), date));
+
   const calendarDays = useMemo(() => {
     const monthStart = startOfMonth(currentMonth);
     const monthEnd = endOfMonth(currentMonth);
     const startDate = startOfWeek(monthStart);
     const endDate = endOfWeek(monthEnd);
-
     const days: Date[] = [];
     let day = startDate;
-
     while (day <= endDate) {
       days.push(day);
       day = addDays(day, 1);
     }
-
     return days;
   }, [currentMonth]);
 
   const nextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
   const prevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
-  const goToToday = () => {
-    setCurrentMonth(new Date());
-    setSelectedDate(new Date());
+  const goToToday = () => { setCurrentMonth(new Date()); setSelectedDate(new Date()); };
+
+  const handleDayClick = (day: Date) => {
+    if (expandedDate && isSameDay(day, expandedDate)) {
+      setExpandedDate(null);
+    } else {
+      setExpandedDate(day);
+    }
+    setSelectedDate(day);
   };
 
-  const getTemperatureColor = (temperature?: string | null) => {
-    switch (temperature) {
-      case 'Hot': return 'bg-destructive/80 text-destructive-foreground';
-      case 'Warm': return 'bg-warning/80 text-warning-foreground';
-      case 'Cold': return 'bg-info/80 text-info-foreground';
-      default: return 'bg-primary/80 text-primary-foreground';
-    }
+  const handleAddEventForDate = (date?: Date) => {
+    setEditEvent(null);
+    setSelectedDate(date || expandedDate || new Date());
+    setAddEventOpen(true);
   };
+
+  const handleEditEvent = (event: CalendarEvent) => {
+    setEditEvent(event);
+    setAddEventOpen(true);
+  };
+
+  const handleSaveEvent = async (input: Parameters<typeof createEvent>[0]) => {
+    if (editEvent) {
+      await updateEvent(editEvent.id, input);
+    } else {
+      await createEvent(input);
+    }
+    setEditEvent(null);
+  };
+
+  // Upcoming events (next 7 days from today)
+  const upcomingItems = useMemo(() => {
+    const today = new Date();
+    const items: { type: 'event' | 'callback'; date: Date; title: string; time: string; repeat?: string }[] = [];
+
+    expandedEvents
+      .filter(e => {
+        const d = new Date(e._occurrenceDate + 'T00:00:00');
+        return d >= today && d <= addDays(today, 7);
+      })
+      .forEach(e => items.push({
+        type: 'event',
+        date: new Date(e._occurrenceDate + 'T' + e.event_time),
+        title: e.title,
+        time: e.event_time?.slice(0, 5),
+        repeat: e.repeat_type !== 'never' ? e.repeat_type : undefined,
+      }));
+
+    callbacks
+      .filter(c => {
+        const d = new Date(c.callback_time);
+        return d >= today && d <= addDays(today, 7);
+      })
+      .forEach(c => items.push({
+        type: 'callback',
+        date: new Date(c.callback_time),
+        title: `Callback: ${c.lead?.full_name || 'Lead'}`,
+        time: format(new Date(c.callback_time), 'HH:mm'),
+      }));
+
+    return items.sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 10);
+  }, [expandedEvents, callbacks]);
 
   return (
     <AppLayout>
@@ -93,14 +162,17 @@ const Calendar = () => {
               Calendar
             </h1>
             <p className="text-muted-foreground mt-1">
-              View all scheduled callbacks and next contact dates
+              Manage your events, callbacks, and reminders
             </p>
           </div>
+          <Button onClick={() => handleAddEventForDate(new Date())}>
+            <Plus className="h-4 w-4 mr-1.5" /> New Event
+          </Button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Calendar Grid */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-3 space-y-4">
             <Card>
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
@@ -108,9 +180,7 @@ const Calendar = () => {
                     {format(currentMonth, 'MMMM, yyyy')}
                   </CardTitle>
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={goToToday}>
-                      Today
-                    </Button>
+                    <Button variant="outline" size="sm" onClick={goToToday}>Today</Button>
                     <Button variant="outline" size="icon" className="h-8 w-8" onClick={prevMonth}>
                       <ChevronLeft className="h-4 w-4" />
                     </Button>
@@ -123,11 +193,8 @@ const Calendar = () => {
               <CardContent className="p-4">
                 {/* Weekday Headers */}
                 <div className="grid grid-cols-7 mb-2">
-                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-                    <div
-                      key={day}
-                      className="text-center text-sm font-medium text-muted-foreground py-2"
-                    >
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                    <div key={day} className="text-center text-sm font-medium text-muted-foreground py-2">
                       {day}
                     </div>
                   ))}
@@ -137,59 +204,72 @@ const Calendar = () => {
                 <div className="grid grid-cols-7 border-t border-l">
                   {calendarDays.map((day, index) => {
                     const dayCallbacks = getCallbacksForDate(day);
+                    const dayEvents = getEventsForDate(day);
                     const isCurrentMonth = isSameMonth(day, currentMonth);
-                    const isSelected = selectedDate && isSameDay(day, selectedDate);
+                    const isExpanded = expandedDate && isSameDay(day, expandedDate);
                     const isTodayDate = isToday(day);
+                    const totalItems = dayCallbacks.length + dayEvents.length;
 
                     return (
                       <div
                         key={index}
                         className={cn(
-                          'min-h-[100px] p-1 border-r border-b cursor-pointer transition-colors',
+                          'min-h-[100px] p-1.5 border-r border-b cursor-pointer transition-all duration-150',
                           !isCurrentMonth && 'bg-muted/30',
-                          isSelected && 'bg-primary/10',
-                          isTodayDate && 'bg-accent/20',
+                          isExpanded && 'bg-primary/10 ring-2 ring-primary/30 ring-inset',
+                          isTodayDate && !isExpanded && 'bg-accent/20',
                           'hover:bg-muted/50'
                         )}
-                        onClick={() => setSelectedDate(day)}
+                        onClick={() => handleDayClick(day)}
                       >
-                        <div className="flex items-center justify-end mb-1">
+                        <div className="flex items-center justify-between mb-1">
                           <span
                             className={cn(
                               'text-sm font-medium w-7 h-7 flex items-center justify-center rounded-full',
                               !isCurrentMonth && 'text-muted-foreground/50',
                               isTodayDate && 'bg-primary text-primary-foreground',
-                              isSelected && !isTodayDate && 'bg-accent text-accent-foreground'
                             )}
                           >
                             {format(day, 'd')}
                           </span>
+                          {totalItems > 0 && (
+                            <span className="text-[10px] font-medium text-muted-foreground bg-muted rounded-full px-1.5">
+                              {totalItems}
+                            </span>
+                          )}
                         </div>
-                        
-                        {/* Lead callbacks for this day */}
-                        <div className="space-y-0.5 overflow-hidden max-h-[60px]">
+
+                        <div className="space-y-0.5 overflow-hidden max-h-[56px]">
                           {loading ? (
                             <Skeleton className="h-4 w-full" />
                           ) : (
                             <>
-                              {dayCallbacks.slice(0, 2).map((callback) => (
+                              {dayEvents.slice(0, 2).map((event, i) => (
+                                <div
+                                  key={`e-${event.id}-${i}`}
+                                  className="text-xs px-1.5 py-0.5 rounded truncate bg-primary/15 text-primary font-medium flex items-center gap-1"
+                                >
+                                  {event.repeat_type !== 'never' && <Repeat className="h-2.5 w-2.5 shrink-0" />}
+                                  {event.title}
+                                </div>
+                              ))}
+                              {dayCallbacks.slice(0, Math.max(0, 2 - dayEvents.length)).map(callback => (
                                 <div
                                   key={callback.id}
                                   className={cn(
-                                    'text-xs px-1.5 py-0.5 rounded truncate cursor-pointer',
-                                    getTemperatureColor(callback.lead?.temperature)
+                                    'text-xs px-1.5 py-0.5 rounded truncate',
+                                    callback.lead?.temperature === 'Hot' && 'bg-destructive/15 text-destructive',
+                                    callback.lead?.temperature === 'Warm' && 'bg-warning/15 text-warning',
+                                    callback.lead?.temperature === 'Cold' && 'bg-info/15 text-info',
+                                    !callback.lead?.temperature && 'bg-muted text-muted-foreground',
                                   )}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    navigate(`/leads/${callback.lead_id}`);
-                                  }}
                                 >
-                                  {callback.lead?.full_name || 'Unknown Lead'}
+                                  {callback.lead?.full_name || 'Callback'}
                                 </div>
                               ))}
-                              {dayCallbacks.length > 2 && (
-                                <div className="text-xs text-muted-foreground px-1">
-                                  +{dayCallbacks.length - 2} more
+                              {totalItems > 2 && (
+                                <div className="text-[10px] text-muted-foreground px-1">
+                                  +{totalItems - 2} more
                                 </div>
                               )}
                             </>
@@ -201,129 +281,74 @@ const Calendar = () => {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Expanded Day View */}
+            {expandedDate && (
+              <DayExpandedView
+                date={expandedDate}
+                events={getEventsForDate(expandedDate)}
+                callbacks={getCallbacksForDate(expandedDate)}
+                onClose={() => setExpandedDate(null)}
+                onAddEvent={() => handleAddEventForDate(expandedDate)}
+                onEditEvent={handleEditEvent}
+                onDeleteEvent={deleteEvent}
+              />
+            )}
           </div>
 
-          {/* Sidebar - Selected Date Details */}
+          {/* Sidebar */}
           <div className="space-y-4">
+            {/* Quick Add */}
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">
-                  {selectedDate 
-                    ? format(selectedDate, 'EEEE, MMMM d, yyyy')
-                    : 'Select a date'
-                  }
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {selectedDate ? (
-                  loading ? (
-                    <div className="space-y-3">
-                      {[1, 2].map(i => (
-                        <Skeleton key={i} className="h-20 w-full" />
-                      ))}
-                    </div>
-                  ) : selectedDateCallbacks.length > 0 ? (
-                    <div className="space-y-3">
-                      {selectedDateCallbacks.map((callback) => (
-                        <div
-                          key={callback.id}
-                          className="p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
-                        >
-                          <div 
-                            className="cursor-pointer"
-                            onClick={() => navigate(`/leads/${callback.lead_id}`)}
-                          >
-                            <div className="flex items-center gap-2 mb-1">
-                              <User className="h-4 w-4 text-muted-foreground" />
-                              <span className="font-medium text-sm">
-                                {callback.lead?.full_name || 'Unknown Lead'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                              <Phone className="h-3 w-3" />
-                              {callback.lead?.phone || 'No phone'}
-                            </div>
-                            {callback.lead?.temperature && (
-                              <div className="mt-2">
-                                <span className={cn(
-                                  'text-xs px-2 py-0.5 rounded-full',
-                                  callback.lead.temperature === 'Hot' && 'bg-destructive/10 text-destructive',
-                                  callback.lead.temperature === 'Warm' && 'bg-warning/10 text-warning',
-                                  callback.lead.temperature === 'Cold' && 'bg-info/10 text-info',
-                                )}>
-                                  {callback.lead.temperature}
-                                </span>
-                              </div>
-                            )}
-                            {callback.notes && (
-                              <p className="text-xs text-muted-foreground mt-2 line-clamp-2">
-                                {callback.notes}
-                              </p>
-                            )}
-                          </div>
-                          
-                          {/* Calendar Export Button */}
-                          <div className="mt-3 pt-2 border-t">
-                            <CalendarExportButton
-                              event={{
-                                title: `Callback: ${callback.lead?.full_name || 'Lead'}`,
-                                description: `Phone: ${callback.lead?.phone || 'N/A'}\n${callback.notes || ''}`,
-                                startDate: new Date(callback.callback_time),
-                              }}
-                              size="sm"
-                              variant="ghost"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-6">
-                      <CalendarDays className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
-                      <p className="text-sm text-muted-foreground">No callbacks scheduled</p>
-                    </div>
-                  )
-                ) : (
-                  <div className="text-center py-6">
-                    <CalendarDays className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">Click a date to see scheduled callbacks</p>
-                  </div>
-                )}
+              <CardContent className="p-4">
+                <Button className="w-full" onClick={() => handleAddEventForDate(new Date())}>
+                  <Plus className="h-4 w-4 mr-1.5" /> Quick Add Event
+                </Button>
               </CardContent>
             </Card>
 
-            {/* Upcoming Callbacks Summary */}
+            {/* Upcoming 7 Days */}
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Upcoming Today</CardTitle>
+                <CardTitle className="text-sm font-medium">Upcoming (7 Days)</CardTitle>
               </CardHeader>
               <CardContent>
                 {loading ? (
-                  <Skeleton className="h-16 w-full" />
-                ) : getCallbacksForDate(new Date()).length > 0 ? (
                   <div className="space-y-2">
-                    {getCallbacksForDate(new Date()).map((callback) => (
+                    {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
+                  </div>
+                ) : upcomingItems.length > 0 ? (
+                  <div className="space-y-2">
+                    {upcomingItems.map((item, i) => (
                       <div
-                        key={callback.id}
-                        className="flex items-center gap-2 p-2 rounded bg-muted/50 cursor-pointer hover:bg-muted transition-colors"
-                        onClick={() => navigate(`/leads/${callback.lead_id}`)}
+                        key={i}
+                        className={cn(
+                          'flex items-center gap-2 p-2 rounded-lg text-sm',
+                          item.type === 'event' ? 'bg-primary/5' : 'bg-muted/50'
+                        )}
                       >
                         <div className={cn(
-                          'w-2 h-2 rounded-full',
-                          callback.lead?.temperature === 'Hot' && 'bg-destructive',
-                          callback.lead?.temperature === 'Warm' && 'bg-warning',
-                          callback.lead?.temperature === 'Cold' && 'bg-info',
-                          !callback.lead?.temperature && 'bg-primary',
+                          'w-1.5 h-8 rounded-full shrink-0',
+                          item.type === 'event' ? 'bg-primary' : 'bg-warning',
                         )} />
-                        <span className="text-sm font-medium truncate">
-                          {callback.lead?.full_name || 'Unknown Lead'}
-                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate text-xs">{item.title}</p>
+                          <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                            <Clock className="h-2.5 w-2.5" />
+                            {format(item.date, 'EEE d')} · {item.time}
+                            {item.repeat && (
+                              <Badge variant="outline" className="text-[8px] px-1 py-0 ml-1">
+                                <Repeat className="h-2 w-2" />
+                              </Badge>
+                            )}
+                          </p>
+                        </div>
                       </div>
                     ))}
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground text-center py-4">
-                    No callbacks for today
+                    Nothing upcoming
                   </p>
                 )}
               </CardContent>
@@ -331,6 +356,15 @@ const Calendar = () => {
           </div>
         </div>
       </div>
+
+      {/* Add/Edit Event Dialog */}
+      <AddEventDialog
+        open={addEventOpen}
+        onOpenChange={setAddEventOpen}
+        onSave={handleSaveEvent}
+        initialDate={selectedDate || new Date()}
+        editEvent={editEvent}
+      />
     </AppLayout>
   );
 };

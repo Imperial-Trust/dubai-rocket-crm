@@ -208,6 +208,100 @@ export type Database = {
           },
         ]
       }
+      calendar_event_reminders: {
+        Row: {
+          channel: string
+          created_at: string
+          event_id: string
+          id: string
+          remind_at: string
+          reminder_offset: string
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          channel?: string
+          created_at?: string
+          event_id: string
+          id?: string
+          remind_at: string
+          reminder_offset: string
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          event_id?: string
+          id?: string
+          remind_at?: string
+          reminder_offset?: string
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_event_reminders_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "calendar_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_events: {
+        Row: {
+          created_at: string
+          created_by: string
+          end_time: string | null
+          event_date: string
+          event_time: string
+          id: string
+          lead_id: string | null
+          notes: string | null
+          repeat_type: string
+          title: string
+          updated_at: string
+          url: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          end_time?: string | null
+          event_date: string
+          event_time: string
+          id?: string
+          lead_id?: string | null
+          notes?: string | null
+          repeat_type?: string
+          title: string
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          end_time?: string | null
+          event_date?: string
+          event_time?: string
+          id?: string
+          lead_id?: string | null
+          notes?: string | null
+          repeat_type?: string
+          title?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_events_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       callbacks: {
         Row: {
           callback_time: string
