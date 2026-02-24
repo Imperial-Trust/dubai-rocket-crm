@@ -53,15 +53,19 @@ export function DayExpandedView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const HOUR_HEIGHT = 64; // px per hour row
 
-  // Place events on the timeline
+  // Place events on the timeline with overlap detection
   const timelineEvents = useMemo(() => {
-    const items: {
+    type TimelineItem = {
       type: 'event' | 'callback';
       startMin: number;
       endMin: number;
       event?: CalendarEvent;
       callback?: Callback;
-    }[] = [];
+      col: number;
+      totalCols: number;
+    };
+
+    const items: Omit<TimelineItem, 'col' | 'totalCols'>[] = [];
 
     events.forEach(event => {
       const start = parseTimeToMinutes(event.event_time);
@@ -76,7 +80,44 @@ export function DayExpandedView({
       items.push({ type: 'callback', startMin: start, endMin: start + 30, callback });
     });
 
-    return items.sort((a, b) => a.startMin - b.startMin);
+    items.sort((a, b) => a.startMin - b.startMin);
+
+    // Assign columns for overlapping items
+    const placed: TimelineItem[] = [];
+    const groups: TimelineItem[][] = [];
+    let currentGroup: TimelineItem[] = [];
+    let groupEnd = -1;
+
+    for (const item of items) {
+      if (currentGroup.length === 0 || item.startMin < groupEnd) {
+        currentGroup.push({ ...item, col: 0, totalCols: 1 });
+        groupEnd = Math.max(groupEnd, item.endMin);
+      } else {
+        groups.push(currentGroup);
+        currentGroup = [{ ...item, col: 0, totalCols: 1 }];
+        groupEnd = item.endMin;
+      }
+    }
+    if (currentGroup.length > 0) groups.push(currentGroup);
+
+    for (const group of groups) {
+      // Assign columns greedily
+      const colEnds: number[] = [];
+      for (const item of group) {
+        let col = 0;
+        while (col < colEnds.length && colEnds[col] > item.startMin) col++;
+        item.col = col;
+        if (col >= colEnds.length) colEnds.push(item.endMin);
+        else colEnds[col] = item.endMin;
+      }
+      const totalCols = colEnds.length;
+      for (const item of group) {
+        item.totalCols = totalCols;
+        placed.push(item);
+      }
+    }
+
+    return placed;
   }, [events, callbacks]);
 
   // Scroll to current hour or first event on mount
@@ -167,68 +208,54 @@ export function DayExpandedView({
           {timelineEvents.map((item, idx) => {
             const top = (item.startMin / 60) * HOUR_HEIGHT;
             const height = Math.max(((item.endMin - item.startMin) / 60) * HOUR_HEIGHT, 28);
+            const colWidth = `calc((100% - 72px - 16px) / ${item.totalCols})`;
+            const colLeft = `calc(72px + (100% - 72px - 16px) * ${item.col} / ${item.totalCols})`;
+            const isCompact = item.totalCols > 1;
 
             if (item.type === 'event' && item.event) {
               const event = item.event;
               return (
                 <div
                   key={`ev-${event.id}-${idx}`}
-                  className="absolute left-[72px] right-4 z-10 group cursor-pointer"
-                  style={{ top, height: Math.max(height, 32) }}
+                  className="absolute z-10 group cursor-pointer pr-1"
+                  style={{ top, height: Math.max(height, 32), left: colLeft, width: colWidth }}
                 >
                   <div className={cn(
-                    'h-full rounded-lg border-l-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-3 py-1.5 overflow-hidden flex flex-col',
+                    'h-full rounded-lg border-l-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-2 py-1 overflow-hidden flex flex-col',
                   )}>
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span className="font-semibold text-sm truncate">{event.title}</span>
-                        {event.repeat_type !== 'never' && (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 shrink-0">
-                            <Repeat className="h-2.5 w-2.5 mr-0.5" />
-                            {REPEAT_LABELS[event.repeat_type]}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                        <CalendarExportButton
-                          event={{
-                            title: event.title,
-                            description: event.notes || '',
-                            startDate: new Date(`${event.event_date}T${event.event_time}`),
-                            endDate: event.end_time ? new Date(`${event.event_date}T${event.end_time}`) : undefined,
-                          }}
-                          size="icon"
-                          variant="ghost"
-                        />
-                        <Button size="icon" variant="ghost" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); onEditEvent(event); }}>
-                          <Edit2 className="h-3 w-3" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => { e.stopPropagation(); onDeleteEvent(event.id); }}>
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      </div>
+                    <div className="flex items-center justify-between gap-1 min-w-0">
+                      <span className={cn("font-semibold truncate", isCompact ? "text-xs" : "text-sm")}>{event.title}</span>
+                      {!isCompact && (
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                          <CalendarExportButton
+                            event={{
+                              title: event.title,
+                              description: event.notes || '',
+                              startDate: new Date(`${event.event_date}T${event.event_time}`),
+                              endDate: event.end_time ? new Date(`${event.event_date}T${event.end_time}`) : undefined,
+                            }}
+                            size="icon"
+                            variant="ghost"
+                          />
+                          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); onEditEvent(event); }}>
+                            <Edit2 className="h-3 w-3" />
+                          </Button>
+                          <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => { e.stopPropagation(); onDeleteEvent(event.id); }}>
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                    <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                    <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       {event.event_time?.slice(0, 5)}
-                      {event.end_time && ` – ${event.end_time.slice(0, 5)}`}
+                      {event.end_time && !isCompact && ` – ${event.end_time.slice(0, 5)}`}
                     </span>
-                    {height > 48 && event.notes && (
+                    {!isCompact && height > 48 && event.notes && (
                       <p className="text-[11px] text-muted-foreground mt-1 flex items-start gap-1 line-clamp-2">
                         <FileText className="h-3 w-3 mt-0.5 shrink-0" />
                         {event.notes}
                       </p>
-                    )}
-                    {height > 48 && event.url && (
-                      <a
-                        href={event.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] text-primary hover:underline flex items-center gap-1 mt-0.5"
-                        onClick={e => e.stopPropagation()}
-                      >
-                        <Link2 className="h-3 w-3" /> Link
-                      </a>
                     )}
                   </div>
                 </div>
@@ -240,26 +267,28 @@ export function DayExpandedView({
               return (
                 <div
                   key={`cb-${callback.id}-${idx}`}
-                  className="absolute left-[72px] right-4 z-10 cursor-pointer"
-                  style={{ top, height: Math.max(height, 28) }}
+                  className="absolute z-10 cursor-pointer pr-1"
+                  style={{ top, height: Math.max(height, 28), left: colLeft, width: colWidth }}
                   onClick={() => navigate(`/leads/${callback.lead_id}`)}
                 >
                   <div className={cn(
-                    'h-full rounded-lg border-l-4 px-3 py-1.5 overflow-hidden hover:opacity-90 transition-opacity',
+                    'h-full rounded-lg border-l-4 px-2 py-1 overflow-hidden hover:opacity-90 transition-opacity',
                     callback.lead?.temperature === 'Hot' && 'border-destructive bg-destructive/10',
                     callback.lead?.temperature === 'Warm' && 'border-warning bg-warning/10',
                     callback.lead?.temperature === 'Cold' && 'border-info bg-info/10',
                     !callback.lead?.temperature && 'border-muted-foreground bg-muted/50',
                   )}>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <User className="h-3 w-3 text-muted-foreground shrink-0" />
-                      <span className="font-medium text-sm truncate">{callback.lead?.full_name || 'Callback'}</span>
+                      <span className={cn("font-medium truncate", isCompact ? "text-xs" : "text-sm")}>{callback.lead?.full_name || 'Callback'}</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <Phone className="h-3 w-3" />
-                      {callback.lead?.phone || 'No phone'}
-                      {callback.notes && <span className="truncate">· {callback.notes}</span>}
-                    </div>
+                    {!isCompact && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <Phone className="h-3 w-3" />
+                        {callback.lead?.phone || 'No phone'}
+                        {callback.notes && <span className="truncate">· {callback.notes}</span>}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
