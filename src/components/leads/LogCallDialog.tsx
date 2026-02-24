@@ -64,6 +64,7 @@ export interface CallLogData {
   temperature?: LeadTemperature;
   status?: LeadStatus;
   nextContactDate?: Date;
+  nextContactTime?: string;
   meeting?: MeetingData;
 }
 
@@ -104,6 +105,7 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
   const [temperature, setTemperature] = useState<LeadTemperature | null>(null);
   const [status, setStatus] = useState<LeadStatus | null>(null);
   const [nextContactDate, setNextContactDate] = useState<Date | undefined>();
+  const [nextContactTime, setNextContactTime] = useState<string>('');
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   // Meeting scheduling state
@@ -117,13 +119,22 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
 
   const handleSave = () => {
     if (selectedOutcome) {
+      // Combine next contact date and time
+      let finalNextContactDate = nextContactDate;
+      if (nextContactDate && nextContactTime) {
+        const [hours, minutes] = nextContactTime.split(':').map(Number);
+        finalNextContactDate = new Date(nextContactDate);
+        finalNextContactDate.setHours(hours, minutes, 0, 0);
+      }
+
       const callData: CallLogData = {
         outcome: selectedOutcome,
         notes,
         duration: duration || undefined,
         temperature: temperature || undefined,
         status: status || undefined,
-        nextContactDate,
+        nextContactDate: finalNextContactDate,
+        nextContactTime: nextContactTime || undefined,
       };
 
       if (scheduleMeeting && meetingDate && meetingTime) {
@@ -148,6 +159,7 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
     setTemperature(null);
     setStatus(null);
     setNextContactDate(undefined);
+    setNextContactTime('');
     setScheduleMeeting(false);
     setMeetingDate(undefined);
     setMeetingTime('');
@@ -382,42 +394,66 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
               <CalendarIcon className="h-4 w-4" />
               Schedule Next Contact (optional)
             </Label>
-            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    'w-full justify-start text-left font-normal',
-                    !nextContactDate && 'text-muted-foreground'
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {nextContactDate ? format(nextContactDate, 'PPP') : 'Pick a date for next contact'}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={nextContactDate}
-                  onSelect={(date) => {
-                    setNextContactDate(date);
-                    setCalendarOpen(false);
-                  }}
-                  disabled={(date) => date < new Date()}
-                  initialFocus
-                  className={cn("p-3 pointer-events-auto")}
-                />
-              </PopoverContent>
-            </Popover>
+            <div className="grid grid-cols-2 gap-2">
+              <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      'w-full justify-start text-left font-normal',
+                      !nextContactDate && 'text-muted-foreground'
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {nextContactDate ? format(nextContactDate, 'PPP') : 'Pick a date'}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={nextContactDate}
+                    onSelect={(date) => {
+                      setNextContactDate(date);
+                      setCalendarOpen(false);
+                    }}
+                    disabled={(date) => date < new Date()}
+                    initialFocus
+                    className={cn("p-3 pointer-events-auto")}
+                  />
+                </PopoverContent>
+              </Popover>
+              <Select value={nextContactTime} onValueChange={setNextContactTime}>
+                <SelectTrigger className={cn(!nextContactTime && 'text-muted-foreground')}>
+                  <SelectValue placeholder="Pick a time" />
+                </SelectTrigger>
+                <SelectContent>
+                  {timeSlots.map((slot) => (
+                    <SelectItem key={slot} value={slot}>
+                      <span className="flex items-center gap-2">
+                        <Clock className="h-3 w-3" />
+                        {slot}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {nextContactDate && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-xs text-muted-foreground"
-                onClick={() => setNextContactDate(undefined)}
-              >
-                Clear date
-              </Button>
+              <div className="flex items-center gap-2">
+                {nextContactTime && (
+                  <p className="text-xs text-muted-foreground">
+                    Scheduled: {format(nextContactDate, 'MMM d')} at {nextContactTime}
+                  </p>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs text-muted-foreground ml-auto"
+                  onClick={() => { setNextContactDate(undefined); setNextContactTime(''); }}
+                >
+                  Clear
+                </Button>
+              </div>
             )}
           </div>
 

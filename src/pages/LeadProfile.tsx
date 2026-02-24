@@ -209,20 +209,24 @@ const LeadProfile = () => {
 
     // If next contact date is scheduled, add a callback and task activity
     if (data.nextContactDate) {
+      const timeLabel = data.nextContactTime || format(data.nextContactDate, 'HH:mm');
       await scheduleCallbackWithLead({
         lead_id: lead.id,
         callback_time: data.nextContactDate.toISOString(),
-        notes: `Follow-up scheduled after call`,
+        notes: `Follow-up scheduled after call${data.nextContactTime ? ` at ${data.nextContactTime}` : ''}`,
       });
       
       await createActivity({
         lead_id: lead.id,
         type: 'task',
         title: 'Scheduled Callback',
-        body: `Follow-up scheduled for ${format(data.nextContactDate, 'EEEE, MMMM d, yyyy')}`,
+        body: `Follow-up scheduled for ${format(data.nextContactDate, 'EEEE, MMMM d, yyyy')} at ${timeLabel}`,
         due_date: data.nextContactDate.toISOString(),
         completed: false,
         created_by_type: 'Human',
+        metadata: {
+          scheduled_time: `${format(data.nextContactDate, 'MMM d')} at ${timeLabel}`,
+        },
       });
     }
 
@@ -254,6 +258,19 @@ const LeadProfile = () => {
           console.error('Error scheduling meeting:', meetingError);
           toast.error('Call logged but meeting scheduling failed');
         } else {
+          // Also create a calendar event so it shows on the calendar
+          const meetingDateStr = format(data.meeting.meetingDate, 'yyyy-MM-dd');
+          await supabase.from('calendar_events').insert({
+            created_by: user!.id,
+            title: `Meeting with ${lead.full_name}`,
+            event_date: meetingDateStr,
+            event_time: data.meeting.meetingTime + ':00',
+            end_time: null,
+            repeat_type: 'never',
+            notes: data.meeting.message || null,
+            url: data.meeting.zoomLink || null,
+            lead_id: lead.id,
+          });
           toast.success(`Meeting scheduled${data.meeting.withReminder ? ' with reminders' : ''}`);
         }
       } catch (err) {
