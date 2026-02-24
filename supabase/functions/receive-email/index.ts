@@ -17,12 +17,37 @@ serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+
     const body = await req.json();
     console.log("Inbound email received:", JSON.stringify(body).substring(0, 500));
 
     // Resend inbound webhook wraps email fields inside body.data
     const payload = body.data || body;
-    const { from, to, subject, html, text, message_id, in_reply_to } = payload;
+    const { from, to, subject, html, text, message_id, in_reply_to, email_id } = payload;
+
+    // Resend webhooks do NOT include html/text body — fetch via API
+    let emailHtml = html || null;
+    let emailText = text || null;
+
+    if (!emailHtml && !emailText && email_id && resendApiKey) {
+      try {
+        console.log("Fetching email content from Resend API for email_id:", email_id);
+        const res = await fetch(`https://api.resend.com/emails/${email_id}`, {
+          headers: { Authorization: `Bearer ${resendApiKey}` },
+        });
+        if (res.ok) {
+          const emailData = await res.json();
+          emailHtml = emailData.html || null;
+          emailText = emailData.text || null;
+          console.log("Fetched email content:", emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML", emailText ? `Text (${emailText.length} chars)` : "no text");
+        } else {
+          console.error("Failed to fetch email content from Resend:", res.status, await res.text());
+        }
+      } catch (fetchErr) {
+        console.error("Error fetching email content:", fetchErr);
+      }
+    }
 
     const fromAddress = typeof from === 'string' ? from : from?.email || from?.address || '';
     const toAddress = typeof to === 'string' ? to : (Array.isArray(to) ? (to[0]?.email || to[0]?.address || to[0]) : to?.email || to?.address || '');
@@ -93,8 +118,8 @@ serve(async (req: Request) => {
       to_address: toAddress,
       to_name: toName,
       subject: subject || "(No Subject)",
-      body_html: html || null,
-      body_text: text || null,
+      body_html: emailHtml,
+      body_text: emailText,
       direction,
       status,
       resend_message_id: message_id || null,
@@ -117,7 +142,7 @@ serve(async (req: Request) => {
         lead_id: lead.id,
         type: "email",
         title: activityTitle,
-        body: text?.substring(0, 200) || null,
+        body: emailText?.substring(0, 200) || null,
         completed: true,
         created_by: isTeamMember ? teamMember!.id : null,
         created_by_type: isTeamMember ? "Human" : "System",
