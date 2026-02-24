@@ -170,191 +170,152 @@ const Calendar = () => {
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Calendar Grid */}
-          <div className="lg:col-span-3 space-y-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg font-semibold">
-                    {format(currentMonth, 'MMMM, yyyy')}
-                  </CardTitle>
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={goToToday}>Today</Button>
-                    <Button variant="outline" size="icon" className="h-8 w-8" onClick={prevMonth}>
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <Button variant="outline" size="icon" className="h-8 w-8" onClick={nextMonth}>
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-4">
-                {/* Weekday Headers */}
-                <div className="grid grid-cols-7 mb-2">
-                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-                    <div key={day} className="text-center text-sm font-medium text-muted-foreground py-2">
-                      {day}
+        {expandedDate ? (
+          <DayExpandedView
+            date={expandedDate}
+            events={getEventsForDate(expandedDate)}
+            callbacks={getCallbacksForDate(expandedDate)}
+            onClose={() => setExpandedDate(null)}
+            onAddEvent={() => handleAddEventForDate(expandedDate)}
+            onEditEvent={handleEditEvent}
+            onDeleteEvent={deleteEvent}
+          />
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div className="lg:col-span-3">
+              <Card>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg font-semibold">
+                      {format(currentMonth, 'MMMM, yyyy')}
+                    </CardTitle>
+                    <div className="flex items-center gap-2">
+                      <Button variant="outline" size="sm" onClick={goToToday}>Today</Button>
+                      <Button variant="outline" size="icon" className="h-8 w-8" onClick={prevMonth}>
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                      <Button variant="outline" size="icon" className="h-8 w-8" onClick={nextMonth}>
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
                     </div>
-                  ))}
-                </div>
-
-                {/* Calendar Days */}
-                <div className="grid grid-cols-7 border-t border-l">
-                  {calendarDays.map((day, index) => {
-                    const dayCallbacks = getCallbacksForDate(day);
-                    const dayEvents = getEventsForDate(day);
-                    const isCurrentMonth = isSameMonth(day, currentMonth);
-                    const isExpanded = expandedDate && isSameDay(day, expandedDate);
-                    const isTodayDate = isToday(day);
-                    const totalItems = dayCallbacks.length + dayEvents.length;
-
-                    return (
-                      <div
-                        key={index}
-                        className={cn(
-                          'min-h-[100px] p-1.5 border-r border-b cursor-pointer transition-all duration-150',
-                          !isCurrentMonth && 'bg-muted/30',
-                          isExpanded && 'bg-primary/10 ring-2 ring-primary/30 ring-inset',
-                          isTodayDate && !isExpanded && 'bg-accent/20',
-                          'hover:bg-muted/50'
-                        )}
-                        onClick={() => handleDayClick(day)}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span
-                            className={cn(
+                  </div>
+                </CardHeader>
+                <CardContent className="p-4">
+                  <div className="grid grid-cols-7 mb-2">
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                      <div key={day} className="text-center text-sm font-medium text-muted-foreground py-2">
+                        {day}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 border-t border-l">
+                    {calendarDays.map((day, index) => {
+                      const dayCallbacks = getCallbacksForDate(day);
+                      const dayEvents = getEventsForDate(day);
+                      const isCurrentMonth = isSameMonth(day, currentMonth);
+                      const isTodayDate = isToday(day);
+                      const totalItems = dayCallbacks.length + dayEvents.length;
+                      return (
+                        <div
+                          key={index}
+                          className={cn(
+                            'min-h-[100px] p-1.5 border-r border-b cursor-pointer transition-all duration-150',
+                            !isCurrentMonth && 'bg-muted/30',
+                            isTodayDate && 'bg-accent/20',
+                            'hover:bg-muted/50'
+                          )}
+                          onClick={() => handleDayClick(day)}
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className={cn(
                               'text-sm font-medium w-7 h-7 flex items-center justify-center rounded-full',
                               !isCurrentMonth && 'text-muted-foreground/50',
                               isTodayDate && 'bg-primary text-primary-foreground',
-                            )}
-                          >
-                            {format(day, 'd')}
-                          </span>
-                          {totalItems > 0 && (
-                            <span className="text-[10px] font-medium text-muted-foreground bg-muted rounded-full px-1.5">
-                              {totalItems}
+                            )}>
+                              {format(day, 'd')}
                             </span>
-                          )}
-                        </div>
-
-                        <div className="space-y-0.5 overflow-hidden max-h-[56px]">
-                          {loading ? (
-                            <Skeleton className="h-4 w-full" />
-                          ) : (
-                            <>
-                              {dayEvents.slice(0, 2).map((event, i) => (
-                                <div
-                                  key={`e-${event.id}-${i}`}
-                                  className="text-xs px-1.5 py-0.5 rounded truncate bg-primary/15 text-primary font-medium flex items-center gap-1"
-                                >
-                                  {event.repeat_type !== 'never' && <Repeat className="h-2.5 w-2.5 shrink-0" />}
-                                  {event.title}
-                                </div>
-                              ))}
-                              {dayCallbacks.slice(0, Math.max(0, 2 - dayEvents.length)).map(callback => (
-                                <div
-                                  key={callback.id}
-                                  className={cn(
+                            {totalItems > 0 && (
+                              <span className="text-[10px] font-medium text-muted-foreground bg-muted rounded-full px-1.5">
+                                {totalItems}
+                              </span>
+                            )}
+                          </div>
+                          <div className="space-y-0.5 overflow-hidden max-h-[56px]">
+                            {loading ? (
+                              <Skeleton className="h-4 w-full" />
+                            ) : (
+                              <>
+                                {dayEvents.slice(0, 2).map((event, i) => (
+                                  <div key={`e-${event.id}-${i}`} className="text-xs px-1.5 py-0.5 rounded truncate bg-primary/15 text-primary font-medium flex items-center gap-1">
+                                    {event.repeat_type !== 'never' && <Repeat className="h-2.5 w-2.5 shrink-0" />}
+                                    {event.title}
+                                  </div>
+                                ))}
+                                {dayCallbacks.slice(0, Math.max(0, 2 - dayEvents.length)).map(callback => (
+                                  <div key={callback.id} className={cn(
                                     'text-xs px-1.5 py-0.5 rounded truncate',
                                     callback.lead?.temperature === 'Hot' && 'bg-destructive/15 text-destructive',
                                     callback.lead?.temperature === 'Warm' && 'bg-warning/15 text-warning',
                                     callback.lead?.temperature === 'Cold' && 'bg-info/15 text-info',
                                     !callback.lead?.temperature && 'bg-muted text-muted-foreground',
-                                  )}
-                                >
-                                  {callback.lead?.full_name || 'Callback'}
-                                </div>
-                              ))}
-                              {totalItems > 2 && (
-                                <div className="text-[10px] text-muted-foreground px-1">
-                                  +{totalItems - 2} more
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Expanded Day View */}
-            {expandedDate && (
-              <DayExpandedView
-                date={expandedDate}
-                events={getEventsForDate(expandedDate)}
-                callbacks={getCallbacksForDate(expandedDate)}
-                onClose={() => setExpandedDate(null)}
-                onAddEvent={() => handleAddEventForDate(expandedDate)}
-                onEditEvent={handleEditEvent}
-                onDeleteEvent={deleteEvent}
-              />
-            )}
-          </div>
-
-          {/* Sidebar */}
-          <div className="space-y-4">
-            {/* Quick Add */}
-            <Card>
-              <CardContent className="p-4">
-                <Button className="w-full" onClick={() => handleAddEventForDate(new Date())}>
-                  <Plus className="h-4 w-4 mr-1.5" /> Quick Add Event
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Upcoming 7 Days */}
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Upcoming (7 Days)</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {loading ? (
-                  <div className="space-y-2">
-                    {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
-                  </div>
-                ) : upcomingItems.length > 0 ? (
-                  <div className="space-y-2">
-                    {upcomingItems.map((item, i) => (
-                      <div
-                        key={i}
-                        className={cn(
-                          'flex items-center gap-2 p-2 rounded-lg text-sm',
-                          item.type === 'event' ? 'bg-primary/5' : 'bg-muted/50'
-                        )}
-                      >
-                        <div className={cn(
-                          'w-1.5 h-8 rounded-full shrink-0',
-                          item.type === 'event' ? 'bg-primary' : 'bg-warning',
-                        )} />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium truncate text-xs">{item.title}</p>
-                          <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                            <Clock className="h-2.5 w-2.5" />
-                            {format(item.date, 'EEE d')} · {item.time}
-                            {item.repeat && (
-                              <Badge variant="outline" className="text-[8px] px-1 py-0 ml-1">
-                                <Repeat className="h-2 w-2" />
-                              </Badge>
+                                  )}>
+                                    {callback.lead?.full_name || 'Callback'}
+                                  </div>
+                                ))}
+                                {totalItems > 2 && (
+                                  <div className="text-[10px] text-muted-foreground px-1">+{totalItems - 2} more</div>
+                                )}
+                              </>
                             )}
-                          </p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground text-center py-4">
-                    Nothing upcoming
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
+            <div className="space-y-4">
+              <Card>
+                <CardContent className="p-4">
+                  <Button className="w-full" onClick={() => handleAddEventForDate(new Date())}>
+                    <Plus className="h-4 w-4 mr-1.5" /> Quick Add Event
+                  </Button>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium">Upcoming (7 Days)</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {loading ? (
+                    <div className="space-y-2">
+                      {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full" />)}
+                    </div>
+                  ) : upcomingItems.length > 0 ? (
+                    <div className="space-y-2">
+                      {upcomingItems.map((item, i) => (
+                        <div key={i} className={cn('flex items-center gap-2 p-2 rounded-lg text-sm', item.type === 'event' ? 'bg-primary/5' : 'bg-muted/50')}>
+                          <div className={cn('w-1.5 h-8 rounded-full shrink-0', item.type === 'event' ? 'bg-primary' : 'bg-warning')} />
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium truncate text-xs">{item.title}</p>
+                            <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-2.5 w-2.5" />
+                              {format(item.date, 'EEE d')} · {item.time}
+                              {item.repeat && <Badge variant="outline" className="text-[8px] px-1 py-0 ml-1"><Repeat className="h-2 w-2" /></Badge>}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground text-center py-4">Nothing upcoming</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Add/Edit Event Dialog */}
