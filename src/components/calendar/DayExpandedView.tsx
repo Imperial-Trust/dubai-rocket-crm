@@ -204,99 +204,112 @@ export function DayExpandedView({
             </div>
           )}
 
-          {/* Events on timeline */}
-          {timelineEvents.map((item, idx) => {
-            const top = (item.startMin / 60) * HOUR_HEIGHT;
-            const height = Math.max(((item.endMin - item.startMin) / 60) * HOUR_HEIGHT, 28);
-            const availableWidth = 100; // percentage of timeline area
-            const colWidthPct = availableWidth / item.totalCols;
-            const colLeftPct = item.col * colWidthPct;
-            const isCompact = item.totalCols > 1;
+          {/* Events container - positioned to the right of the time labels */}
+          <div className="absolute top-0 bottom-0 left-16 right-0">
+            {timelineEvents.map((item, idx) => {
+              const top = (item.startMin / 60) * HOUR_HEIGHT;
+              const height = Math.max(((item.endMin - item.startMin) / 60) * HOUR_HEIGHT, 28);
+              const widthPct = 100 / item.totalCols;
+              const leftPct = item.col * widthPct;
+              const isCompact = item.totalCols > 1;
 
-            if (item.type === 'event' && item.event) {
-              const event = item.event;
-              return (
-                <div
-                  key={`ev-${event.id}-${idx}`}
-                  className="absolute z-10 group cursor-pointer pr-1"
-                  style={{ top, height: Math.max(height, 32), left: `calc(72px + (100% - 72px) * ${colLeftPct} / 100)`, width: `calc((100% - 72px) * ${colWidthPct} / 100)` }}
-                >
-                  <div className={cn(
-                    'h-full rounded-lg border-l-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-2 py-1 overflow-hidden flex flex-col',
-                  )}>
-                    <div className="flex items-center justify-between gap-1 min-w-0">
-                      <span className={cn("font-semibold truncate", isCompact ? "text-xs" : "text-sm")}>{event.title}</span>
+              if (item.type === 'event' && item.event) {
+                const event = item.event;
+                return (
+                  <div
+                    key={`ev-${event.id}-${idx}`}
+                    className="absolute z-10 group cursor-pointer"
+                    style={{
+                      top,
+                      height: Math.max(height, 32),
+                      left: `${leftPct}%`,
+                      width: `${widthPct}%`,
+                      paddingRight: 4,
+                    }}
+                  >
+                    <div className={cn(
+                      'h-full rounded-lg border-l-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-2 py-1 overflow-hidden flex flex-col',
+                    )}>
+                      <div className="flex items-center justify-between gap-1 min-w-0">
+                        <span className={cn("font-semibold truncate", isCompact ? "text-xs" : "text-sm")}>{event.title}</span>
+                        {!isCompact && (
+                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                            <CalendarExportButton
+                              event={{
+                                title: event.title,
+                                description: event.notes || '',
+                                startDate: new Date(`${event.event_date}T${event.event_time}`),
+                                endDate: event.end_time ? new Date(`${event.event_date}T${event.end_time}`) : undefined,
+                              }}
+                              size="icon"
+                              variant="ghost"
+                            />
+                            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); onEditEvent(event); }}>
+                              <Edit2 className="h-3 w-3" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => { e.stopPropagation(); onDeleteEvent(event.id); }}>
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {event.event_time?.slice(0, 5)}
+                        {event.end_time && !isCompact && ` – ${event.end_time.slice(0, 5)}`}
+                      </span>
+                      {!isCompact && height > 48 && event.notes && (
+                        <p className="text-[11px] text-muted-foreground mt-1 flex items-start gap-1 line-clamp-2">
+                          <FileText className="h-3 w-3 mt-0.5 shrink-0" />
+                          {event.notes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (item.type === 'callback' && item.callback) {
+                const callback = item.callback;
+                return (
+                  <div
+                    key={`cb-${callback.id}-${idx}`}
+                    className="absolute z-10 cursor-pointer"
+                    style={{
+                      top,
+                      height: Math.max(height, 28),
+                      left: `${leftPct}%`,
+                      width: `${widthPct}%`,
+                      paddingRight: 4,
+                    }}
+                    onClick={() => navigate(`/leads/${callback.lead_id}`)}
+                  >
+                    <div className={cn(
+                      'h-full rounded-lg border-l-4 px-2 py-1 overflow-hidden hover:opacity-90 transition-opacity',
+                      callback.lead?.temperature === 'Hot' && 'border-destructive bg-destructive/10',
+                      callback.lead?.temperature === 'Warm' && 'border-warning bg-warning/10',
+                      callback.lead?.temperature === 'Cold' && 'border-info bg-info/10',
+                      !callback.lead?.temperature && 'border-muted-foreground bg-muted/50',
+                    )}>
+                      <div className="flex items-center gap-1">
+                        <User className="h-3 w-3 text-muted-foreground shrink-0" />
+                        <span className={cn("font-medium truncate", isCompact ? "text-xs" : "text-sm")}>{callback.lead?.full_name || 'Callback'}</span>
+                      </div>
                       {!isCompact && (
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                          <CalendarExportButton
-                            event={{
-                              title: event.title,
-                              description: event.notes || '',
-                              startDate: new Date(`${event.event_date}T${event.event_time}`),
-                              endDate: event.end_time ? new Date(`${event.event_date}T${event.end_time}`) : undefined,
-                            }}
-                            size="icon"
-                            variant="ghost"
-                          />
-                          <Button size="icon" variant="ghost" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); onEditEvent(event); }}>
-                            <Edit2 className="h-3 w-3" />
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => { e.stopPropagation(); onDeleteEvent(event.id); }}>
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <Phone className="h-3 w-3" />
+                          {callback.lead?.phone || 'No phone'}
+                          {callback.notes && <span className="truncate">· {callback.notes}</span>}
                         </div>
                       )}
                     </div>
-                    <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {event.event_time?.slice(0, 5)}
-                      {event.end_time && !isCompact && ` – ${event.end_time.slice(0, 5)}`}
-                    </span>
-                    {!isCompact && height > 48 && event.notes && (
-                      <p className="text-[11px] text-muted-foreground mt-1 flex items-start gap-1 line-clamp-2">
-                        <FileText className="h-3 w-3 mt-0.5 shrink-0" />
-                        {event.notes}
-                      </p>
-                    )}
                   </div>
-                </div>
-              );
-            }
+                );
+              }
 
-            if (item.type === 'callback' && item.callback) {
-              const callback = item.callback;
-              return (
-                <div
-                  key={`cb-${callback.id}-${idx}`}
-                  className="absolute z-10 cursor-pointer pr-1"
-                  style={{ top, height: Math.max(height, 28), left: `calc(72px + (100% - 72px) * ${colLeftPct} / 100)`, width: `calc((100% - 72px) * ${colWidthPct} / 100)` }}
-                  onClick={() => navigate(`/leads/${callback.lead_id}`)}
-                >
-                  <div className={cn(
-                    'h-full rounded-lg border-l-4 px-2 py-1 overflow-hidden hover:opacity-90 transition-opacity',
-                    callback.lead?.temperature === 'Hot' && 'border-destructive bg-destructive/10',
-                    callback.lead?.temperature === 'Warm' && 'border-warning bg-warning/10',
-                    callback.lead?.temperature === 'Cold' && 'border-info bg-info/10',
-                    !callback.lead?.temperature && 'border-muted-foreground bg-muted/50',
-                  )}>
-                    <div className="flex items-center gap-1">
-                      <User className="h-3 w-3 text-muted-foreground shrink-0" />
-                      <span className={cn("font-medium truncate", isCompact ? "text-xs" : "text-sm")}>{callback.lead?.full_name || 'Callback'}</span>
-                    </div>
-                    {!isCompact && (
-                      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <Phone className="h-3 w-3" />
-                        {callback.lead?.phone || 'No phone'}
-                        {callback.notes && <span className="truncate">· {callback.notes}</span>}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            }
-
-            return null;
-          })}
+              return null;
+            })}
+          </div>
         </div>
       </div>
     </div>
