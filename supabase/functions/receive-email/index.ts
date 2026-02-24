@@ -31,21 +31,33 @@ serve(async (req: Request) => {
     let emailText = text || null;
 
     if (!emailHtml && !emailText && email_id && resendApiKey) {
-      try {
-        console.log("Fetching email content from Resend API for email_id:", email_id);
-        const res = await fetch(`https://api.resend.com/emails/${email_id}`, {
-          headers: { Authorization: `Bearer ${resendApiKey}` },
-        });
-        if (res.ok) {
-          const emailData = await res.json();
-          emailHtml = emailData.html || null;
-          emailText = emailData.text || null;
-          console.log("Fetched email content:", emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML", emailText ? `Text (${emailText.length} chars)` : "no text");
-        } else {
-          console.error("Failed to fetch email content from Resend:", res.status, await res.text());
+      // Resend may not have the email content ready immediately — retry with delay
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          if (attempt > 0) {
+            console.log(`Retry attempt ${attempt + 1} after delay...`);
+            await new Promise(r => setTimeout(r, 2000)); // 2s delay between retries
+          }
+          console.log("Fetching email content from Resend API for email_id:", email_id);
+          const res = await fetch(`https://api.resend.com/emails/${email_id}`, {
+            headers: { Authorization: `Bearer ${resendApiKey}` },
+          });
+          if (res.ok) {
+            const emailData = await res.json();
+            emailHtml = emailData.html || null;
+            emailText = emailData.text || null;
+            console.log("Fetched email content:", emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML", emailText ? `Text (${emailText.length} chars)` : "no text");
+            break; // Success, stop retrying
+          } else if (res.status === 404 && attempt < 2) {
+            console.log("Email not ready yet on Resend, will retry...");
+            await res.text(); // consume body
+            continue;
+          } else {
+            console.error("Failed to fetch email content from Resend:", res.status, await res.text());
+          }
+        } catch (fetchErr) {
+          console.error("Error fetching email content:", fetchErr);
         }
-      } catch (fetchErr) {
-        console.error("Error fetching email content:", fetchErr);
       }
     }
 
