@@ -115,9 +115,9 @@ serve(async (req: Request) => {
       }
     }
 
-    // Determine direction and names based on whether sender is a team member
-    const direction = isTeamMember ? "outbound" : "inbound";
-    const status = isTeamMember ? "sent" : "received";
+    // All emails arriving via webhook are inbound to the mailbox
+    const direction = "inbound";
+    const status = "received";
     const fromName = isTeamMember ? teamMember!.full_name : (lead?.full_name || fromAddress);
     const toName = isTeamMember ? (lead?.full_name || toAddress) : (teamMember?.full_name || toAddress);
 
