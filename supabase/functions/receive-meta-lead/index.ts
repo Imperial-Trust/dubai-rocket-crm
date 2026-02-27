@@ -6,8 +6,87 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Escape special characters for Telegram MarkdownV2
+function escapeMarkdown(text: string): string {
+  return text.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
+}
+
+async function sendTelegramNotification(
+  supabaseAdmin: any,
+  lead: { id: string; full_name: string; phone: string; source: string; source_campaign?: string },
+) {
+  const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (!telegramBotToken) return;
+
+  try {
+    const appUrl = "https://dubai-rocket-crm.lovable.app";
+    const leadLink = `${appUrl}/leads/${lead.id}`;
+
+    // Get all admin telegram chat IDs
+    const { data: adminRoles } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "admin");
+
+    const chatIds = new Set<string>();
+
+    if (adminRoles && adminRoles.length > 0) {
+      const adminIds = adminRoles.map((r: any) => r.user_id);
+      const { data: adminProfiles } = await supabaseAdmin
+        .from("profiles")
+        .select("telegram_chat_id")
+        .in("id", adminIds);
+
+      adminProfiles?.forEach((profile: any) => {
+        const cid = profile.telegram_chat_id?.trim();
+        if (cid && /^-?\d+$/.test(cid)) chatIds.add(cid);
+      });
+    }
+
+    if (chatIds.size === 0) {
+      console.log("[receive-meta-lead] No Telegram chat IDs found for admins");
+      return;
+    }
+
+    const name = escapeMarkdown(lead.full_name);
+    const phone = escapeMarkdown(lead.phone);
+    const source = escapeMarkdown(lead.source);
+    const campaign = lead.source_campaign ? escapeMarkdown(lead.source_campaign) : null;
+
+    let message = `🆕 *New Lead Received*\n\n*Name:* ${name}\n*Phone:* ${phone}\n*Source:* ${source}`;
+    if (campaign) message += `\n*Campaign:* ${campaign}`;
+    message += `\n\n[👤 View Lead](${leadLink})`;
+
+    for (const chatId of chatIds) {
+      try {
+        const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "MarkdownV2", disable_web_page_preview: true }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.ok) {
+          console.error("[receive-meta-lead] Telegram failed:", { chatId, error: result?.description });
+          // Fallback plain text
+          const plainMsg = `🆕 New Lead Received\n\nName: ${lead.full_name}\nPhone: ${lead.phone}\nSource: ${lead.source}${lead.source_campaign ? `\nCampaign: ${lead.source_campaign}` : ""}\n\n👤 View Lead: ${leadLink}`;
+          await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: chatId, text: plainMsg }),
+          });
+        } else {
+          console.log(`[receive-meta-lead] Telegram sent to ${chatId}`);
+        }
+      } catch (tgErr) {
+        console.error("[receive-meta-lead] Telegram error:", chatId, tgErr);
+      }
+    }
+  } catch (err) {
+    console.error("[receive-meta-lead] Telegram notification error:", err);
+  }
+}
+
 serve(async (req: Request) => {
-  // CORS preflight
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -56,6 +135,15 @@ serve(async (req: Request) => {
         title: "Lead imported from Meta",
         body: "Test lead via Meta webhook",
         created_by_type: "system",
+      });
+
+      // Send Telegram notification for new lead
+      await sendTelegramNotification(supabase, {
+        id: data.id,
+        full_name: data.full_name,
+        phone: data.phone,
+        source: data.source,
+        source_campaign: data.source_campaign,
       });
 
       console.log("[receive-meta-lead] Created:", data.id);
@@ -107,7 +195,6 @@ serve(async (req: Request) => {
               const { leadgen_id, page_id, form_id, ad_id } = change.value;
               console.log(`[receive-meta-lead] Processing lead ${leadgen_id}`);
 
-              // Fetch lead details from Meta Graph API
               const accessToken = Deno.env.get("META_ACCESS_TOKEN");
               if (!accessToken) {
                 console.error("[receive-meta-lead] META_ACCESS_TOKEN not set");
@@ -126,7 +213,6 @@ serve(async (req: Request) => {
               const leadData = await leadRes.json();
               console.log("[receive-meta-lead] Lead data:", JSON.stringify(leadData));
 
-              // Parse fields and build form answers for notes
               const fields: Record<string, string> = {};
               const formAnswers: string[] = [];
               
@@ -134,8 +220,6 @@ serve(async (req: Request) => {
                 const fieldName = f.name;
                 const fieldValue = f.values?.[0] || "";
                 fields[fieldName.toLowerCase()] = fieldValue;
-                
-                // Add all fields to form answers (readable format)
                 if (fieldValue) {
                   formAnswers.push(`${fieldName}: ${fieldValue}`);
                 }
@@ -147,7 +231,6 @@ serve(async (req: Request) => {
               const phone = fields.phone_number || fields.phone || fields.mobile || "+0000000000";
               const email = fields.email || null;
 
-              // Build lead notes with all form answers
               const leadNotes = [
                 `📋 Meta Lead Ads`,
                 `📄 Form ID: ${form_id}`,
@@ -159,7 +242,8 @@ serve(async (req: Request) => {
                 ...formAnswers
               ].filter(Boolean).join('\n');
 
-              // Insert lead
+              const sourceCampaign = `Form: ${form_id}${ad_id ? ` | Ad: ${ad_id}` : ""}`;
+
               const { data: newLead, error } = await supabase
                 .from("leads")
                 .insert({
@@ -167,7 +251,7 @@ serve(async (req: Request) => {
                   phone,
                   email,
                   source: "Meta",
-                  source_campaign: `Form: ${form_id}${ad_id ? ` | Ad: ${ad_id}` : ""}`,
+                  source_campaign: sourceCampaign,
                   status: "New",
                   temperature: "Warm",
                   lead_notes: leadNotes,
@@ -189,6 +273,15 @@ serve(async (req: Request) => {
                   title: "Lead imported from Meta",
                   body: `Facebook/Instagram lead. Form: ${form_id}`,
                   created_by_type: "system",
+                });
+
+                // Send Telegram notification for new lead
+                await sendTelegramNotification(supabase, {
+                  id: newLead.id,
+                  full_name: fullName,
+                  phone,
+                  source: "Meta",
+                  source_campaign: sourceCampaign,
                 });
               }
             }
