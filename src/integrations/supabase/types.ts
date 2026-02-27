@@ -887,6 +887,7 @@ export type Database = {
           phone: string | null
           preferred_language: string | null
           sender_email: string | null
+          telegram_chat_id: string | null
           temp_password_set: boolean
           updated_at: string
         }
@@ -905,6 +906,7 @@ export type Database = {
           phone?: string | null
           preferred_language?: string | null
           sender_email?: string | null
+          telegram_chat_id?: string | null
           temp_password_set?: boolean
           updated_at?: string
         }
@@ -923,6 +925,7 @@ export type Database = {
           phone?: string | null
           preferred_language?: string | null
           sender_email?: string | null
+          telegram_chat_id?: string | null
           temp_password_set?: boolean
           updated_at?: string
         }
