@@ -23,10 +23,17 @@ serve(async (req: Request) => {
     const payload = body.data || body;
     const { from, to, subject, html, text, message_id, in_reply_to, email_id, attachments: webhookAttachments } = payload;
 
-    // Fetch email content if not in webhook payload
+    // Fetch email content and enrich attachment metadata from Resend APIs
     let emailHtml = html || null;
     let emailText = text || null;
     let fetchedAttachments: any[] = webhookAttachments || [];
+
+    const extractAttachmentArray = (value: any): any[] => {
+      if (Array.isArray(value)) return value;
+      if (value && Array.isArray(value.data)) return value.data;
+      if (value && Array.isArray(value.attachments)) return value.attachments;
+      return [];
+    };
 
     const shouldFetchFromResend = Boolean(email_id && resendApiKey) &&
       ((!emailHtml && !emailText) || fetchedAttachments.length === 0);
@@ -36,18 +43,25 @@ serve(async (req: Request) => {
         try {
           if (attempt > 0) {
             console.log(`Retry attempt ${attempt + 1} after delay...`);
-            await new Promise(r => setTimeout(r, 2000));
+            await new Promise((r) => setTimeout(r, 2000));
           }
+
           const res = await fetch(`https://api.resend.com/emails/receiving/${email_id}`, {
             headers: { Authorization: `Bearer ${resendApiKey}` },
           });
+
           if (res.ok) {
             const emailData = await res.json();
             if (!emailHtml && emailData.html) emailHtml = emailData.html;
             if (!emailText && emailData.text) emailText = emailData.text;
-            if (Array.isArray(emailData.attachments) && emailData.attachments.length > 0) {
-              fetchedAttachments = emailData.attachments;
+
+            const apiAttachments = extractAttachmentArray(
+              emailData?.attachments ?? emailData?.data?.attachments ?? emailData?.data
+            );
+            if (apiAttachments.length > 0) {
+              fetchedAttachments = apiAttachments;
             }
+
             console.log(
               "Fetched email payload:",
               emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML",
@@ -67,14 +81,58 @@ serve(async (req: Request) => {
       }
     }
 
+    // If webhook/retrieved attachments only include IDs, resolve download URLs first.
+    const attachmentDownloadUrlsById = new Map<string, string>();
+    const needsAttachmentLookup = Boolean(email_id && resendApiKey) &&
+      fetchedAttachments.some((att) => att?.id && !att?.content && !att?.url && !att?.download_url);
+
+    if (needsAttachmentLookup) {
+      try {
+        const listRes = await fetch(`https://api.resend.com/emails/receiving/${email_id}/attachments`, {
+          headers: { Authorization: `Bearer ${resendApiKey}` },
+        });
+
+        if (listRes.ok) {
+          const listPayload = await listRes.json();
+          const listedAttachments = extractAttachmentArray(listPayload);
+
+          listedAttachments.forEach((att: any) => {
+            if (typeof att?.id === "string" && typeof att?.download_url === "string") {
+              attachmentDownloadUrlsById.set(att.id, att.download_url);
+            }
+          });
+
+          if (listedAttachments.length > 0) {
+            const listedById = new Map<string, any>();
+            listedAttachments.forEach((att: any) => {
+              if (typeof att?.id === "string") listedById.set(att.id, att);
+            });
+
+            fetchedAttachments = fetchedAttachments.map((att: any) => {
+              if (!att?.id) return att;
+              const listed = listedById.get(att.id);
+              return listed ? { ...listed, ...att, download_url: att.download_url || listed.download_url } : att;
+            });
+          }
+
+          console.log(`Resolved attachment download URLs: ${attachmentDownloadUrlsById.size}`);
+        } else {
+          console.error("Failed to list received attachments:", listRes.status, await listRes.text());
+        }
+      } catch (listErr) {
+        console.error("Error listing received attachments:", listErr);
+      }
+    }
+
     // Process attachments - upload to storage
     const attachmentMeta: { name: string; url: string; size: number; content_type: string }[] = [];
     if (fetchedAttachments && fetchedAttachments.length > 0) {
       console.log(`Processing ${fetchedAttachments.length} attachment(s)...`);
       for (const att of fetchedAttachments) {
         try {
-          const fileName = att.filename || att.name || "attachment";
-          const contentType = att.content_type || att.type || "application/octet-stream";
+          const fileName = String(att.filename || att.name || "attachment");
+          const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const contentType = String(att.content_type || att.type || "application/octet-stream");
           let fileData: Uint8Array | null = null;
 
           if (att.content) {
@@ -87,40 +145,55 @@ serve(async (req: Request) => {
             for (let i = 0; i < binaryStr.length; i++) {
               fileData[i] = binaryStr.charCodeAt(i);
             }
-          } else if (att.url) {
-            const downloadUrl = String(att.url);
-            const downloadHeaders = downloadUrl.includes("api.resend.com") && resendApiKey
-              ? { Authorization: `Bearer ${resendApiKey}` }
-              : undefined;
-            const dlRes = await fetch(downloadUrl, { headers: downloadHeaders });
-            if (dlRes.ok) {
-              fileData = new Uint8Array(await dlRes.arrayBuffer());
+          } else {
+            const downloadUrl = typeof att.download_url === "string"
+              ? att.download_url
+              : typeof att.url === "string"
+                ? att.url
+                : typeof att.id === "string"
+                  ? attachmentDownloadUrlsById.get(att.id)
+                  : undefined;
+
+            if (downloadUrl) {
+              const downloadHeaders = downloadUrl.includes("api.resend.com") && resendApiKey
+                ? { Authorization: `Bearer ${resendApiKey}` }
+                : undefined;
+
+              const dlRes = await fetch(downloadUrl, { headers: downloadHeaders });
+              if (dlRes.ok) {
+                fileData = new Uint8Array(await dlRes.arrayBuffer());
+              } else {
+                console.error(`Failed to download attachment ${fileName}:`, dlRes.status, await dlRes.text());
+              }
             }
           }
 
-          if (fileData) {
-            const storagePath = `inbound/${Date.now()}-${fileName}`;
-            const { error: uploadErr } = await supabaseAdmin.storage
-              .from("email-attachments")
-              .upload(storagePath, fileData, { contentType, upsert: false });
-
-            if (uploadErr) {
-              console.error("Attachment upload error:", uploadErr);
-              continue;
-            }
-
-            const { data: urlData } = supabaseAdmin.storage
-              .from("email-attachments")
-              .getPublicUrl(storagePath);
-
-            attachmentMeta.push({
-              name: fileName,
-              url: urlData.publicUrl,
-              size: fileData.length,
-              content_type: contentType,
-            });
-            console.log(`Uploaded attachment: ${fileName} (${fileData.length} bytes)`);
+          if (!fileData) {
+            console.warn(`No downloadable content for attachment: ${fileName}`);
+            continue;
           }
+
+          const storagePath = `inbound/${Date.now()}-${crypto.randomUUID()}-${safeFileName}`;
+          const { error: uploadErr } = await supabaseAdmin.storage
+            .from("email-attachments")
+            .upload(storagePath, fileData, { contentType, upsert: false });
+
+          if (uploadErr) {
+            console.error("Attachment upload error:", uploadErr);
+            continue;
+          }
+
+          const { data: urlData } = supabaseAdmin.storage
+            .from("email-attachments")
+            .getPublicUrl(storagePath);
+
+          attachmentMeta.push({
+            name: fileName,
+            url: urlData.publicUrl,
+            size: fileData.length,
+            content_type: contentType,
+          });
+          console.log(`Uploaded attachment: ${fileName} (${fileData.length} bytes)`);
         } catch (attErr) {
           console.error("Error processing attachment:", attErr);
         }
