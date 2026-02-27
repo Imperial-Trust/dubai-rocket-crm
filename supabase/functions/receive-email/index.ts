@@ -163,6 +163,79 @@ serve(async (req: Request) => {
 
     console.log(`Email stored as ${direction}`, lead ? `for lead: ${lead.id}` : "as unlinked email");
 
+    // Send Telegram notification for inbound emails (not from team members)
+    if (!isTeamMember) {
+      const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+      if (telegramBotToken) {
+        try {
+          // Find who should be notified
+          let notifyUserId: string | null = null;
+          if (lead) {
+            // Get the assigned user for this lead
+            const { data: leadData } = await supabaseAdmin
+              .from("leads")
+              .select("assigned_to")
+              .eq("id", lead.id)
+              .single();
+            notifyUserId = leadData?.assigned_to || null;
+          }
+
+          // Get telegram_chat_id(s) to notify
+          const chatIds: string[] = [];
+
+          if (notifyUserId) {
+            const { data: profile } = await supabaseAdmin
+              .from("profiles")
+              .select("telegram_chat_id, full_name")
+              .eq("id", notifyUserId)
+              .single();
+            if (profile?.telegram_chat_id) {
+              chatIds.push(profile.telegram_chat_id);
+            }
+          }
+
+          // Also notify admins - get admin user IDs
+          const { data: adminRoles } = await supabaseAdmin
+            .from("user_roles")
+            .select("user_id")
+            .eq("role", "admin");
+
+          if (adminRoles) {
+            const adminIds = adminRoles.map(r => r.user_id).filter(id => id !== notifyUserId);
+            if (adminIds.length > 0) {
+              const { data: adminProfiles } = await supabaseAdmin
+                .from("profiles")
+                .select("telegram_chat_id")
+                .in("id", adminIds);
+              adminProfiles?.forEach(p => {
+                if (p.telegram_chat_id) chatIds.push(p.telegram_chat_id);
+              });
+            }
+          }
+
+          const senderName = lead?.full_name || cleanFrom;
+          const emailSubject = subject || "(No Subject)";
+          const preview = emailText?.substring(0, 100) || "No preview available";
+          const message = `📧 *New Email Received*\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? '...' : ''}`;
+
+          for (const chatId of chatIds) {
+            await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: chatId,
+                text: message,
+                parse_mode: "Markdown",
+              }),
+            });
+          }
+          console.log(`Telegram notifications sent to ${chatIds.length} recipients`);
+        } catch (tgErr) {
+          console.error("Error sending Telegram notification:", tgErr);
+        }
+      }
+    }
+
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
