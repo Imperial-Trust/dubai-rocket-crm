@@ -1,5 +1,7 @@
 import { Bell, Search, X } from 'lucide-react';
 import { useState } from 'react';
+import { formatDistanceToNow } from 'date-fns';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -13,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Crown } from 'lucide-react';
+import { useInboxNotifications } from '@/hooks/useInboxNotifications';
 
 interface MobileHeaderProps {
   title?: string;
@@ -20,6 +23,8 @@ interface MobileHeaderProps {
 
 export function MobileHeader({ title = 'Imperial Trust' }: MobileHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const navigate = useNavigate();
+  const { unreadCount, notifications } = useInboxNotifications();
 
   if (searchOpen) {
     return (
@@ -66,33 +71,42 @@ export function MobileHeader({ title = 'Imperial Trust' }: MobileHeaderProps) {
           <Search className="h-5 w-5" />
         </Button>
 
-        {/* Notifications */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="relative h-9 w-9">
               <Bell className="h-5 w-5" />
-              <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground">
-                3
-              </span>
+              {unreadCount > 0 && (
+                <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80">
             <DropdownMenuLabel>Notifications</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <div className="flex items-center gap-2">
-                <Badge variant="destructive" className="text-xs">SLA Alert</Badge>
-                <span className="text-xs text-muted-foreground">2 min ago</span>
-              </div>
-              <p className="text-sm">Lead "James Richardson" not answered</p>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-accent text-accent-foreground text-xs">AI</Badge>
-                <span className="text-xs text-muted-foreground">5 min ago</span>
-              </div>
-              <p className="text-sm">AI engaged with lead "Olga Petrova"</p>
-            </DropdownMenuItem>
+            {notifications.length === 0 ? (
+              <DropdownMenuItem disabled className="py-3 text-sm text-muted-foreground">
+                No new CRM notifications
+              </DropdownMenuItem>
+            ) : (
+              notifications.map((notification) => (
+                <DropdownMenuItem
+                  key={notification.id}
+                  onClick={() => navigate('/mailbox')}
+                  className="flex cursor-pointer flex-col items-start gap-1 py-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary" className="text-xs">Email</Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
+                    </span>
+                  </div>
+                  <p className="text-sm">New email from "{notification.fromName}"</p>
+                  <p className="line-clamp-1 text-xs text-muted-foreground">{notification.subject}</p>
+                </DropdownMenuItem>
+              ))
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -106,3 +120,4 @@ export function MobileHeader({ title = 'Imperial Trust' }: MobileHeaderProps) {
     </header>
   );
 }
+
