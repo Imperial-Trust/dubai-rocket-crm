@@ -151,8 +151,9 @@ export default function Mailbox() {
 
   const markAsRead = async (email: EmailWithLead) => {
     if (email.direction === 'inbound' && !email.read_at) {
-      await supabase.from('emails').update({ read_at: new Date().toISOString() }).eq('id', email.id);
-      setEmails(prev => prev.map(e => e.id === email.id ? { ...e, read_at: new Date().toISOString() } : e));
+      const now = new Date().toISOString();
+      await supabase.from('emails').update({ read_at: now }).eq('id', email.id);
+      setEmails(prev => prev.map(e => e.id === email.id ? { ...e, read_at: now } : e));
     }
     setSelectedEmail(email);
   };
@@ -372,10 +373,10 @@ export default function Mailbox() {
                 </Badge>
               </Link>
             )}
-            <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px]">
+            <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px] overflow-hidden">
               {selectedEmail.body_html ? (
                 <div
-                  className="prose prose-sm max-w-none dark:prose-invert"
+                  className="prose prose-sm max-w-none dark:prose-invert [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_table]:max-w-full [&_*]:max-w-full overflow-x-auto"
                   dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
                 />
               ) : (
