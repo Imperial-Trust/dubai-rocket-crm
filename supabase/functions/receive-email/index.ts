@@ -12,33 +12,29 @@ serve(async (req: Request) => {
   }
 
   try {
-    const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-    );
-
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
 
     const body = await req.json();
     console.log("Inbound email received:", JSON.stringify(body).substring(0, 500));
 
-    // Resend inbound webhook wraps email fields inside body.data
     const payload = body.data || body;
-    const { from, to, subject, html, text, message_id, in_reply_to, email_id } = payload;
+    const { from, to, subject, html, text, message_id, in_reply_to, email_id, attachments: webhookAttachments } = payload;
 
-    // Resend webhooks do NOT include html/text body — fetch via API
+    // Fetch email content if not in webhook payload
     let emailHtml = html || null;
     let emailText = text || null;
+    let fetchedAttachments: any[] = webhookAttachments || [];
 
-    if (!emailHtml && !emailText && email_id && resendApiKey) {
-      // Resend may not have the email content ready immediately — retry with delay
+    if ((!emailHtml && !emailText) && email_id && resendApiKey) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           if (attempt > 0) {
             console.log(`Retry attempt ${attempt + 1} after delay...`);
-            await new Promise(r => setTimeout(r, 2000)); // 2s delay between retries
+            await new Promise(r => setTimeout(r, 2000));
           }
-          console.log("Fetching email content from Resend API for email_id:", email_id);
           const res = await fetch(`https://api.resend.com/emails/receiving/${email_id}`, {
             headers: { Authorization: `Bearer ${resendApiKey}` },
           });
@@ -46,14 +42,17 @@ serve(async (req: Request) => {
             const emailData = await res.json();
             emailHtml = emailData.html || null;
             emailText = emailData.text || null;
-            console.log("Fetched email content:", emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML", emailText ? `Text (${emailText.length} chars)` : "no text");
-            break; // Success, stop retrying
+            if (emailData.attachments && emailData.attachments.length > 0) {
+              fetchedAttachments = emailData.attachments;
+            }
+            console.log("Fetched email content:", emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML", `Attachments: ${fetchedAttachments.length}`);
+            break;
           } else if (res.status === 404 && attempt < 2) {
             console.log("Email not ready yet on Resend, will retry...");
-            await res.text(); // consume body
+            await res.text();
             continue;
           } else {
-            console.error("Failed to fetch email content from Resend:", res.status, await res.text());
+            console.error("Failed to fetch email content:", res.status, await res.text());
           }
         } catch (fetchErr) {
           console.error("Error fetching email content:", fetchErr);
@@ -61,10 +60,63 @@ serve(async (req: Request) => {
       }
     }
 
+    // Process attachments - upload to storage
+    const attachmentMeta: { name: string; url: string; size: number; content_type: string }[] = [];
+    if (fetchedAttachments && fetchedAttachments.length > 0) {
+      console.log(`Processing ${fetchedAttachments.length} attachment(s)...`);
+      for (const att of fetchedAttachments) {
+        try {
+          const fileName = att.filename || att.name || "attachment";
+          const contentType = att.content_type || att.type || "application/octet-stream";
+          let fileData: Uint8Array | null = null;
+
+          if (att.content) {
+            // Base64 encoded content
+            const binaryStr = atob(att.content);
+            fileData = new Uint8Array(binaryStr.length);
+            for (let i = 0; i < binaryStr.length; i++) {
+              fileData[i] = binaryStr.charCodeAt(i);
+            }
+          } else if (att.url) {
+            // URL to download
+            const dlRes = await fetch(att.url);
+            if (dlRes.ok) {
+              fileData = new Uint8Array(await dlRes.arrayBuffer());
+            }
+          }
+
+          if (fileData) {
+            const storagePath = `inbound/${Date.now()}-${fileName}`;
+            const { error: uploadErr } = await supabaseAdmin.storage
+              .from("email-attachments")
+              .upload(storagePath, fileData, { contentType, upsert: false });
+
+            if (uploadErr) {
+              console.error("Attachment upload error:", uploadErr);
+              continue;
+            }
+
+            const { data: urlData } = supabaseAdmin.storage
+              .from("email-attachments")
+              .getPublicUrl(storagePath);
+
+            attachmentMeta.push({
+              name: fileName,
+              url: urlData.publicUrl,
+              size: fileData.length,
+              content_type: contentType,
+            });
+            console.log(`Uploaded attachment: ${fileName} (${fileData.length} bytes)`);
+          }
+        } catch (attErr) {
+          console.error("Error processing attachment:", attErr);
+        }
+      }
+    }
+
     const fromAddress = typeof from === 'string' ? from : from?.email || from?.address || '';
     const toAddress = typeof to === 'string' ? to : (Array.isArray(to) ? (to[0]?.email || to[0]?.address || to[0]) : to?.email || to?.address || '');
 
-    // Clean email addresses (strip "Name <email>" format to just email)
     const cleanEmail = (addr: string): string => {
       const match = addr.match(/<([^>]+)>/);
       return (match ? match[1] : addr).trim().toLowerCase();
@@ -72,7 +124,7 @@ serve(async (req: Request) => {
     const cleanFrom = cleanEmail(fromAddress);
     const cleanTo = cleanEmail(toAddress);
 
-    // Check if the sender is a team member (hybrid routing: Outlook → CRM)
+    // Check if sender is a team member
     const { data: senderProfile } = await supabaseAdmin
       .from("profiles")
       .select("id, full_name, sender_email, email")
@@ -83,13 +135,10 @@ serve(async (req: Request) => {
     const teamMember = isTeamMember ? senderProfile[0] : null;
 
     if (isTeamMember) {
-      console.log(`Hybrid routing detected: email from team member ${teamMember!.full_name} (${cleanFrom})`);
+      console.log(`Hybrid routing: email from team member ${teamMember!.full_name}`);
     }
 
-    // For team member emails, try to find the lead by the RECIPIENT address
-    // For external emails, try to find the lead by the SENDER address
     const leadLookupEmail = isTeamMember ? cleanTo : cleanFrom;
-
     const { data: leads } = await supabaseAdmin
       .from("leads")
       .select("id, full_name")
@@ -97,11 +146,9 @@ serve(async (req: Request) => {
       .limit(1);
 
     const lead = leads && leads.length > 0 ? leads[0] : null;
-    if (!lead) {
-      console.log("No lead found for email:", leadLookupEmail, "- storing as unlinked email");
-    }
+    if (!lead) console.log("No lead found for:", leadLookupEmail);
 
-    // Try to find thread by in_reply_to
+    // Thread lookup
     let threadId: string | null = null;
     if (in_reply_to) {
       const { data: parentEmail } = await supabaseAdmin
@@ -109,19 +156,16 @@ serve(async (req: Request) => {
         .select("thread_id, resend_message_id")
         .eq("resend_message_id", in_reply_to)
         .limit(1);
-
       if (parentEmail && parentEmail.length > 0) {
         threadId = parentEmail[0].thread_id || parentEmail[0].resend_message_id;
       }
     }
 
-    // All emails arriving via webhook are inbound to the mailbox
     const direction = "inbound";
     const status = "received";
     const fromName = isTeamMember ? teamMember!.full_name : (lead?.full_name || fromAddress);
     const toName = isTeamMember ? (lead?.full_name || toAddress) : (teamMember?.full_name || toAddress);
 
-    // Store the email
     const { error: insertError } = await supabaseAdmin.from("emails").insert({
       lead_id: lead?.id || null,
       sent_by: isTeamMember ? teamMember!.id : null,
@@ -137,6 +181,7 @@ serve(async (req: Request) => {
       resend_message_id: message_id || null,
       in_reply_to: in_reply_to || null,
       thread_id: threadId,
+      attachments: attachmentMeta.length > 0 ? attachmentMeta : null,
     });
 
     if (insertError) {
@@ -144,7 +189,7 @@ serve(async (req: Request) => {
       throw insertError;
     }
 
-    // Log activity if linked to a lead
+    // Log activity
     if (lead) {
       const activityTitle = isTeamMember
         ? `Email sent (via Outlook): ${subject || "(No Subject)"}`
@@ -161,14 +206,13 @@ serve(async (req: Request) => {
       });
     }
 
-    console.log(`Email stored as ${direction}`, lead ? `for lead: ${lead.id}` : "as unlinked email");
+    console.log(`Email stored as ${direction}`, lead ? `for lead: ${lead.id}` : "unlinked", `attachments: ${attachmentMeta.length}`);
 
-    // Send Telegram notification for inbound emails (not from team members)
+    // Telegram notifications for non-team-member emails
     if (!isTeamMember) {
       const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
       if (telegramBotToken) {
         try {
-          // Find who should be notified
           let notifyUserId: string | null = null;
           if (lead) {
             const { data: leadData } = await supabaseAdmin
@@ -179,7 +223,6 @@ serve(async (req: Request) => {
             notifyUserId = leadData?.assigned_to || null;
           }
 
-          // Collect chat IDs (assigned user + admins)
           const chatIds = new Set<string>();
 
           if (notifyUserId) {
@@ -188,8 +231,9 @@ serve(async (req: Request) => {
               .select("telegram_chat_id")
               .eq("id", notifyUserId)
               .single();
-            const assignedChatId = profile?.telegram_chat_id?.trim();
-            if (assignedChatId) chatIds.add(assignedChatId);
+            const cid = profile?.telegram_chat_id?.trim();
+            if (cid && /^-?\d+$/.test(cid)) chatIds.add(cid);
+            else if (cid) console.warn(`Skipping non-numeric telegram_chat_id for assigned user: "${cid}"`);
           }
 
           const { data: adminRoles } = await supabaseAdmin
@@ -206,47 +250,41 @@ serve(async (req: Request) => {
                 .in("id", adminIds);
 
               adminProfiles?.forEach((profile) => {
-                const adminChatId = profile.telegram_chat_id?.trim();
-                if (adminChatId) chatIds.add(adminChatId);
+                const cid = profile.telegram_chat_id?.trim();
+                if (cid && /^-?\d+$/.test(cid)) chatIds.add(cid);
+                else if (cid) console.warn(`Skipping non-numeric telegram_chat_id for admin: "${cid}"`);
               });
             }
           }
 
-          const senderName = lead?.full_name || cleanFrom;
-          const emailSubject = subject || "(No Subject)";
-          const preview = emailText?.substring(0, 100) || "No preview available";
-          const message = `📧 New Email Received\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? "..." : ""}`;
+          if (chatIds.size === 0) {
+            console.log("No valid numeric Telegram chat IDs found — skipping notifications");
+          } else {
+            const senderName = lead?.full_name || cleanFrom;
+            const emailSubject = subject || "(No Subject)";
+            const preview = emailText?.substring(0, 100) || "No preview available";
+            const message = `📧 New Email Received\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? "..." : ""}`;
 
-          let successCount = 0;
-          let failedCount = 0;
-
-          for (const chatId of chatIds) {
-            const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                chat_id: chatId,
-                text: message,
-              }),
-            });
-
-            const result = await response.json().catch(() => null);
-            if (!response.ok || !result?.ok) {
-              failedCount += 1;
-              console.error("Telegram send failed", {
-                chatId,
-                status: response.status,
-                error: result?.description || "Unknown Telegram error",
-              });
-              continue;
+            for (const chatId of chatIds) {
+              try {
+                const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ chat_id: chatId, text: message }),
+                });
+                const result = await response.json().catch(() => null);
+                if (!response.ok || !result?.ok) {
+                  console.error("Telegram send failed", { chatId, status: response.status, error: result?.description });
+                } else {
+                  console.log(`Telegram notification sent to ${chatId}`);
+                }
+              } catch (tgErr) {
+                console.error("Telegram error for chatId", chatId, tgErr);
+              }
             }
-
-            successCount += 1;
           }
-
-          console.log(`Telegram notifications summary: success=${successCount}, failed=${failedCount}`);
         } catch (tgErr) {
-          console.error("Error sending Telegram notification:", tgErr);
+          console.error("Error in Telegram notification block:", tgErr);
         }
       }
     }

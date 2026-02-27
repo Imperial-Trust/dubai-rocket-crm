@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom';
 import { format, isToday, isYesterday } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useIsMobile } from '@/hooks/use-mobile';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,8 +26,16 @@ import {
 import {
   Loader2, Inbox, Send, RefreshCw, Search,
   Pencil, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick,
-  Mail, ChevronRight, User, Trash2, MailOpen, MailCheck, Archive,
+  Mail, ChevronRight, User, Trash2, MailOpen, MailCheck, ArrowLeft,
+  Paperclip, Download,
 } from 'lucide-react';
+
+interface AttachmentMeta {
+  name: string;
+  url: string;
+  size?: number;
+  content_type?: string;
+}
 
 interface EmailRow {
   id: string;
@@ -50,6 +59,7 @@ interface EmailRow {
   clicked_at: string | null;
   bounced_at: string | null;
   in_reply_to: string | null;
+  attachments: AttachmentMeta[] | null;
 }
 
 interface EmailWithLead extends EmailRow {
@@ -65,6 +75,12 @@ function formatEmailDate(dateStr: string) {
   return format(d, 'MMM d');
 }
 
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function getStatusIcon(email: EmailWithLead) {
   if (email.direction !== 'outbound') return null;
   if (email.bounced_at) return <span title="Bounced"><AlertTriangle className="h-3 w-3 text-destructive" /></span>;
@@ -76,6 +92,7 @@ function getStatusIcon(email: EmailWithLead) {
 
 export default function Mailbox() {
   const { user } = useAuth();
+  const isMobile = useIsMobile();
   const [emails, setEmails] = useState<EmailWithLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedEmail, setSelectedEmail] = useState<EmailWithLead | null>(null);
@@ -180,7 +197,6 @@ export default function Mailbox() {
     setComposeOpen(true);
   };
 
-  // ── Selection helpers ──
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -200,7 +216,6 @@ export default function Mailbox() {
 
   const clearSelection = () => setSelectedIds(new Set());
 
-  // ── Bulk actions ──
   const handleBulkMarkRead = async () => {
     const ids = [...selectedIds];
     await supabase.from('emails').update({ read_at: new Date().toISOString() }).in('id', ids);
@@ -246,274 +261,410 @@ export default function Mailbox() {
 
   const hasSelection = selectedIds.size > 0;
 
+  // ── Mobile: show detail view when email is selected ──
+  const showMobileDetail = isMobile && selectedEmail;
+  const showMobileList = isMobile && !selectedEmail;
+
+  // ── Render attachment list ──
+  const renderAttachments = (attachments: AttachmentMeta[] | null) => {
+    if (!attachments || attachments.length === 0) return null;
+    return (
+      <div className="mt-4 border rounded-lg p-3">
+        <div className="flex items-center gap-2 mb-2 text-sm font-medium text-foreground">
+          <Paperclip className="h-4 w-4" />
+          {attachments.length} Attachment{attachments.length > 1 ? 's' : ''}
+        </div>
+        <div className="space-y-2">
+          {attachments.map((att, i) => (
+            <a
+              key={i}
+              href={att.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 p-2 rounded-md hover:bg-muted/50 transition-colors border"
+            >
+              <Download className="h-4 w-4 text-muted-foreground shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium truncate">{att.name}</p>
+                {att.size && <p className="text-xs text-muted-foreground">{formatFileSize(att.size)}</p>}
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // ── Email Detail Component ──
+  const renderEmailDetail = () => {
+    if (!selectedEmail) return null;
+    return (
+      <div className="flex-1 flex flex-col bg-background overflow-hidden">
+        <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4 border-b shrink-0 gap-2">
+          {isMobile && (
+            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setSelectedEmail(null)}>
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          )}
+          <div className="flex-1 min-w-0">
+            <h2 className="text-sm md:text-base font-semibold truncate">{selectedEmail.subject}</h2>
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
+                {selectedEmail.direction === 'outbound' ? '↑ Sent' : '↓ Received'}
+              </Badge>
+              <span className="text-xs text-muted-foreground">
+                {selectedEmail.direction === 'outbound'
+                  ? `To: ${selectedEmail.to_name ? `${selectedEmail.to_name} <${selectedEmail.to_address}>` : selectedEmail.to_address}`
+                  : `From: ${selectedEmail.from_name ? `${selectedEmail.from_name} <${selectedEmail.from_address}>` : selectedEmail.from_address}`}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {format(new Date(selectedEmail.created_at), "MMM d, yyyy 'at' h:mm a")}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 md:gap-2 shrink-0">
+            {selectedEmail.lead_name && !isMobile && (
+              <Link to={`/leads/${selectedEmail.lead_id}`}>
+                <Badge variant="outline" className="cursor-pointer hover:bg-muted gap-1">
+                  <User className="h-3 w-3" />
+                  {selectedEmail.lead_name}
+                  <ChevronRight className="h-3 w-3 opacity-50" />
+                </Badge>
+              </Link>
+            )}
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => handleReply(selectedEmail)}>
+              <Reply className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Reply</span>
+            </Button>
+            <Button size="sm" variant="ghost" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => confirmDelete('single')}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        {selectedEmail.direction === 'outbound' && (
+          <div className="flex items-center gap-4 px-4 md:px-6 py-2 bg-muted/30 border-b text-xs text-muted-foreground flex-wrap">
+            <span className={cn('flex items-center gap-1', selectedEmail.delivered_at && 'text-foreground')}>
+              <CheckCircle2 className="h-3 w-3" /> Delivered {selectedEmail.delivered_at ? format(new Date(selectedEmail.delivered_at), 'MMM d, h:mm a') : '—'}
+            </span>
+            <span className={cn('flex items-center gap-1', selectedEmail.opened_at && 'text-primary')}>
+              <Eye className="h-3 w-3" /> Opened {selectedEmail.opened_at ? format(new Date(selectedEmail.opened_at), 'MMM d, h:mm a') : '—'}
+            </span>
+            <span className={cn('flex items-center gap-1', selectedEmail.clicked_at && 'text-primary')}>
+              <MousePointerClick className="h-3 w-3" /> Clicked {selectedEmail.clicked_at ? format(new Date(selectedEmail.clicked_at), 'MMM d, h:mm a') : '—'}
+            </span>
+            {selectedEmail.bounced_at && (
+              <span className="flex items-center gap-1 text-destructive">
+                <AlertTriangle className="h-3 w-3" /> Bounced {format(new Date(selectedEmail.bounced_at), 'MMM d, h:mm a')}
+              </span>
+            )}
+          </div>
+        )}
+
+        <ScrollArea className="flex-1">
+          <div className="px-4 md:px-6 py-4 md:py-6 max-w-4xl">
+            {selectedEmail.lead_name && isMobile && (
+              <Link to={`/leads/${selectedEmail.lead_id}`} className="mb-3 inline-block">
+                <Badge variant="outline" className="cursor-pointer hover:bg-muted gap-1">
+                  <User className="h-3 w-3" />
+                  {selectedEmail.lead_name}
+                  <ChevronRight className="h-3 w-3 opacity-50" />
+                </Badge>
+              </Link>
+            )}
+            <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px]">
+              {selectedEmail.body_html ? (
+                <div
+                  className="prose prose-sm max-w-none dark:prose-invert"
+                  dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
+                />
+              ) : (
+                <p className="text-sm whitespace-pre-wrap text-foreground">
+                  {selectedEmail.body_text || '(No content)'}
+                </p>
+              )}
+            </div>
+
+            {renderAttachments(selectedEmail.attachments)}
+
+            <div className="mt-4">
+              <button
+                onClick={() => handleReply(selectedEmail)}
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 w-full transition-colors hover:bg-muted/50"
+              >
+                <Reply className="h-4 w-4" />
+                Click to reply to {selectedEmail.direction === 'inbound' ? (selectedEmail.from_name || selectedEmail.from_address) : (selectedEmail.to_name || selectedEmail.to_address)}...
+              </button>
+            </div>
+          </div>
+        </ScrollArea>
+      </div>
+    );
+  };
+
   return (
     <AppLayout pageTitle="Mailbox">
       <div className="flex h-[calc(100vh-4rem)] -m-4 md:-m-6 overflow-hidden">
 
-        {/* ───── Left Sidebar ───── */}
-        <aside className="w-52 shrink-0 border-r bg-muted/20 flex flex-col py-4 px-3 gap-1">
-          <Button onClick={handleCompose} className="w-full gap-2 mb-3 shadow-sm" size="sm">
-            <Pencil className="h-4 w-4" />
-            Compose
-          </Button>
+        {/* ───── Left Sidebar (hidden on mobile) ───── */}
+        {!isMobile && (
+          <aside className="w-52 shrink-0 border-r bg-muted/20 flex flex-col py-4 px-3 gap-1">
+            <Button onClick={handleCompose} className="w-full gap-2 mb-3 shadow-sm" size="sm">
+              <Pencil className="h-4 w-4" />
+              Compose
+            </Button>
 
-          <nav className="space-y-0.5">
-            {folders.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => { setFolder(f.id); setSelectedEmail(null); clearSelection(); }}
-                className={cn(
-                  'w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
-                  folder === f.id
-                    ? 'bg-primary text-primary-foreground font-medium'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                )}
-              >
-                <span className="flex items-center gap-2.5">
+            <nav className="space-y-0.5">
+              {folders.map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => { setFolder(f.id); setSelectedEmail(null); clearSelection(); }}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
+                    folder === f.id
+                      ? 'bg-primary text-primary-foreground font-medium'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {f.icon}
+                    {f.label}
+                  </span>
+                  {f.count != null && f.count > 0 && (
+                    <span className={cn(
+                      'text-[11px] font-semibold px-1.5 py-0.5 rounded-full min-w-[20px] text-center',
+                      folder === f.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary text-primary-foreground'
+                    )}>
+                      {f.count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            <div className="mt-auto px-2">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <User className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{senderEmail || userEmail || 'No sender configured'}</span>
+              </div>
+            </div>
+          </aside>
+        )}
+
+        {/* ───── Mobile: Folder tabs + compose ───── */}
+        {isMobile && !showMobileDetail && (
+          <div className="flex flex-col flex-1 min-w-0">
+            {/* Mobile folder tabs */}
+            <div className="flex items-center gap-1 px-2 py-2 border-b shrink-0 bg-muted/20">
+              {folders.map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => { setFolder(f.id); clearSelection(); }}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors',
+                    folder === f.id
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:bg-muted'
+                  )}
+                >
                   {f.icon}
                   {f.label}
-                </span>
-                {f.count != null && f.count > 0 && (
-                  <span className={cn(
-                    'text-[11px] font-semibold px-1.5 py-0.5 rounded-full min-w-[20px] text-center',
-                    folder === f.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary text-primary-foreground'
-                  )}>
-                    {f.count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
-
-          <div className="mt-auto px-2">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <User className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{senderEmail || userEmail || 'No sender configured'}</span>
-            </div>
-          </div>
-        </aside>
-
-        {/* ───── Email List ───── */}
-        <div className={cn(
-          'flex flex-col border-r bg-background transition-all',
-          selectedEmail ? 'w-72 shrink-0' : 'flex-1'
-        )}>
-          {/* Toolbar */}
-          <div className="flex items-center gap-1 px-3 py-2 border-b shrink-0 min-h-[44px]">
-            <Checkbox
-              checked={filteredEmails.length > 0 && selectedIds.size === filteredEmails.length}
-              onCheckedChange={toggleSelectAll}
-              className="mr-1"
-              aria-label="Select all"
-            />
-
-            {hasSelection ? (
-              <>
-                <span className="text-xs text-muted-foreground mr-1">{selectedIds.size} selected</span>
-                <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as read" onClick={handleBulkMarkRead}>
-                  <MailOpen className="h-3.5 w-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as unread" onClick={handleBulkMarkUnread}>
-                  <MailCheck className="h-3.5 w-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Delete" onClick={() => confirmDelete('selected')}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-                <div className="flex-1" />
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>
-                  Cancel
-                </Button>
-              </>
-            ) : (
-              <>
-                <div className="relative flex-1">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                  <Input
-                    placeholder="Search..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-8 h-7 text-sm"
-                  />
-                </div>
-                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails} title="Refresh">
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </Button>
-              </>
-            )}
-          </div>
-
-          {/* List */}
-          <ScrollArea className="flex-1">
-            {loading ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              </div>
-            ) : filteredEmails.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center px-4">
-                <Inbox className="h-12 w-12 text-muted-foreground/20 mb-3" />
-                <p className="text-sm text-muted-foreground">
-                  {searchQuery ? 'No emails match your search' : `No emails in ${folder}`}
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y">
-                {filteredEmails.map((email) => {
-                  const isUnread = email.direction === 'inbound' && !email.read_at;
-                  const isSelected = selectedEmail?.id === email.id;
-                  const isChecked = selectedIds.has(email.id);
-                  return (
-                    <div
-                      key={email.id}
-                      className={cn(
-                        'flex items-start gap-2 px-3 py-3 transition-colors group',
-                        isSelected ? 'bg-primary/10 border-l-2 border-primary' : '',
-                        isUnread && !isSelected && !isChecked && 'bg-white dark:bg-card font-medium shadow-[inset_0_-1px_0_0_hsl(var(--border))]',
-                        !isUnread && !isSelected && !isChecked && 'bg-muted/30 hover:bg-muted/50',
-                        isChecked && 'bg-accent/50'
-                      )}
-                    >
-                      <Checkbox
-                        checked={isChecked}
-                        onCheckedChange={() => toggleSelect(email.id)}
-                        className="mt-1 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                      <button
-                        onClick={() => markAsRead(email)}
-                        className="flex-1 min-w-0 text-left"
-                      >
-                        <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
-                            {email.direction === 'outbound'
-                              ? (email.to_name || email.to_address)
-                              : (email.from_name || email.from_address)}
-                          </span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {getStatusIcon(email)}
-                            <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
-                          </div>
-                        </div>
-                        <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>
-                          {email.subject}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                          {email.body_text?.substring(0, 80) || '(No preview)'}
-                        </p>
-                        {email.lead_name && (
-                          <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">
-                            {email.lead_name}
-                          </Badge>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </ScrollArea>
-        </div>
-
-        {/* ───── Email Detail ───── */}
-        {selectedEmail ? (
-          <div className="flex-1 flex flex-col bg-background overflow-hidden">
-            {/* Detail header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b shrink-0">
-              <div className="flex-1 min-w-0">
-                <h2 className="text-base font-semibold truncate">{selectedEmail.subject}</h2>
-                <div className="flex flex-wrap items-center gap-2 mt-1">
-                  <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
-                    {selectedEmail.direction === 'outbound' ? '↑ Sent' : '↓ Received'}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {selectedEmail.direction === 'outbound'
-                      ? `To: ${selectedEmail.to_name ? `${selectedEmail.to_name} <${selectedEmail.to_address}>` : selectedEmail.to_address}`
-                      : `From: ${selectedEmail.from_name ? `${selectedEmail.from_name} <${selectedEmail.from_address}>` : selectedEmail.from_address}`}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {format(new Date(selectedEmail.created_at), "MMM d, yyyy 'at' h:mm a")}
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 ml-4">
-                {selectedEmail.lead_name && (
-                  <Link to={`/leads/${selectedEmail.lead_id}`}>
-                    <Badge variant="outline" className="cursor-pointer hover:bg-muted gap-1">
-                      <User className="h-3 w-3" />
-                      {selectedEmail.lead_name}
-                      <ChevronRight className="h-3 w-3 opacity-50" />
-                    </Badge>
-                  </Link>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => handleReply(selectedEmail)}
-                >
-                  <Reply className="h-3.5 w-3.5" />
-                  Reply
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="gap-1.5 text-destructive hover:text-destructive"
-                  onClick={() => confirmDelete('single')}
-                  title="Delete email"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-
-            {/* Tracking info for outbound */}
-            {selectedEmail.direction === 'outbound' && (
-              <div className="flex items-center gap-4 px-6 py-2 bg-muted/30 border-b text-xs text-muted-foreground">
-                <span className={cn('flex items-center gap-1', selectedEmail.delivered_at && 'text-foreground')}>
-                  <CheckCircle2 className="h-3 w-3" /> Delivered {selectedEmail.delivered_at ? format(new Date(selectedEmail.delivered_at), 'MMM d, h:mm a') : '—'}
-                </span>
-                <span className={cn('flex items-center gap-1', selectedEmail.opened_at && 'text-primary')}>
-                  <Eye className="h-3 w-3" /> Opened {selectedEmail.opened_at ? format(new Date(selectedEmail.opened_at), 'MMM d, h:mm a') : '—'}
-                </span>
-                <span className={cn('flex items-center gap-1', selectedEmail.clicked_at && 'text-primary')}>
-                  <MousePointerClick className="h-3 w-3" /> Clicked {selectedEmail.clicked_at ? format(new Date(selectedEmail.clicked_at), 'MMM d, h:mm a') : '—'}
-                </span>
-                {selectedEmail.bounced_at && (
-                  <span className="flex items-center gap-1 text-destructive">
-                    <AlertTriangle className="h-3 w-3" /> Bounced {format(new Date(selectedEmail.bounced_at), 'MMM d, h:mm a')}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Email body */}
-            <ScrollArea className="flex-1">
-              <div className="px-6 py-6 max-w-4xl">
-                <div className="bg-card border rounded-xl p-6 min-h-[300px]">
-                  {selectedEmail.body_html ? (
-                    <div
-                      className="prose prose-sm max-w-none dark:prose-invert"
-                      dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
-                    />
-                  ) : (
-                    <p className="text-sm whitespace-pre-wrap text-foreground">
-                      {selectedEmail.body_text || '(No content)'}
-                    </p>
+                  {f.count != null && f.count > 0 && (
+                    <span className={cn(
+                      'text-[10px] font-bold px-1 rounded-full min-w-[16px] text-center',
+                      folder === f.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-destructive text-destructive-foreground'
+                    )}>
+                      {f.count}
+                    </span>
                   )}
-                </div>
+                </button>
+              ))}
+              <div className="flex-1" />
+              <Button onClick={handleCompose} size="sm" className="h-7 gap-1 text-xs">
+                <Pencil className="h-3 w-3" />
+                Compose
+              </Button>
+            </div>
 
-                <div className="mt-4">
-                  <button
-                    onClick={() => handleReply(selectedEmail)}
-                    className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 w-full transition-colors hover:bg-muted/50"
-                  >
-                    <Reply className="h-4 w-4" />
-                    Click to reply to {selectedEmail.direction === 'inbound' ? (selectedEmail.from_name || selectedEmail.from_address) : (selectedEmail.to_name || selectedEmail.to_address)}...
-                  </button>
+            {/* Mobile toolbar */}
+            <div className="flex items-center gap-1 px-3 py-2 border-b shrink-0 min-h-[40px]">
+              <Checkbox
+                checked={filteredEmails.length > 0 && selectedIds.size === filteredEmails.length}
+                onCheckedChange={toggleSelectAll}
+                className="mr-1"
+                aria-label="Select all"
+              />
+              {hasSelection ? (
+                <>
+                  <span className="text-xs text-muted-foreground mr-1">{selectedIds.size}</span>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkRead}><MailOpen className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkUnread}><MailCheck className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => confirmDelete('selected')}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <div className="flex-1" />
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>Cancel</Button>
+                </>
+              ) : (
+                <>
+                  <div className="relative flex-1">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-8 h-7 text-sm" />
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails}><RefreshCw className="h-3.5 w-3.5" /></Button>
+                </>
+              )}
+            </div>
+
+            {/* Mobile email list */}
+            <ScrollArea className="flex-1">
+              {loading ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
-              </div>
+              ) : filteredEmails.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-center px-4">
+                  <Inbox className="h-12 w-12 text-muted-foreground/20 mb-3" />
+                  <p className="text-sm text-muted-foreground">
+                    {searchQuery ? 'No emails match your search' : `No emails in ${folder}`}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {filteredEmails.map((email) => {
+                    const isUnread = email.direction === 'inbound' && !email.read_at;
+                    const isChecked = selectedIds.has(email.id);
+                    const hasAttachments = email.attachments && email.attachments.length > 0;
+                    return (
+                      <div
+                        key={email.id}
+                        className={cn(
+                          'flex items-start gap-2 px-3 py-3 transition-colors',
+                          isUnread && !isChecked && 'bg-card font-medium',
+                          !isUnread && !isChecked && 'bg-muted/30',
+                          isChecked && 'bg-accent/50'
+                        )}
+                      >
+                        <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(email.id)} className="mt-1 shrink-0" onClick={(e) => e.stopPropagation()} />
+                        <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-left">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
+                              {email.direction === 'outbound' ? (email.to_name || email.to_address) : (email.from_name || email.from_address)}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground" />}
+                              {getStatusIcon(email)}
+                              <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
+                            </div>
+                          </div>
+                          <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>{email.subject}</p>
+                          <p className="text-[11px] text-muted-foreground truncate mt-0.5">{email.body_text?.substring(0, 80) || '(No preview)'}</p>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </ScrollArea>
           </div>
-        ) : (
+        )}
+
+        {/* ───── Mobile detail view ───── */}
+        {showMobileDetail && renderEmailDetail()}
+
+        {/* ───── Desktop: Email List ───── */}
+        {!isMobile && (
+          <div className={cn(
+            'flex flex-col border-r bg-background transition-all',
+            selectedEmail ? 'w-72 shrink-0' : 'flex-1'
+          )}>
+            <div className="flex items-center gap-1 px-3 py-2 border-b shrink-0 min-h-[44px]">
+              <Checkbox
+                checked={filteredEmails.length > 0 && selectedIds.size === filteredEmails.length}
+                onCheckedChange={toggleSelectAll}
+                className="mr-1"
+                aria-label="Select all"
+              />
+              {hasSelection ? (
+                <>
+                  <span className="text-xs text-muted-foreground mr-1">{selectedIds.size} selected</span>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as read" onClick={handleBulkMarkRead}><MailOpen className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as unread" onClick={handleBulkMarkUnread}><MailCheck className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Delete" onClick={() => confirmDelete('selected')}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <div className="flex-1" />
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>Cancel</Button>
+                </>
+              ) : (
+                <>
+                  <div className="relative flex-1">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-8 h-7 text-sm" />
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails} title="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>
+                </>
+              )}
+            </div>
+
+            <ScrollArea className="flex-1">
+              {loading ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                </div>
+              ) : filteredEmails.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-16 text-center px-4">
+                  <Inbox className="h-12 w-12 text-muted-foreground/20 mb-3" />
+                  <p className="text-sm text-muted-foreground">
+                    {searchQuery ? 'No emails match your search' : `No emails in ${folder}`}
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {filteredEmails.map((email) => {
+                    const isUnread = email.direction === 'inbound' && !email.read_at;
+                    const isSelected = selectedEmail?.id === email.id;
+                    const isChecked = selectedIds.has(email.id);
+                    const hasAttachments = email.attachments && email.attachments.length > 0;
+                    return (
+                      <div
+                        key={email.id}
+                        className={cn(
+                          'flex items-start gap-2 px-3 py-3 transition-colors group',
+                          isSelected ? 'bg-primary/10 border-l-2 border-primary' : '',
+                          isUnread && !isSelected && !isChecked && 'bg-white dark:bg-card font-medium shadow-[inset_0_-1px_0_0_hsl(var(--border))]',
+                          !isUnread && !isSelected && !isChecked && 'bg-muted/30 hover:bg-muted/50',
+                          isChecked && 'bg-accent/50'
+                        )}
+                      >
+                        <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(email.id)} className="mt-1 shrink-0" onClick={(e) => e.stopPropagation()} />
+                        <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-left">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
+                              {email.direction === 'outbound' ? (email.to_name || email.to_address) : (email.from_name || email.from_address)}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground" />}
+                              {getStatusIcon(email)}
+                              <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
+                            </div>
+                          </div>
+                          <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>{email.subject}</p>
+                          <p className="text-[11px] text-muted-foreground truncate mt-0.5">{email.body_text?.substring(0, 80) || '(No preview)'}</p>
+                          {email.lead_name && (
+                            <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">{email.lead_name}</Badge>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </ScrollArea>
+          </div>
+        )}
+
+        {/* ───── Desktop: Email Detail ───── */}
+        {!isMobile && selectedEmail && renderEmailDetail()}
+
+        {/* ───── Desktop: Empty state ───── */}
+        {!isMobile && !selectedEmail && (
           <div className="flex-1 hidden md:flex flex-col items-center justify-center text-center text-muted-foreground bg-muted/10">
             <Mail className="h-16 w-16 mb-4 opacity-10" />
             <p className="text-sm font-medium">Select an email to read</p>
@@ -526,7 +677,6 @@ export default function Mailbox() {
         )}
       </div>
 
-      {/* Delete confirmation dialog */}
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
