@@ -461,6 +461,28 @@ const Settings = () => {
                 <CardDescription>Choose what notifications you receive</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
+                {/* Telegram Chat ID - at top for visibility */}
+                <div className="space-y-3 pb-4 border-b">
+                  <div>
+                    <Label htmlFor="telegram_chat_id">Telegram Chat ID</Label>
+                    <p className="text-sm text-muted-foreground mb-2">
+                      Enter your Telegram chat ID to receive instant notifications. 
+                      Message <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="text-primary underline">@userinfobot</a> on Telegram to get your ID.
+                    </p>
+                    <div className="flex gap-2">
+                      <Input
+                        id="telegram_chat_id"
+                        value={profile.telegram_chat_id}
+                        onChange={(e) => setProfile(prev => ({ ...prev, telegram_chat_id: e.target.value }))}
+                        placeholder="e.g. 123456789"
+                      />
+                      <Button onClick={handleSaveTelegram} disabled={saving} size="sm">
+                        {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div>
@@ -512,31 +534,6 @@ const Settings = () => {
                       onCheckedChange={(checked) => setNotifications(prev => ({ ...prev, emailDigest: checked }))}
                     />
                   </div>
-                </div>
-
-                {/* Telegram Chat ID */}
-                <div className="border-t pt-4 space-y-3">
-                  <div>
-                    <Label htmlFor="telegram_chat_id">Telegram Chat ID</Label>
-                    <p className="text-sm text-muted-foreground mb-2">
-                      Enter your Telegram chat ID to receive instant notifications via Telegram. 
-                      Message <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="text-primary underline">@userinfobot</a> on Telegram to get your ID.
-                    </p>
-                    <Input
-                      id="telegram_chat_id"
-                      value={profile.telegram_chat_id}
-                      onChange={(e) => setProfile(prev => ({ ...prev, telegram_chat_id: e.target.value }))}
-                      placeholder="e.g. 123456789"
-                    />
-                  </div>
-                  <Button onClick={handleSaveTelegram} disabled={saving}>
-                    {saving ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Save className="h-4 w-4 mr-2" />
-                    )}
-                    Save Telegram ID
-                  </Button>
                 </div>
 
                 <Button onClick={handleSaveNotifications}>
