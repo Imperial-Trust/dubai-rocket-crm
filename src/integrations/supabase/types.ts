@@ -575,6 +575,7 @@ export type Database = {
       }
       emails: {
         Row: {
+          attachments: Json | null
           body_html: string | null
           body_text: string | null
           bounced_at: string | null
@@ -599,6 +600,7 @@ export type Database = {
           to_name: string | null
         }
         Insert: {
+          attachments?: Json | null
           body_html?: string | null
           body_text?: string | null
           bounced_at?: string | null
@@ -623,6 +625,7 @@ export type Database = {
           to_name?: string | null
         }
         Update: {
+          attachments?: Json | null
           body_html?: string | null
           body_text?: string | null
           bounced_at?: string | null
