@@ -94,10 +94,10 @@ export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps
             <span>{format(new Date(selectedEmail.created_at), 'MMM d, yyyy h:mm a')}</span>
           </div>
         </div>
-        <div className="border rounded-lg p-4 bg-muted/30">
+        <div className="border rounded-lg p-4 bg-muted/30 overflow-hidden">
           {selectedEmail.body_html ? (
             <div
-              className="prose prose-sm max-w-none dark:prose-invert"
+              className="prose prose-sm max-w-none dark:prose-invert [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_*]:max-w-full overflow-x-auto"
               dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
             />
           ) : (
