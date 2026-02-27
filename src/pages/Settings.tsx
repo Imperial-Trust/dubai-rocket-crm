@@ -209,11 +209,18 @@ const Settings = () => {
 
   const handleSaveTelegram = async () => {
     if (!user) return;
+
+    const normalizedChatId = profile.telegram_chat_id.trim();
+    if (normalizedChatId && !/^-?\d+$/.test(normalizedChatId)) {
+      toast.error('Please enter a numeric Telegram Chat ID (from @userinfobot)');
+      return;
+    }
+
     setSaving(true);
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({ telegram_chat_id: profile.telegram_chat_id || null })
+        .update({ telegram_chat_id: normalizedChatId || null })
         .eq('id', user.id);
       if (error) throw error;
       toast.success('Telegram Chat ID saved');
@@ -466,7 +473,7 @@ const Settings = () => {
                   <div>
                     <Label htmlFor="telegram_chat_id">Telegram Chat ID</Label>
                     <p className="text-sm text-muted-foreground mb-2">
-                      Enter your Telegram chat ID to receive instant notifications. 
+                      Enter your numeric Telegram chat ID to receive instant notifications.
                       Message <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="text-primary underline">@userinfobot</a> on Telegram to get your ID.
                     </p>
                     <div className="flex gap-2">
@@ -478,6 +485,7 @@ const Settings = () => {
                       />
                       <Button onClick={handleSaveTelegram} disabled={saving} size="sm">
                         {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                        <span className="sr-only">Save Telegram Chat ID</span>
                       </Button>
                     </div>
                   </div>

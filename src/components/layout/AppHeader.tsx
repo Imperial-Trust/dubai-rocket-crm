@@ -1,4 +1,5 @@
 import { Bell, Search, User, LogOut, Settings } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/hooks/useAuth';
+import { useInboxNotifications } from '@/hooks/useInboxNotifications';
 
 export function AppHeader() {
   const { user, roles, signOut } = useAuth();
@@ -22,6 +24,7 @@ export function AppHeader() {
   const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
   const displayRole = roles[0] || 'agent';
   const initials = displayName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2);
+  const { unreadCount, notifications } = useInboxNotifications();
   
   const handleSignOut = async () => {
     await signOut();
@@ -49,35 +52,38 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="relative">
               <Bell className="h-5 w-5" />
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground">
-                3
-              </span>
+              {unreadCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-80">
             <DropdownMenuLabel>Notifications</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <div className="flex items-center gap-2">
-                <Badge variant="destructive" className="text-xs">SLA Alert</Badge>
-                <span className="text-xs text-muted-foreground">2 min ago</span>
-              </div>
-              <p className="text-sm">Lead "James Richardson" not answered within 3 minutes</p>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-accent text-accent-foreground text-xs">AI</Badge>
-                <span className="text-xs text-muted-foreground">5 min ago</span>
-              </div>
-              <p className="text-sm">AI engaged with lead "Olga Petrova"</p>
-            </DropdownMenuItem>
-            <DropdownMenuItem className="flex flex-col items-start gap-1 py-3">
-              <div className="flex items-center gap-2">
-                <Badge variant="secondary" className="text-xs">Task</Badge>
-                <span className="text-xs text-muted-foreground">1 hour ago</span>
-              </div>
-              <p className="text-sm">Follow-up call with Michael Thompson is overdue</p>
-            </DropdownMenuItem>
+            {notifications.length === 0 ? (
+              <DropdownMenuItem disabled className="py-3 text-sm text-muted-foreground">
+                No new CRM notifications
+              </DropdownMenuItem>
+            ) : (
+              notifications.map((notification) => (
+                <DropdownMenuItem
+                  key={notification.id}
+                  onClick={() => navigate('/mailbox')}
+                  className="flex cursor-pointer flex-col items-start gap-1 py-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary" className="text-xs">Email</Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
+                    </span>
+                  </div>
+                  <p className="text-sm">New email from "{notification.fromName}"</p>
+                  <p className="line-clamp-1 text-xs text-muted-foreground">{notification.subject}</p>
+                </DropdownMenuItem>
+              ))
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
 

@@ -171,7 +171,6 @@ serve(async (req: Request) => {
           // Find who should be notified
           let notifyUserId: string | null = null;
           if (lead) {
-            // Get the assigned user for this lead
             const { data: leadData } = await supabaseAdmin
               .from("leads")
               .select("assigned_to")
@@ -180,35 +179,35 @@ serve(async (req: Request) => {
             notifyUserId = leadData?.assigned_to || null;
           }
 
-          // Get telegram_chat_id(s) to notify
-          const chatIds: string[] = [];
+          // Collect chat IDs (assigned user + admins)
+          const chatIds = new Set<string>();
 
           if (notifyUserId) {
             const { data: profile } = await supabaseAdmin
               .from("profiles")
-              .select("telegram_chat_id, full_name")
+              .select("telegram_chat_id")
               .eq("id", notifyUserId)
               .single();
-            if (profile?.telegram_chat_id) {
-              chatIds.push(profile.telegram_chat_id);
-            }
+            const assignedChatId = profile?.telegram_chat_id?.trim();
+            if (assignedChatId) chatIds.add(assignedChatId);
           }
 
-          // Also notify admins - get admin user IDs
           const { data: adminRoles } = await supabaseAdmin
             .from("user_roles")
             .select("user_id")
             .eq("role", "admin");
 
           if (adminRoles) {
-            const adminIds = adminRoles.map(r => r.user_id).filter(id => id !== notifyUserId);
+            const adminIds = adminRoles.map((r) => r.user_id).filter((id) => id !== notifyUserId);
             if (adminIds.length > 0) {
               const { data: adminProfiles } = await supabaseAdmin
                 .from("profiles")
                 .select("telegram_chat_id")
                 .in("id", adminIds);
-              adminProfiles?.forEach(p => {
-                if (p.telegram_chat_id) chatIds.push(p.telegram_chat_id);
+
+              adminProfiles?.forEach((profile) => {
+                const adminChatId = profile.telegram_chat_id?.trim();
+                if (adminChatId) chatIds.add(adminChatId);
               });
             }
           }
@@ -216,20 +215,36 @@ serve(async (req: Request) => {
           const senderName = lead?.full_name || cleanFrom;
           const emailSubject = subject || "(No Subject)";
           const preview = emailText?.substring(0, 100) || "No preview available";
-          const message = `📧 *New Email Received*\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? '...' : ''}`;
+          const message = `📧 New Email Received\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? "..." : ""}`;
+
+          let successCount = 0;
+          let failedCount = 0;
 
           for (const chatId of chatIds) {
-            await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+            const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 chat_id: chatId,
                 text: message,
-                parse_mode: "Markdown",
               }),
             });
+
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result?.ok) {
+              failedCount += 1;
+              console.error("Telegram send failed", {
+                chatId,
+                status: response.status,
+                error: result?.description || "Unknown Telegram error",
+              });
+              continue;
+            }
+
+            successCount += 1;
           }
-          console.log(`Telegram notifications sent to ${chatIds.length} recipients`);
+
+          console.log(`Telegram notifications summary: success=${successCount}, failed=${failedCount}`);
         } catch (tgErr) {
           console.error("Error sending Telegram notification:", tgErr);
         }
