@@ -199,14 +199,19 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo }:
     if (excelInputRef.current) excelInputRef.current.value = '';
   }, []);
 
-  const uploadAttachments = async (): Promise<{ name: string; url: string; size: number }[]> => {
-    const results: { name: string; url: string; size: number }[] = [];
+  const uploadAttachments = async (): Promise<{ name: string; url: string; size: number; content_type: string }[]> => {
+    const results: { name: string; url: string; size: number; content_type: string }[] = [];
     for (const attachment of attachments) {
       const path = `${user!.id}/${Date.now()}_${attachment.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const { data, error } = await supabase.storage.from('email-attachments').upload(path, attachment.file);
       if (error) { toast.error(`Failed to upload ${attachment.name}`); continue; }
       const { data: urlData } = supabase.storage.from('email-attachments').getPublicUrl(data.path);
-      results.push({ name: attachment.name, url: urlData.publicUrl, size: attachment.size });
+      results.push({
+        name: attachment.name,
+        url: urlData.publicUrl,
+        size: attachment.size,
+        content_type: attachment.type || 'application/octet-stream',
+      });
     }
     return results;
   };
@@ -278,6 +283,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo }:
           text: bodyText,
           from: fromAddress,
           leadId: replyTo?.leadId,
+          attachments: uploaded,
           inReplyTo: replyTo?.messageId,
           threadId: replyTo?.threadId,
         },

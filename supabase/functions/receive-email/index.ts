@@ -28,7 +28,10 @@ serve(async (req: Request) => {
     let emailText = text || null;
     let fetchedAttachments: any[] = webhookAttachments || [];
 
-    if ((!emailHtml && !emailText) && email_id && resendApiKey) {
+    const shouldFetchFromResend = Boolean(email_id && resendApiKey) &&
+      ((!emailHtml && !emailText) || fetchedAttachments.length === 0);
+
+    if (shouldFetchFromResend) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           if (attempt > 0) {
@@ -40,12 +43,16 @@ serve(async (req: Request) => {
           });
           if (res.ok) {
             const emailData = await res.json();
-            emailHtml = emailData.html || null;
-            emailText = emailData.text || null;
-            if (emailData.attachments && emailData.attachments.length > 0) {
+            if (!emailHtml && emailData.html) emailHtml = emailData.html;
+            if (!emailText && emailData.text) emailText = emailData.text;
+            if (Array.isArray(emailData.attachments) && emailData.attachments.length > 0) {
               fetchedAttachments = emailData.attachments;
             }
-            console.log("Fetched email content:", emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML", `Attachments: ${fetchedAttachments.length}`);
+            console.log(
+              "Fetched email payload:",
+              emailHtml ? `HTML (${emailHtml.length} chars)` : "no HTML",
+              `Attachments: ${fetchedAttachments.length}`
+            );
             break;
           } else if (res.status === 404 && attempt < 2) {
             console.log("Email not ready yet on Resend, will retry...");
@@ -71,13 +78,21 @@ serve(async (req: Request) => {
           let fileData: Uint8Array | null = null;
 
           if (att.content) {
-            const binaryStr = atob(att.content);
+            const rawContent = typeof att.content === "string" ? att.content : "";
+            const base64 = rawContent.includes(",") ? (rawContent.split(",").pop() || "") : rawContent;
+            const normalized = base64.replace(/-/g, "+").replace(/_/g, "/");
+            const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+            const binaryStr = atob(padded);
             fileData = new Uint8Array(binaryStr.length);
             for (let i = 0; i < binaryStr.length; i++) {
               fileData[i] = binaryStr.charCodeAt(i);
             }
           } else if (att.url) {
-            const dlRes = await fetch(att.url);
+            const downloadUrl = String(att.url);
+            const downloadHeaders = downloadUrl.includes("api.resend.com") && resendApiKey
+              ? { Authorization: `Bearer ${resendApiKey}` }
+              : undefined;
+            const dlRes = await fetch(downloadUrl, { headers: downloadHeaders });
             if (dlRes.ok) {
               fileData = new Uint8Array(await dlRes.arrayBuffer());
             }
