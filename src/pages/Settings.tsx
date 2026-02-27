@@ -41,6 +41,7 @@ interface ProfileData {
   elevenlabs_voice_id: string | null;
   elevenlabs_voice_name: string | null;
   email_signature: string;
+  telegram_chat_id: string;
 }
 
 interface Department {
@@ -64,6 +65,7 @@ const Settings = () => {
     elevenlabs_voice_id: null,
     elevenlabs_voice_name: null,
     email_signature: '',
+    telegram_chat_id: '',
   });
 
   const [company, setCompany] = useState({
@@ -135,6 +137,7 @@ const Settings = () => {
             elevenlabs_voice_id: profileResult.data.elevenlabs_voice_id || null,
             elevenlabs_voice_name: profileResult.data.elevenlabs_voice_name || null,
             email_signature: (profileResult.data as any).email_signature || '',
+            telegram_chat_id: profileResult.data.telegram_chat_id || '',
           });
         } else {
           // If no profile exists, use auth user data as fallback
@@ -202,6 +205,24 @@ const Settings = () => {
 
   const handleSaveAI = () => {
     toast.success('AI settings updated');
+  };
+
+  const handleSaveTelegram = async () => {
+    if (!user) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ telegram_chat_id: profile.telegram_chat_id || null })
+        .eq('id', user.id);
+      if (error) throw error;
+      toast.success('Telegram Chat ID saved');
+    } catch (error) {
+      console.error('Error saving Telegram ID:', error);
+      toast.error('Failed to save Telegram Chat ID');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const displayRole = roles[0] || 'agent';
@@ -491,6 +512,31 @@ const Settings = () => {
                       onCheckedChange={(checked) => setNotifications(prev => ({ ...prev, emailDigest: checked }))}
                     />
                   </div>
+                </div>
+
+                {/* Telegram Chat ID */}
+                <div className="border-t pt-4 space-y-3">
+                  <div>
+                    <Label htmlFor="telegram_chat_id">Telegram Chat ID</Label>
+                    <p className="text-sm text-muted-foreground mb-2">
+                      Enter your Telegram chat ID to receive instant notifications via Telegram. 
+                      Message <a href="https://t.me/userinfobot" target="_blank" rel="noopener noreferrer" className="text-primary underline">@userinfobot</a> on Telegram to get your ID.
+                    </p>
+                    <Input
+                      id="telegram_chat_id"
+                      value={profile.telegram_chat_id}
+                      onChange={(e) => setProfile(prev => ({ ...prev, telegram_chat_id: e.target.value }))}
+                      placeholder="e.g. 123456789"
+                    />
+                  </div>
+                  <Button onClick={handleSaveTelegram} disabled={saving}>
+                    {saving ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4 mr-2" />
+                    )}
+                    Save Telegram ID
+                  </Button>
                 </div>
 
                 <Button onClick={handleSaveNotifications}>
