@@ -71,14 +71,12 @@ serve(async (req: Request) => {
           let fileData: Uint8Array | null = null;
 
           if (att.content) {
-            // Base64 encoded content
             const binaryStr = atob(att.content);
             fileData = new Uint8Array(binaryStr.length);
             for (let i = 0; i < binaryStr.length; i++) {
               fileData[i] = binaryStr.charCodeAt(i);
             }
           } else if (att.url) {
-            // URL to download
             const dlRes = await fetch(att.url);
             if (dlRes.ok) {
               fileData = new Uint8Array(await dlRes.arrayBuffer());
@@ -166,7 +164,7 @@ serve(async (req: Request) => {
     const fromName = isTeamMember ? teamMember!.full_name : (lead?.full_name || fromAddress);
     const toName = isTeamMember ? (lead?.full_name || toAddress) : (teamMember?.full_name || toAddress);
 
-    const { error: insertError } = await supabaseAdmin.from("emails").insert({
+    const { data: insertedEmail, error: insertError } = await supabaseAdmin.from("emails").insert({
       lead_id: lead?.id || null,
       sent_by: isTeamMember ? teamMember!.id : null,
       from_address: fromAddress,
@@ -182,12 +180,14 @@ serve(async (req: Request) => {
       in_reply_to: in_reply_to || null,
       thread_id: threadId,
       attachments: attachmentMeta.length > 0 ? attachmentMeta : null,
-    });
+    }).select("id").single();
 
     if (insertError) {
       console.error("Error inserting email:", insertError);
       throw insertError;
     }
+
+    const insertedEmailId = insertedEmail?.id;
 
     // Log activity
     if (lead) {
@@ -207,6 +207,11 @@ serve(async (req: Request) => {
     }
 
     console.log(`Email stored as ${direction}`, lead ? `for lead: ${lead.id}` : "unlinked", `attachments: ${attachmentMeta.length}`);
+
+    // Build deep link URL for Telegram
+    const appUrl = "https://dubai-rocket-crm.lovable.app";
+    const mailboxLink = `${appUrl}/mailbox`;
+    const leadLink = lead ? `${appUrl}/leads/${lead.id}` : null;
 
     // Telegram notifications for non-team-member emails
     if (!isTeamMember) {
@@ -263,18 +268,30 @@ serve(async (req: Request) => {
             const senderName = lead?.full_name || cleanFrom;
             const emailSubject = subject || "(No Subject)";
             const preview = emailText?.substring(0, 100) || "No preview available";
-            const message = `📧 New Email Received\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? "..." : ""}`;
+            
+            let message = `📧 *New Email Received*\n\n*From:* ${escapeMarkdown(senderName)}\n*Subject:* ${escapeMarkdown(emailSubject)}\n\n${escapeMarkdown(preview)}${emailText && emailText.length > 100 ? "\\.\\.\\." : ""}`;
+            message += `\n\n[📬 Open Mailbox](${mailboxLink})`;
+            if (leadLink) {
+              message += ` \\| [👤 View Lead](${leadLink})`;
+            }
 
             for (const chatId of chatIds) {
               try {
                 const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ chat_id: chatId, text: message }),
+                  body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "MarkdownV2", disable_web_page_preview: true }),
                 });
                 const result = await response.json().catch(() => null);
                 if (!response.ok || !result?.ok) {
                   console.error("Telegram send failed", { chatId, status: response.status, error: result?.description });
+                  // Fallback to plain text if markdown fails
+                  const plainMessage = `📧 New Email Received\n\nFrom: ${senderName}\nSubject: ${emailSubject}\n\n${preview}${emailText && emailText.length > 100 ? "..." : ""}\n\n📬 Open Mailbox: ${mailboxLink}${leadLink ? `\n👤 View Lead: ${leadLink}` : ""}`;
+                  await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ chat_id: chatId, text: plainMessage }),
+                  });
                 } else {
                   console.log(`Telegram notification sent to ${chatId}`);
                 }
@@ -301,3 +318,8 @@ serve(async (req: Request) => {
     });
   }
 });
+
+// Escape special characters for Telegram MarkdownV2
+function escapeMarkdown(text: string): string {
+  return text.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
+}
