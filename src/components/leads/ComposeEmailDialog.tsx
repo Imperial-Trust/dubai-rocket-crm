@@ -198,8 +198,8 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
     }
   };
 
-  const uploadAttachments = async (): Promise<string[]> => {
-    const urls: string[] = [];
+  const uploadAttachments = async (): Promise<{ name: string; url: string; size: number; content_type: string }[]> => {
+    const uploaded: { name: string; url: string; size: number; content_type: string }[] = [];
     for (const attachment of attachments) {
       const timestamp = Date.now();
       const safeName = attachment.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -219,9 +219,14 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
         .from('email-attachments')
         .getPublicUrl(data.path);
 
-      urls.push(urlData.publicUrl);
+      uploaded.push({
+        name: attachment.name,
+        url: urlData.publicUrl,
+        size: attachment.size,
+        content_type: attachment.type || 'application/octet-stream',
+      });
     }
-    return urls;
+    return uploaded;
   };
 
   const handleSend = async () => {
@@ -244,9 +249,9 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
     setSending(true);
     try {
       // Upload attachments first
-      let attachmentUrls: string[] = [];
+      let uploadedAttachments: { name: string; url: string; size: number; content_type: string }[] = [];
       if (attachments.length > 0) {
-        attachmentUrls = await uploadAttachments();
+        uploadedAttachments = await uploadAttachments();
       }
 
       // Build HTML with signature
@@ -257,11 +262,11 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
       }
 
       // Add attachment links to email body
-      if (attachmentUrls.length > 0) {
+      if (uploadedAttachments.length > 0) {
         fullHtml += `<br/><div style="border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 8px;">`;
         fullHtml += `<p style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">📎 Attachments:</p>`;
-        for (let i = 0; i < attachmentUrls.length; i++) {
-          fullHtml += `<p style="margin: 4px 0;"><a href="${attachmentUrls[i]}" style="color: #2563eb; text-decoration: underline; font-size: 13px;">${attachments[i].name}</a> (${formatFileSize(attachments[i].size)})</p>`;
+        for (const attachment of uploadedAttachments) {
+          fullHtml += `<p style="margin: 4px 0;"><a href="${attachment.url}" style="color: #2563eb; text-decoration: underline; font-size: 13px;">${attachment.name}</a> (${formatFileSize(attachment.size)})</p>`;
         }
         fullHtml += `</div>`;
       }
@@ -276,6 +281,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
           text: bodyText,
           from: fromAddress,
           leadId: lead.id,
+          attachments: uploadedAttachments,
           inReplyTo: replyTo?.messageId,
           threadId: replyTo?.threadId,
         },

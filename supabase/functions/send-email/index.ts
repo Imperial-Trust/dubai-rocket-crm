@@ -10,6 +10,13 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
+interface OutboundAttachmentMeta {
+  name: string;
+  url: string;
+  size?: number;
+  content_type?: string;
+}
+
 interface EmailRequest {
   to: string | string[];
   subject: string;
@@ -20,6 +27,7 @@ interface EmailRequest {
   templateType?: "callback_reminder" | "follow_up" | "welcome" | "custom";
   inReplyTo?: string;
   threadId?: string;
+  attachments?: OutboundAttachmentMeta[];
 }
 
 const getEmailTemplate = (templateType: string, data: Record<string, any>) => {
@@ -177,6 +185,16 @@ const handler = async (req: Request): Promise<Response> => {
 
       const resendId = (emailResponse as any)?.data?.id || (emailResponse as any)?.id || null;
       const threadId = body.threadId || resendId;
+      const attachmentMeta = Array.isArray(body.attachments)
+        ? body.attachments
+            .filter((att) => att && typeof att.name === "string" && typeof att.url === "string")
+            .map((att) => ({
+              name: att.name,
+              url: att.url,
+              size: typeof att.size === "number" ? att.size : undefined,
+              content_type: typeof att.content_type === "string" ? att.content_type : undefined,
+            }))
+        : null;
 
       await supabaseAdmin.from("emails").insert({
         lead_id: body.leadId || null,
@@ -192,6 +210,7 @@ const handler = async (req: Request): Promise<Response> => {
         in_reply_to: body.inReplyTo || null,
         thread_id: threadId,
         sent_by: user.id,
+        attachments: attachmentMeta && attachmentMeta.length > 0 ? attachmentMeta : null,
       });
 
       // Log activity if lead is associated
