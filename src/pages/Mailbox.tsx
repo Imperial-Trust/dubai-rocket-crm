@@ -11,7 +11,7 @@ import { StandaloneComposeDialog } from '@/components/email/StandaloneComposeDia
 import { Link } from 'react-router-dom';
 import { format, isToday, isYesterday } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { normalizeEmailHtml } from '@/lib/normalizeEmailHtml';
+import { ResponsiveEmailHtml } from '@/components/email/ResponsiveEmailHtml';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
@@ -376,9 +376,9 @@ export default function Mailbox() {
             )}
             <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px] overflow-hidden">
               {selectedEmail.body_html ? (
-                <div
-                  className="prose prose-sm max-w-none dark:prose-invert overflow-x-hidden email-html-content"
-                  dangerouslySetInnerHTML={{ __html: normalizeEmailHtml(selectedEmail.body_html) }}
+                <ResponsiveEmailHtml
+                  html={selectedEmail.body_html}
+                  className="prose-sm dark:prose-invert"
                 />
               ) : (
                 <p className="text-sm whitespace-pre-wrap text-foreground">

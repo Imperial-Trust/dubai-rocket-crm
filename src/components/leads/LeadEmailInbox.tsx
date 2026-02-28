@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Mail, Send, Inbox, Loader2, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { normalizeEmailHtml } from '@/lib/normalizeEmailHtml';
+import { ResponsiveEmailHtml } from '@/components/email/ResponsiveEmailHtml';
 
 interface Email {
   id: string;
@@ -97,9 +97,9 @@ export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps
         </div>
         <div className="border rounded-lg p-4 bg-muted/30 overflow-hidden">
           {selectedEmail.body_html ? (
-            <div
-              className="prose prose-sm max-w-none dark:prose-invert overflow-x-hidden email-html-content"
-              dangerouslySetInnerHTML={{ __html: normalizeEmailHtml(selectedEmail.body_html) }}
+            <ResponsiveEmailHtml
+              html={selectedEmail.body_html}
+              className="prose-sm dark:prose-invert"
             />
           ) : (
             <p className="text-sm whitespace-pre-wrap">{selectedEmail.body_text}</p>
