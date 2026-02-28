@@ -376,7 +376,7 @@ export default function Mailbox() {
             <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px] overflow-hidden">
               {selectedEmail.body_html ? (
                 <div
-                  className="prose prose-sm max-w-none dark:prose-invert [&_img]:max-w-full [&_img]:h-auto [&_img]:rounded-lg [&_table]:max-w-full [&_*]:max-w-full overflow-x-auto"
+                  className="prose prose-sm max-w-none dark:prose-invert overflow-x-auto email-html-content"
                   dangerouslySetInnerHTML={{ __html: selectedEmail.body_html }}
                 />
               ) : (
