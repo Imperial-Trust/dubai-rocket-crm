@@ -46,13 +46,22 @@ const IFRAME_BASE_STYLES = `
   }
 `;
 
+const IFRAME_FORCE_OVERRIDE_STYLES = `
+  .lovable-email-fit-root,
+  .lovable-email-fit-root * {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+`;
+
 export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [height, setHeight] = useState(280);
 
   const srcDoc = useMemo(() => {
     const safeHtml = normalizeEmailHtml(html);
-    return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><style>${IFRAME_BASE_STYLES}</style></head><body>${safeHtml}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><style>${IFRAME_BASE_STYLES}</style></head><body><div class="lovable-email-fit-root">${safeHtml}</div><style>${IFRAME_FORCE_OVERRIDE_STYLES}</style></body></html>`;
   }, [html]);
 
   useEffect(() => {
@@ -67,25 +76,51 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
       const doc = iframe.contentDocument;
       if (!doc?.body) return;
 
-      const media = doc.querySelectorAll<HTMLElement>('img, svg, video, canvas, iframe, table');
-      media.forEach((node) => {
-        node.style.maxWidth = '100%';
-        node.style.minWidth = '0';
-        node.style.boxSizing = 'border-box';
-        if (node instanceof HTMLImageElement) {
-          node.style.width = '100%';
-          node.style.height = 'auto';
-          node.style.objectFit = 'contain';
+      const body = doc.body;
+      const docEl = doc.documentElement;
+      const fitRoot = doc.querySelector<HTMLElement>('.lovable-email-fit-root') ?? body;
+
+      body.style.setProperty('overflow-x', 'hidden', 'important');
+      docEl.style.setProperty('overflow-x', 'hidden', 'important');
+
+      const nodes = Array.from(doc.querySelectorAll<HTMLElement>('*'));
+      nodes.forEach((node) => {
+        node.style.setProperty('max-width', '100%', 'important');
+        node.style.setProperty('min-width', '0', 'important');
+        node.style.setProperty('box-sizing', 'border-box', 'important');
+
+        if (node instanceof HTMLTableElement) {
+          node.style.setProperty('width', '100%', 'important');
+          node.style.setProperty('table-layout', 'fixed', 'important');
+        }
+
+        if (node instanceof HTMLImageElement || node instanceof HTMLVideoElement || node instanceof HTMLIFrameElement || node instanceof HTMLCanvasElement) {
+          node.style.setProperty('display', 'block', 'important');
+          node.style.setProperty('width', '100%', 'important');
+          node.style.setProperty('max-width', '100%', 'important');
+          node.style.setProperty('height', 'auto', 'important');
+          node.style.setProperty('object-fit', 'contain', 'important');
         }
       });
 
+      fitRoot.style.setProperty('transform', 'none');
+      fitRoot.style.setProperty('transform-origin', 'top left');
+      fitRoot.style.setProperty('width', '100%', 'important');
+      fitRoot.style.setProperty('max-width', '100%', 'important');
+
+      const frameWidth = iframe.clientWidth || iframe.getBoundingClientRect().width || 0;
+      const contentWidth = Math.ceil(Math.max(body.scrollWidth, docEl.scrollWidth, fitRoot.scrollWidth));
+
+      if (frameWidth > 0 && contentWidth > frameWidth + 1) {
+        const scale = frameWidth / contentWidth;
+        fitRoot.style.setProperty('transform', `scale(${scale})`);
+        fitRoot.style.setProperty('transform-origin', 'top left');
+        fitRoot.style.setProperty('width', `${100 / scale}%`, 'important');
+        fitRoot.style.setProperty('max-width', `${100 / scale}%`, 'important');
+      }
+
       const nextHeight = Math.ceil(
-        Math.max(
-          doc.body.scrollHeight,
-          doc.documentElement?.scrollHeight ?? 0,
-          doc.body.offsetHeight,
-          doc.documentElement?.offsetHeight ?? 0,
-        ),
+        Math.max(body.getBoundingClientRect().height, fitRoot.getBoundingClientRect().height),
       );
 
       if (nextHeight > 0) setHeight(nextHeight + 2);
