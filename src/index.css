@@ -240,9 +240,19 @@
 }
 
 /* Email HTML content — force all images/tables to fit container like Gmail mobile */
+.email-html-content {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
 .email-html-content img {
+  display: block !important;
   max-width: 100% !important;
   width: auto !important;
+  min-width: 0 !important;
   height: auto !important;
   border-radius: 0.5rem;
 }
@@ -261,5 +271,6 @@
 
 .email-html-content * {
   max-width: 100% !important;
+  min-width: 0 !important;
   box-sizing: border-box;
 }
