@@ -15,10 +15,64 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
 
   const normalizedHtml = useMemo(() => normalizeEmailHtml(html), [html]);
 
+  const forceResponsiveLayout = useCallback(() => {
+    const container = containerRef.current;
+    const content = contentRef.current;
+    if (!container || !content) return;
+
+    const containerWidth = container.clientWidth;
+    const forceFullWidthMedia = containerWidth > 0 && containerWidth < 768;
+
+    const allElements = content.querySelectorAll<HTMLElement>('*');
+    allElements.forEach((element) => {
+      element.style.maxWidth = '100%';
+      element.style.minWidth = '0';
+      element.style.boxSizing = 'border-box';
+      if (element.style.overflowX === 'scroll' || element.style.overflowX === 'auto') {
+        element.style.overflowX = 'hidden';
+      }
+    });
+
+    const tables = content.querySelectorAll<HTMLTableElement>('table');
+    tables.forEach((table) => {
+      table.removeAttribute('width');
+      table.style.width = '100%';
+      table.style.maxWidth = '100%';
+      table.style.tableLayout = 'fixed';
+    });
+
+    const mediaElements = content.querySelectorAll<HTMLElement>('img, svg, video, canvas, iframe');
+    mediaElements.forEach((media) => {
+      media.removeAttribute('width');
+      media.removeAttribute('height');
+      media.style.display = 'block';
+      media.style.maxWidth = '100%';
+      media.style.minWidth = '0';
+      media.style.height = 'auto';
+      media.style.boxSizing = 'border-box';
+
+      if (media instanceof HTMLImageElement) {
+        media.style.objectFit = 'contain';
+        media.style.objectPosition = 'center';
+        const intrinsicWidth = media.naturalWidth || media.width;
+
+        if (forceFullWidthMedia || (containerWidth && intrinsicWidth > containerWidth)) {
+          media.style.width = '100%';
+        } else if (!media.style.width || /px|pt|em|rem|vw|vh/.test(media.style.width)) {
+          media.style.width = 'auto';
+        }
+      } else {
+        media.style.width = forceFullWidthMedia ? '100%' : '100%';
+      }
+    });
+  }, []);
+
   const recalculateScale = useCallback(() => {
     const container = containerRef.current;
     const content = contentRef.current;
     if (!container || !content) return;
+
+    forceResponsiveLayout();
 
     const availableWidth = container.clientWidth;
     const naturalWidth = content.scrollWidth;
@@ -40,7 +94,7 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
     } else {
       setScaledHeight(null);
     }
-  }, []);
+  }, [forceResponsiveLayout]);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(recalculateScale);
