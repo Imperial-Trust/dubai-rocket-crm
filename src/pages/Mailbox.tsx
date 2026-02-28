@@ -310,15 +310,17 @@ export default function Mailbox() {
           )}
           <div className="flex-1 min-w-0">
             <h2 className="text-sm md:text-base font-semibold truncate">{selectedEmail.subject}</h2>
-            <div className="flex flex-wrap items-center gap-2 mt-1">
-              <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
-                {selectedEmail.direction === 'outbound' ? '↑ Sent' : '↓ Received'}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {selectedEmail.direction === 'outbound'
-                  ? `To: ${selectedEmail.to_name ? `${selectedEmail.to_name} <${selectedEmail.to_address}>` : selectedEmail.to_address}`
-                  : `From: ${selectedEmail.from_name ? `${selectedEmail.from_name} <${selectedEmail.from_address}>` : selectedEmail.from_address}`}
-              </span>
+            <div className="mt-1 flex flex-col gap-1">
+              <div className="flex flex-wrap items-start gap-2">
+                <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
+                  {selectedEmail.direction === 'outbound' ? '↑ Sent' : '↓ Received'}
+                </Badge>
+                <span className="text-xs text-muted-foreground break-all min-w-0">
+                  {selectedEmail.direction === 'outbound'
+                    ? `To: ${selectedEmail.to_name ? `${selectedEmail.to_name} <${selectedEmail.to_address}>` : selectedEmail.to_address}`
+                    : `From: ${selectedEmail.from_name ? `${selectedEmail.from_name} <${selectedEmail.from_address}>` : selectedEmail.from_address}`}
+                </span>
+              </div>
               <span className="text-xs text-muted-foreground">
                 {format(new Date(selectedEmail.created_at), "MMM d, yyyy 'at' h:mm a")}
               </span>
@@ -364,7 +366,7 @@ export default function Mailbox() {
         )}
 
         <ScrollArea className="flex-1">
-          <div className="px-4 md:px-6 py-4 md:py-6 max-w-4xl">
+          <div className="px-4 md:px-6 py-4 md:py-6 w-full min-w-0 max-w-4xl">
             {selectedEmail.lead_name && isMobile && (
               <Link to={`/leads/${selectedEmail.lead_id}`} className="mb-3 inline-block">
                 <Badge variant="outline" className="cursor-pointer hover:bg-muted gap-1">
@@ -374,7 +376,7 @@ export default function Mailbox() {
                 </Badge>
               </Link>
             )}
-            <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px] overflow-hidden">
+            <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px] max-w-full overflow-x-auto">
               {selectedEmail.body_html ? (
                 <ResponsiveEmailHtml
                   html={selectedEmail.body_html}

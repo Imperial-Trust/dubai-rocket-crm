@@ -15,17 +15,21 @@ const IFRAME_BASE_STYLES = `
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
+    overflow-y: hidden;
     background: transparent;
   }
 
   .lovable-email-fit-viewport {
     width: 100%;
     max-width: 100%;
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
   }
 
   .lovable-email-fit-content {
     display: inline-block;
+    min-width: 100%;
     transform-origin: top left;
     will-change: transform;
   }
@@ -64,6 +68,16 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
       docEl.style.setProperty('overflow-x', 'hidden', 'important');
 
       const frameWidth = iframe.clientWidth || iframe.getBoundingClientRect().width || fitViewport.clientWidth || 0;
+      if (frameWidth <= 0) return;
+
+      const textNodes = doc.querySelectorAll<HTMLElement>('p,span,div,a,td,th');
+      textNodes.forEach((node) => {
+        node.style.setProperty('overflow-wrap', 'anywhere', 'important');
+        node.style.setProperty('word-break', 'break-word', 'important');
+        if (node.tagName === 'TD' || node.tagName === 'TH') {
+          node.style.setProperty('white-space', 'normal', 'important');
+        }
+      });
 
       const mediaNodes = doc.querySelectorAll<HTMLElement>('img,svg,video,canvas,iframe');
       mediaNodes.forEach((node) => {
@@ -87,7 +101,7 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
       tableNodes.forEach((table) => {
         table.style.setProperty('width', '100%', 'important');
         table.style.setProperty('max-width', '100%', 'important');
-        table.style.setProperty('table-layout', 'fixed', 'important');
+        table.style.setProperty('table-layout', 'auto', 'important');
       });
 
       fitContent.style.setProperty('transform', 'none');
@@ -100,16 +114,20 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
           Math.max(
             fitContent.scrollWidth,
             fitContent.getBoundingClientRect().width,
+            body.scrollWidth,
+            docEl.scrollWidth,
           ),
         ),
       );
 
-      const scale = frameWidth > 0 ? Math.min(1, frameWidth / intrinsicWidth) : 1;
+      const availableWidth = Math.max(1, frameWidth - 2);
+      const scale = Math.min(1, availableWidth / intrinsicWidth);
 
       fitContent.style.setProperty('transform', `scale(${scale})`);
       fitContent.style.setProperty('transform-origin', 'top left');
       fitContent.style.setProperty('width', `${intrinsicWidth}px`);
       fitContent.style.setProperty('max-width', 'none');
+      fitViewport.style.setProperty('overflow-x', scale < 0.999 ? 'hidden' : 'auto');
 
       const scaledHeight = Math.ceil(fitContent.getBoundingClientRect().height);
       const fallbackHeight = Math.ceil(Math.max(body.scrollHeight, docEl.scrollHeight) * scale);
