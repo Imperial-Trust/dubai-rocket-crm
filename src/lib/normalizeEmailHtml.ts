@@ -1,3 +1,6 @@
+const WIDTH_STYLE_REGEX = /(?:^|;)\s*(?:width|min-width|max-width)\s*:\s*[^;]+;?/gi;
+const DIMENSION_ATTR_REGEX = /\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
 const RESPONSIVE_EMAIL_STYLE = `<style>
 .lovable-email-root,
 .lovable-email-root * {
@@ -27,8 +30,23 @@ const RESPONSIVE_EMAIL_STYLE = `<style>
 }
 </style>`;
 
+
 export function normalizeEmailHtml(html: string): string {
   if (!html) return html;
-  return `${RESPONSIVE_EMAIL_STYLE}<div class="lovable-email-root">${html}</div>`;
+
+  const cleanedHtml = html
+    .replace(DIMENSION_ATTR_REGEX, '')
+    .replace(/\sstyle=(['"])(.*?)\1/gi, (_match, quote: string, styleValue: string) => {
+      const cleanedStyle = styleValue
+        .replace(WIDTH_STYLE_REGEX, ';')
+        .replace(/;;+/g, ';')
+        .replace(/^\s*;|;\s*$/g, '')
+        .trim();
+
+      return cleanedStyle ? ` style=${quote}${cleanedStyle}${quote}` : '';
+    });
+
+  return `${RESPONSIVE_EMAIL_STYLE}<div class="lovable-email-root">${cleanedHtml}</div>`;
 }
+
 
