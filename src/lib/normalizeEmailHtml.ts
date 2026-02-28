@@ -1,6 +1,7 @@
 const HAS_DIMENSION_ATTR_REGEX = /\s(?:width|height)\s*=/i;
 const HAS_INLINE_STYLE_REGEX = /\sstyle\s*=\s*(['"])/i;
 const WIDTH_STYLE_REGEX = /(?:^|;)\s*(?:width|min-width|max-width)\s*:\s*[^;]+;?/gi;
+const NOWRAP_STYLE_REGEX = /(?:^|;)\s*white-space\s*:\s*nowrap\s*;?/gi;
 const DIMENSION_ATTR_REGEX = /\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 
 const RESPONSIVE_EMAIL_STYLE = `<style>
@@ -19,14 +20,18 @@ const RESPONSIVE_EMAIL_STYLE = `<style>
 }
 
 .lovable-email-root table {
+  width: 100% !important;
   max-width: 100% !important;
+  table-layout: auto !important;
 }
 
 .lovable-email-root td,
 .lovable-email-root th,
 .lovable-email-root p,
 .lovable-email-root span,
-.lovable-email-root div {
+.lovable-email-root div,
+.lovable-email-root a {
+  white-space: normal !important;
   word-break: break-word !important;
   overflow-wrap: anywhere !important;
 }
@@ -42,11 +47,12 @@ export function normalizeEmailHtml(html: string): string {
     cleanedHtml = cleanedHtml.replace(DIMENSION_ATTR_REGEX, '');
   }
 
-  const canSafelyStripInlineWidthStyles = cleanedHtml.length <= 500_000;
+  const canSafelyStripInlineWidthStyles = cleanedHtml.length <= 4_000_000;
   if (canSafelyStripInlineWidthStyles && HAS_INLINE_STYLE_REGEX.test(cleanedHtml)) {
     cleanedHtml = cleanedHtml.replace(/\sstyle=(['"])(.*?)\1/gi, (_match, quote: string, styleValue: string) => {
       const cleanedStyle = styleValue
         .replace(WIDTH_STYLE_REGEX, ';')
+        .replace(NOWRAP_STYLE_REGEX, ';')
         .replace(/;;+/g, ';')
         .replace(/^\s*;|;\s*$/g, '')
         .trim();
