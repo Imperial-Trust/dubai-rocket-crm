@@ -3,6 +3,7 @@ const HAS_INLINE_STYLE_REGEX = /\sstyle\s*=\s*(['"])/i;
 const WIDTH_STYLE_REGEX = /(?:^|;)\s*(?:width|min-width|max-width)\s*:\s*[^;]+;?/gi;
 const NOWRAP_STYLE_REGEX = /(?:^|;)\s*white-space\s*:\s*nowrap\s*;?/gi;
 const DIMENSION_ATTR_REGEX = /\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const MAX_STYLE_NORMALIZATION_LENGTH = 500_000;
 
 const RESPONSIVE_EMAIL_STYLE = `<style>
 .lovable-email-root,
@@ -10,13 +11,24 @@ const RESPONSIVE_EMAIL_STYLE = `<style>
   box-sizing: border-box !important;
 }
 
+.lovable-email-root {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+}
+
 .lovable-email-root img,
 .lovable-email-root svg,
 .lovable-email-root video,
 .lovable-email-root canvas,
 .lovable-email-root iframe {
+  display: block !important;
   max-width: 100% !important;
   height: auto !important;
+}
+
+.lovable-email-root img[src^="data:"] {
+  width: 100% !important;
 }
 
 .lovable-email-root table {
@@ -30,13 +42,13 @@ const RESPONSIVE_EMAIL_STYLE = `<style>
 .lovable-email-root p,
 .lovable-email-root span,
 .lovable-email-root div,
-.lovable-email-root a {
+.lovable-email-root a,
+.lovable-email-root li {
   white-space: normal !important;
   word-break: break-word !important;
   overflow-wrap: anywhere !important;
 }
 </style>`;
-
 
 export function normalizeEmailHtml(html: string): string {
   if (!html) return html;
@@ -47,7 +59,7 @@ export function normalizeEmailHtml(html: string): string {
     cleanedHtml = cleanedHtml.replace(DIMENSION_ATTR_REGEX, '');
   }
 
-  const canSafelyStripInlineWidthStyles = cleanedHtml.length <= 4_000_000;
+  const canSafelyStripInlineWidthStyles = cleanedHtml.length <= MAX_STYLE_NORMALIZATION_LENGTH;
   if (canSafelyStripInlineWidthStyles && HAS_INLINE_STYLE_REGEX.test(cleanedHtml)) {
     cleanedHtml = cleanedHtml.replace(/\sstyle=(['"])(.*?)\1/gi, (_match, quote: string, styleValue: string) => {
       const cleanedStyle = styleValue
@@ -63,5 +75,3 @@ export function normalizeEmailHtml(html: string): string {
 
   return `${RESPONSIVE_EMAIL_STYLE}<div class="lovable-email-root">${cleanedHtml}</div>`;
 }
-
-

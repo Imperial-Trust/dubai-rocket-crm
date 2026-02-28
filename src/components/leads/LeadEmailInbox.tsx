@@ -95,7 +95,7 @@ export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps
             <span>{format(new Date(selectedEmail.created_at), 'MMM d, yyyy h:mm a')}</span>
           </div>
         </div>
-        <div className="border rounded-lg p-4 bg-muted/30 overflow-hidden">
+        <div className="border rounded-lg p-4 bg-muted/30 overflow-x-auto">
           {selectedEmail.body_html ? (
             <ResponsiveEmailHtml
               html={selectedEmail.body_html}
