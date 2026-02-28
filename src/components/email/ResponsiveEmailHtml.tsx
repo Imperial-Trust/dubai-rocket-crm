@@ -45,7 +45,9 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
     if (!iframe) return;
 
     let resizeObserver: ResizeObserver | null = null;
-    let mutationObserver: MutationObserver | null = null;
+    let frameResizeObserver: ResizeObserver | null = null;
+    let rafId: number | null = null;
+    let scheduled = false;
     const cleanups: Array<() => void> = [];
 
     const resizeToContent = () => {
@@ -60,6 +62,16 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
 
       body.style.setProperty('overflow-x', 'hidden', 'important');
       docEl.style.setProperty('overflow-x', 'hidden', 'important');
+
+      const mediaNodes = doc.querySelectorAll<HTMLElement>('img,svg,video,canvas,iframe');
+      mediaNodes.forEach((node) => {
+        node.style.setProperty('display', 'block', 'important');
+        node.style.setProperty('max-width', '100%', 'important');
+        node.style.setProperty('height', 'auto', 'important');
+        if (!(node instanceof HTMLIFrameElement)) {
+          node.style.setProperty('width', 'auto', 'important');
+        }
+      });
 
       fitContent.style.setProperty('transform', 'none');
       fitContent.style.setProperty('width', 'max-content');
@@ -87,33 +99,41 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
       const fallbackHeight = Math.ceil(Math.max(body.scrollHeight, docEl.scrollHeight) * scale);
       const nextHeight = Math.max(scaledHeight, fallbackHeight);
 
-      if (nextHeight > 0) setHeight(nextHeight + 2);
+      if (nextHeight > 0) {
+        const targetHeight = nextHeight + 2;
+        setHeight((prev) => (Math.abs(prev - targetHeight) > 1 ? targetHeight : prev));
+      }
+    };
+
+    const scheduleResize = () => {
+      if (scheduled) return;
+      scheduled = true;
+      rafId = window.requestAnimationFrame(() => {
+        scheduled = false;
+        resizeToContent();
+      });
     };
 
     const handleLoad = () => {
       const doc = iframe.contentDocument;
       if (!doc?.body) return;
 
-      resizeToContent();
-      window.setTimeout(resizeToContent, 80);
-      window.setTimeout(resizeToContent, 240);
-      window.setTimeout(resizeToContent, 700);
+      scheduleResize();
+      window.setTimeout(scheduleResize, 80);
+      window.setTimeout(scheduleResize, 240);
+      window.setTimeout(scheduleResize, 700);
 
       if (typeof ResizeObserver !== 'undefined') {
-        resizeObserver = new ResizeObserver(() => resizeToContent());
-        resizeObserver.observe(doc.body);
-      }
+        resizeObserver = new ResizeObserver(() => scheduleResize());
+        resizeObserver.observe(doc.documentElement);
 
-      mutationObserver = new MutationObserver(() => resizeToContent());
-      mutationObserver.observe(doc.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-      });
+        frameResizeObserver = new ResizeObserver(() => scheduleResize());
+        frameResizeObserver.observe(iframe);
+      }
 
       const images = Array.from(doc.querySelectorAll('img'));
       images.forEach((img) => {
-        const rerender = () => resizeToContent();
+        const rerender = () => scheduleResize();
         img.addEventListener('load', rerender);
         img.addEventListener('error', rerender);
         cleanups.push(() => {
@@ -121,6 +141,9 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
           img.removeEventListener('error', rerender);
         });
       });
+
+      window.addEventListener('resize', scheduleResize);
+      cleanups.push(() => window.removeEventListener('resize', scheduleResize));
     };
 
     iframe.addEventListener('load', handleLoad);
@@ -128,7 +151,8 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
     return () => {
       iframe.removeEventListener('load', handleLoad);
       resizeObserver?.disconnect();
-      mutationObserver?.disconnect();
+      frameResizeObserver?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
       cleanups.forEach((cleanup) => cleanup());
     };
   }, [srcDoc]);
