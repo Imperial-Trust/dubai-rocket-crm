@@ -63,21 +63,37 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
       body.style.setProperty('overflow-x', 'hidden', 'important');
       docEl.style.setProperty('overflow-x', 'hidden', 'important');
 
+      const frameWidth = iframe.clientWidth || iframe.getBoundingClientRect().width || fitViewport.clientWidth || 0;
+
       const mediaNodes = doc.querySelectorAll<HTMLElement>('img,svg,video,canvas,iframe');
       mediaNodes.forEach((node) => {
         node.style.setProperty('display', 'block', 'important');
         node.style.setProperty('max-width', '100%', 'important');
         node.style.setProperty('height', 'auto', 'important');
+
+        if (node instanceof HTMLImageElement) {
+          const oversizedImage = frameWidth > 0 && node.naturalWidth > frameWidth + 1;
+          node.style.setProperty('width', oversizedImage ? '100%' : 'auto', 'important');
+          node.style.setProperty('object-fit', 'contain', 'important');
+          return;
+        }
+
         if (!(node instanceof HTMLIFrameElement)) {
           node.style.setProperty('width', 'auto', 'important');
         }
+      });
+
+      const tableNodes = doc.querySelectorAll<HTMLElement>('table');
+      tableNodes.forEach((table) => {
+        table.style.setProperty('width', '100%', 'important');
+        table.style.setProperty('max-width', '100%', 'important');
+        table.style.setProperty('table-layout', 'fixed', 'important');
       });
 
       fitContent.style.setProperty('transform', 'none');
       fitContent.style.setProperty('width', 'max-content');
       fitContent.style.setProperty('max-width', 'none');
 
-      const frameWidth = iframe.clientWidth || iframe.getBoundingClientRect().width || fitViewport.clientWidth || 0;
       const intrinsicWidth = Math.max(
         1,
         Math.ceil(
