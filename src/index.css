@@ -238,3 +238,28 @@
   margin-left: 0;
   color: hsl(var(--muted-foreground));
 }
+
+/* Email HTML content — force all images/tables to fit container like Gmail mobile */
+.email-html-content img {
+  max-width: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 0.5rem;
+}
+
+.email-html-content table {
+  max-width: 100% !important;
+  width: 100% !important;
+  table-layout: fixed;
+}
+
+.email-html-content td,
+.email-html-content th {
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.email-html-content * {
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
