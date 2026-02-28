@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeEmailHtml } from '@/lib/normalizeEmailHtml';
 import { cn } from '@/lib/utils';
 
@@ -7,145 +7,144 @@ interface ResponsiveEmailHtmlProps {
   className?: string;
 }
 
+const IFRAME_BASE_STYLES = `
+  :root { color-scheme: light; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    background: transparent;
+  }
+
+  * {
+    box-sizing: border-box;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  img, svg, video, canvas, iframe {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    object-fit: contain !important;
+  }
+
+  table {
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse;
+  }
+
+  td, th, p, span, div, a {
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    white-space: normal !important;
+  }
+`;
+
 export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(1);
-  const [scaledHeight, setScaledHeight] = useState<number | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [height, setHeight] = useState(280);
 
-  const normalizedHtml = useMemo(() => normalizeEmailHtml(html), [html]);
+  const srcDoc = useMemo(() => {
+    const safeHtml = normalizeEmailHtml(html);
+    return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><style>${IFRAME_BASE_STYLES}</style></head><body>${safeHtml}</body></html>`;
+  }, [html]);
 
-  const forceResponsiveLayout = useCallback(() => {
-    const container = containerRef.current;
-    const content = contentRef.current;
-    if (!container || !content) return;
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
 
-    const containerWidth = container.clientWidth;
-    const forceFullWidthMedia = containerWidth > 0 && containerWidth < 768;
+    let resizeObserver: ResizeObserver | null = null;
+    let mutationObserver: MutationObserver | null = null;
+    const cleanups: Array<() => void> = [];
 
-    const allElements = content.querySelectorAll<HTMLElement>('*');
-    allElements.forEach((element) => {
-      element.style.maxWidth = '100%';
-      element.style.minWidth = '0';
-      element.style.boxSizing = 'border-box';
-      if (element.style.overflowX === 'scroll' || element.style.overflowX === 'auto') {
-        element.style.overflowX = 'hidden';
-      }
-    });
+    const resizeToContent = () => {
+      const doc = iframe.contentDocument;
+      if (!doc?.body) return;
 
-    const tables = content.querySelectorAll<HTMLTableElement>('table');
-    tables.forEach((table) => {
-      table.removeAttribute('width');
-      table.style.width = '100%';
-      table.style.maxWidth = '100%';
-      table.style.tableLayout = 'fixed';
-    });
-
-    const mediaElements = content.querySelectorAll<HTMLElement>('img, svg, video, canvas, iframe');
-    mediaElements.forEach((media) => {
-      media.removeAttribute('width');
-      media.removeAttribute('height');
-      media.style.display = 'block';
-      media.style.maxWidth = '100%';
-      media.style.minWidth = '0';
-      media.style.height = 'auto';
-      media.style.boxSizing = 'border-box';
-
-      if (media instanceof HTMLImageElement) {
-        media.style.objectFit = 'contain';
-        media.style.objectPosition = 'center';
-        const intrinsicWidth = media.naturalWidth || media.width;
-
-        if (forceFullWidthMedia || (containerWidth && intrinsicWidth > containerWidth)) {
-          media.style.width = '100%';
-        } else if (!media.style.width || /px|pt|em|rem|vw|vh/.test(media.style.width)) {
-          media.style.width = 'auto';
+      const media = doc.querySelectorAll<HTMLElement>('img, svg, video, canvas, iframe, table');
+      media.forEach((node) => {
+        node.style.maxWidth = '100%';
+        node.style.minWidth = '0';
+        node.style.boxSizing = 'border-box';
+        if (node instanceof HTMLImageElement) {
+          node.style.width = '100%';
+          node.style.height = 'auto';
+          node.style.objectFit = 'contain';
         }
-      } else {
-        media.style.width = forceFullWidthMedia ? '100%' : '100%';
+      });
+
+      const nextHeight = Math.ceil(
+        Math.max(
+          doc.body.scrollHeight,
+          doc.documentElement?.scrollHeight ?? 0,
+          doc.body.offsetHeight,
+          doc.documentElement?.offsetHeight ?? 0,
+        ),
+      );
+
+      if (nextHeight > 0) setHeight(nextHeight + 2);
+    };
+
+    const handleLoad = () => {
+      const doc = iframe.contentDocument;
+      if (!doc?.body) return;
+
+      resizeToContent();
+      window.setTimeout(resizeToContent, 80);
+      window.setTimeout(resizeToContent, 240);
+      window.setTimeout(resizeToContent, 700);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => resizeToContent());
+        resizeObserver.observe(doc.body);
       }
-    });
-  }, []);
 
-  const recalculateScale = useCallback(() => {
-    const container = containerRef.current;
-    const content = contentRef.current;
-    if (!container || !content) return;
+      mutationObserver = new MutationObserver(() => resizeToContent());
+      mutationObserver.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+      });
 
-    forceResponsiveLayout();
-
-    const availableWidth = container.clientWidth;
-    const naturalWidth = content.scrollWidth;
-
-    if (!availableWidth || !naturalWidth) {
-      setScale(1);
-      setScaledHeight(null);
-      return;
-    }
-
-    const nextScale = naturalWidth > availableWidth ? availableWidth / naturalWidth : 1;
-    const safeScale = Math.min(1, Math.max(nextScale, 0.01));
-
-    setScale((prev) => (Math.abs(prev - safeScale) > 0.005 ? safeScale : prev));
-
-    if (safeScale < 1) {
-      const nextHeight = Math.ceil(content.scrollHeight * safeScale);
-      setScaledHeight((prev) => (prev !== nextHeight ? nextHeight : prev));
-    } else {
-      setScaledHeight(null);
-    }
-  }, [forceResponsiveLayout]);
-
-  useEffect(() => {
-    const id = window.requestAnimationFrame(recalculateScale);
-    return () => window.cancelAnimationFrame(id);
-  }, [normalizedHtml, recalculateScale]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(() => recalculateScale());
-    observer.observe(container);
-
-    const content = contentRef.current;
-    if (content) observer.observe(content);
-
-    return () => observer.disconnect();
-  }, [normalizedHtml, recalculateScale]);
-
-  useEffect(() => {
-    const content = contentRef.current;
-    if (!content) return;
-
-    const images = Array.from(content.querySelectorAll('img'));
-    const handleLoad = () => recalculateScale();
-
-    images.forEach((img) => {
-      if (!img.complete) {
-        img.addEventListener('load', handleLoad);
-        img.addEventListener('error', handleLoad);
-      }
-    });
-
-    return () => {
+      const images = Array.from(doc.querySelectorAll('img'));
       images.forEach((img) => {
-        img.removeEventListener('load', handleLoad);
-        img.removeEventListener('error', handleLoad);
+        const rerender = () => resizeToContent();
+        img.addEventListener('load', rerender);
+        img.addEventListener('error', rerender);
+        cleanups.push(() => {
+          img.removeEventListener('load', rerender);
+          img.removeEventListener('error', rerender);
+        });
       });
     };
-  }, [normalizedHtml, recalculateScale]);
+
+    iframe.addEventListener('load', handleLoad);
+
+    return () => {
+      iframe.removeEventListener('load', handleLoad);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  }, [srcDoc]);
 
   return (
-    <div ref={containerRef} className="w-full overflow-hidden">
-      <div style={scaledHeight ? { height: `${scaledHeight}px` } : undefined}>
-        <div
-          ref={contentRef}
-          className={cn('prose max-w-none overflow-x-hidden email-html-content', className)}
-          style={scale < 1 ? { transform: `scale(${scale})`, transformOrigin: 'top left' } : undefined}
-          dangerouslySetInnerHTML={{ __html: normalizedHtml }}
-        />
-      </div>
+    <div className={cn('w-full overflow-hidden', className)}>
+      <iframe
+        ref={iframeRef}
+        srcDoc={srcDoc}
+        title="Email content"
+        className="w-full border-0 bg-transparent"
+        style={{ height: `${height}px` }}
+        scrolling="no"
+        sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin"
+      />
     </div>
   );
 }
