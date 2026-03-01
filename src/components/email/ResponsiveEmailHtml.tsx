@@ -26,7 +26,6 @@ const IFRAME_DOCUMENT_TEMPLATE = (emailHtml: string) => `<!DOCTYPE html>
       color: #1a1a1a;
       -webkit-text-size-adjust: 100%;
     }
-    /* 600px email canvas simulation */
     .email-canvas {
       max-width: 600px;
       width: 100%;
@@ -35,11 +34,17 @@ const IFRAME_DOCUMENT_TEMPLATE = (emailHtml: string) => `<!DOCTYPE html>
       word-break: break-word;
       overflow-wrap: anywhere;
     }
-    /* Responsive images */
-    img {
-      max-width: 100% !important;
-      height: auto !important;
+    /* Image wrapper pattern */
+    .email-image-wrapper {
+      width: 100%;
+      overflow: hidden;
+      border-radius: inherit;
+    }
+    .email-image-wrapper img {
       display: block;
+      width: 100%;
+      height: auto;
+      object-fit: cover;
     }
     /* Responsive tables */
     table {
@@ -50,13 +55,11 @@ const IFRAME_DOCUMENT_TEMPLATE = (emailHtml: string) => `<!DOCTYPE html>
       word-break: break-word;
       overflow-wrap: anywhere;
     }
-    /* Prevent fixed-width elements from causing overflow */
     div, p, span, a, li, blockquote, section, article, header, footer, main, nav {
       max-width: 100% !important;
       overflow-wrap: anywhere;
       word-break: break-word;
     }
-    /* Links */
     a { color: #1a73e8; }
   </style>
 </head>
@@ -70,18 +73,20 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
 
   const srcDoc = useMemo(() => {
     if (!html) return '';
-    // Strip any fixed width/height attributes from the raw HTML
+    // Strip fixed width/height attributes
     let cleaned = html.replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-    // Strip inline width/min-width/max-width styles
+    // Strip inline width/height/max-height styles
     cleaned = cleaned.replace(/\sstyle=(['"])(.*?)\1/gi, (_match, quote: string, styleValue: string) => {
       const cleanedStyle = styleValue
-        .replace(/(?:^|;)\s*(?:width|min-width|max-width)\s*:\s*[^;]+;?/gi, ';')
+        .replace(/(?:^|;)\s*(?:width|min-width|max-width|height|min-height|max-height)\s*:\s*[^;]+;?/gi, ';')
         .replace(/(?:^|;)\s*white-space\s*:\s*nowrap\s*;?/gi, ';')
         .replace(/;;+/g, ';')
         .replace(/^\s*;|;\s*$/g, '')
         .trim();
       return cleanedStyle ? ` style=${quote}${cleanedStyle}${quote}` : '';
     });
+    // Wrap all <img> tags in .email-image-wrapper divs
+    cleaned = cleaned.replace(/(<img\b[^>]*\/?>)/gi, '<div class="email-image-wrapper">$1</div>');
     return IFRAME_DOCUMENT_TEMPLATE(cleaned);
   }, [html]);
 
