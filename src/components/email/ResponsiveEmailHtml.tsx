@@ -27,9 +27,9 @@ const IFRAME_DOCUMENT_TEMPLATE = (emailHtml: string) => `<!DOCTYPE html>
       -webkit-text-size-adjust: 100%;
     }
     .email-canvas {
-      max-width: 600px;
+      max-width: 100%;
       width: 100%;
-      margin: 0 auto;
+      margin: 0;
       padding: 0;
       word-break: break-word;
       overflow-wrap: anywhere;
@@ -38,13 +38,18 @@ const IFRAME_DOCUMENT_TEMPLATE = (emailHtml: string) => `<!DOCTYPE html>
     .email-image-wrapper {
       width: 100%;
       overflow: hidden;
-      border-radius: inherit;
+      border-radius: 0;
+      margin: 0;
+      padding: 0;
     }
-    .email-image-wrapper img {
+    .email-image-wrapper img,
+    img {
       display: block;
-      width: 100%;
-      height: auto;
+      width: 100% !important;
+      height: auto !important;
+      max-width: 100% !important;
       object-fit: cover;
+      border-radius: 0;
     }
     /* Responsive tables */
     table {

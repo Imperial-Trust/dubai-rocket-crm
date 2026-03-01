@@ -397,7 +397,7 @@ export default function Mailbox() {
                 </Badge>
               </Link>
             )}
-            <div className="bg-card border rounded-xl p-4 md:p-6 min-h-[200px] max-w-full overflow-x-auto">
+            <div className="bg-card border rounded-xl p-0 md:p-0 min-h-[200px] max-w-full overflow-x-hidden">
               {selectedEmail.body_html ? (
                 <ResponsiveEmailHtml
                   html={selectedEmail.body_html}
