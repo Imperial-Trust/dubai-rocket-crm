@@ -574,8 +574,8 @@ export default function Mailbox() {
                         >
                           <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(email.id)} className="mt-1 shrink-0" onClick={(e) => e.stopPropagation()} />
                           <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-left">
-                            <div className="flex items-center justify-between gap-1 mb-0.5">
-                              <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
+                            <div className="flex items-center justify-between gap-2 mb-0.5 min-w-0">
+                              <span className={cn('text-sm truncate block min-w-0', isUnread ? 'font-bold' : 'font-medium')}>
                                 {email.direction === 'outbound' ? (email.to_name || email.to_address) : (email.from_name || email.from_address)}
                               </span>
                               <div className="flex items-center gap-1 shrink-0">
@@ -585,7 +585,7 @@ export default function Mailbox() {
                               </div>
                             </div>
                             <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>{email.subject}</p>
-                            <p className="text-[11px] text-muted-foreground truncate mt-0.5">{email.body_text?.substring(0, 80) || '(No preview)'}</p>
+                            <p className="text-[11px] text-muted-foreground truncate mt-0.5">{email.body_text || '(No preview)'}</p>
                           </button>
                         </div>
                       </div>
@@ -669,21 +669,25 @@ export default function Mailbox() {
                         >
                           <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(email.id)} className="mt-1 shrink-0" onClick={(e) => e.stopPropagation()} />
                           <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-left">
-                            <div className="flex items-center justify-between gap-1 mb-0.5">
-                              <span className={cn('text-sm truncate', isUnread ? 'font-bold' : 'font-medium')}>
-                                {email.direction === 'outbound' ? (email.to_name || email.to_address) : (email.from_name || email.from_address)}
-                              </span>
-                              <div className="flex items-center gap-1 shrink-0">
-                                {hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground" />}
-                                {getStatusIcon(email)}
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
+                                  <span className={cn('text-sm truncate block min-w-0', isUnread ? 'font-bold' : 'font-medium')}>
+                                    {email.direction === 'outbound' ? (email.to_name || email.to_address) : (email.from_name || email.from_address)}
+                                  </span>
+                                  {hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground shrink-0" />}
+                                  {getStatusIcon(email)}
+                                </div>
+                                <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>{email.subject}</p>
+                                <p className="text-[11px] text-muted-foreground truncate mt-0.5">{email.body_text || '(No preview)'}</p>
+                                {email.lead_name && (
+                                  <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">{email.lead_name}</Badge>
+                                )}
+                              </div>
+                              <div className="shrink-0 w-[70px] text-right">
                                 <span className="text-[11px] text-muted-foreground">{formatEmailDate(email.created_at)}</span>
                               </div>
                             </div>
-                            <p className={cn('text-xs truncate', isUnread ? 'text-foreground font-medium' : 'text-muted-foreground')}>{email.subject}</p>
-                            <p className="text-[11px] text-muted-foreground truncate mt-0.5">{email.body_text?.substring(0, 80) || '(No preview)'}</p>
-                            {email.lead_name && (
-                              <Badge variant="outline" className="text-[10px] mt-1 py-0 px-1.5 h-4 font-normal">{email.lead_name}</Badge>
-                            )}
                           </button>
                         </div>
                       </div>
