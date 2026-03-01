@@ -1,5 +1,4 @@
 import { useMemo, useRef } from 'react';
-import { normalizeEmailHtml } from '@/lib/normalizeEmailHtml';
 import { cn } from '@/lib/utils';
 import { useResponsiveEmailIframe } from './useResponsiveEmailIframe';
 
@@ -8,53 +7,104 @@ interface ResponsiveEmailHtmlProps {
   className?: string;
 }
 
-const IFRAME_BASE_STYLES = `
-  :root { color-scheme: light; }
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
-    overflow-y: hidden;
-    background: transparent;
-  }
-
-  .lovable-email-fit-viewport {
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .lovable-email-fit-content {
-    display: inline-block;
-    min-width: 100%;
-    max-width: none;
-    transform-origin: top left;
-    will-change: transform;
-  }
-`;
+const IFRAME_DOCUMENT_TEMPLATE = (emailHtml: string) => `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root { color-scheme: light; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: hidden;
+      background: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #1a1a1a;
+      -webkit-text-size-adjust: 100%;
+    }
+    /* 600px email canvas simulation */
+    .email-canvas {
+      max-width: 600px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    /* Responsive images */
+    img {
+      max-width: 100% !important;
+      height: auto !important;
+      display: block;
+    }
+    /* Responsive tables */
+    table {
+      max-width: 100% !important;
+      border-collapse: collapse;
+    }
+    td, th {
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    /* Prevent fixed-width elements from causing overflow */
+    div, p, span, a, li, blockquote, section, article, header, footer, main, nav {
+      max-width: 100% !important;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    /* Links */
+    a { color: #1a73e8; }
+  </style>
+</head>
+<body>
+  <div class="email-canvas">${emailHtml}</div>
+</body>
+</html>`;
 
 export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const srcDoc = useMemo(() => {
-    const safeHtml = normalizeEmailHtml(html);
-    return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><style>${IFRAME_BASE_STYLES}</style></head><body><div class="lovable-email-fit-viewport"><div class="lovable-email-fit-content">${safeHtml}</div></div></body></html>`;
+    if (!html) return '';
+    // Strip any fixed width/height attributes from the raw HTML
+    let cleaned = html.replace(/\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    // Strip inline width/min-width/max-width styles
+    cleaned = cleaned.replace(/\sstyle=(['"])(.*?)\1/gi, (_match, quote: string, styleValue: string) => {
+      const cleanedStyle = styleValue
+        .replace(/(?:^|;)\s*(?:width|min-width|max-width)\s*:\s*[^;]+;?/gi, ';')
+        .replace(/(?:^|;)\s*white-space\s*:\s*nowrap\s*;?/gi, ';')
+        .replace(/;;+/g, ';')
+        .replace(/^\s*;|;\s*$/g, '')
+        .trim();
+      return cleanedStyle ? ` style=${quote}${cleanedStyle}${quote}` : '';
+    });
+    return IFRAME_DOCUMENT_TEMPLATE(cleaned);
   }, [html]);
 
   const { height } = useResponsiveEmailIframe({ iframeRef, srcDoc });
 
   return (
-    <div className={cn('email-html-content w-full max-w-full overflow-x-auto', className)}>
+    <div
+      className={cn('w-full overflow-x-hidden', className)}
+      style={{ maxWidth: '100vw' }}
+    >
       <iframe
         ref={iframeRef}
         srcDoc={srcDoc}
         title="Email content"
-        className="w-full border-0 bg-transparent"
-        style={{ height: `${height}px`, minHeight: '120px' }}
+        style={{
+          width: '100%',
+          maxWidth: '100vw',
+          border: 0,
+          display: 'block',
+          overflow: 'hidden',
+          height: `${height}px`,
+          minHeight: '120px',
+        }}
         scrolling="no"
         sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin"
       />
