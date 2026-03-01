@@ -1,6 +1,6 @@
 const HAS_DIMENSION_ATTR_REGEX = /\s(?:width|height)\s*=/i;
 const HAS_INLINE_STYLE_REGEX = /\sstyle\s*=\s*(['"])/i;
-const WIDTH_STYLE_REGEX = /(?:^|;)\s*(?:width|min-width|max-width)\s*:\s*[^;]+;?/gi;
+const WIDTH_HEIGHT_STYLE_REGEX = /(?:^|;)\s*(?:width|min-width|max-width|height|min-height|max-height)\s*:\s*[^;]+;?/gi;
 const NOWRAP_STYLE_REGEX = /(?:^|;)\s*white-space\s*:\s*nowrap\s*;?/gi;
 const DIMENSION_ATTR_REGEX = /\s(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 const MAX_STYLE_NORMALIZATION_LENGTH = 500_000;
@@ -17,18 +17,17 @@ const RESPONSIVE_EMAIL_STYLE = `<style>
   overflow-wrap: anywhere !important;
 }
 
-.lovable-email-root img,
-.lovable-email-root svg,
-.lovable-email-root video,
-.lovable-email-root canvas,
-.lovable-email-root iframe {
-  display: block !important;
-  max-width: 100% !important;
-  height: auto !important;
+.lovable-email-root .email-image-wrapper {
+  width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
-.lovable-email-root img[src^="data:"] {
-  width: 100% !important;
+.lovable-email-root .email-image-wrapper img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
 }
 
 .lovable-email-root table {
@@ -63,7 +62,7 @@ export function normalizeEmailHtml(html: string): string {
   if (canSafelyStripInlineWidthStyles && HAS_INLINE_STYLE_REGEX.test(cleanedHtml)) {
     cleanedHtml = cleanedHtml.replace(/\sstyle=(['"])(.*?)\1/gi, (_match, quote: string, styleValue: string) => {
       const cleanedStyle = styleValue
-        .replace(WIDTH_STYLE_REGEX, ';')
+        .replace(WIDTH_HEIGHT_STYLE_REGEX, ';')
         .replace(NOWRAP_STYLE_REGEX, ';')
         .replace(/;;+/g, ';')
         .replace(/^\s*;|;\s*$/g, '')
@@ -72,6 +71,9 @@ export function normalizeEmailHtml(html: string): string {
       return cleanedStyle ? ` style=${quote}${cleanedStyle}${quote}` : '';
     });
   }
+
+  // Wrap all <img> tags in .email-image-wrapper divs
+  cleanedHtml = cleanedHtml.replace(/(<img\b[^>]*\/?>)/gi, '<div class="email-image-wrapper">$1</div>');
 
   return `${RESPONSIVE_EMAIL_STYLE}<div class="lovable-email-root">${cleanedHtml}</div>`;
 }
