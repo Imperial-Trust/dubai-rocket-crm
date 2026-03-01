@@ -89,38 +89,79 @@ Deno.serve(async (req) => {
     }
 
     const resend = new Resend(resendApiKey);
+    const senderCandidates = [
+      "Imperial Trust <updates@updates.imperialtrust.ae>",
+      "Imperial Trust <noreply@imperialtrust.ae>",
+      "Imperial Trust <onboarding@resend.dev>",
+    ];
 
-    await resend.emails.send({
-      from: "Imperial Trust <updates@updates.imperialtrust.ae>",
-      to: [targetEmail],
-      subject: "Reset Your Password - Imperial Trust",
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <div style="text-align: center; margin-bottom: 30px;">
-            <h1 style="color: #1a1a2e; margin: 0;">Imperial Trust</h1>
-            <p style="color: #666; margin-top: 5px;">Password Reset</p>
+    let acceptedSend: any = null;
+    let acceptedFrom: string | null = null;
+    let lastSendError: any = null;
+
+    for (const fromAddress of senderCandidates) {
+      const sendResult = await resend.emails.send({
+        from: fromAddress,
+        to: [targetEmail],
+        subject: "Reset Your Password - Imperial Trust",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+            <div style="text-align: center; margin-bottom: 30px;">
+              <h1 style="color: #1a1a2e; margin: 0;">Imperial Trust</h1>
+              <p style="color: #666; margin-top: 5px;">Password Reset</p>
+            </div>
+            
+            <p>Dear <strong>${userName}</strong>,</p>
+            
+            <p>We received a request to reset your password for your CRM account (<strong>${email}</strong>).</p>
+            
+            <div style="text-align: center; margin: 30px 0;">
+              <a href="${actionLink}" style="background: #1a1a2e; color: white; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
+                Reset Password
+              </a>
+            </div>
+            
+            <p style="color: #666; font-size: 13px;">If you didn't request this, you can safely ignore this email. The link will expire in 24 hours.</p>
+            
+            <p style="color: #666; font-size: 13px; margin-top: 30px; border-top: 1px solid #eee; padding-top: 15px;">
+              This is an automated message from Imperial Trust. Please do not reply to this email.
+            </p>
           </div>
-          
-          <p>Dear <strong>${userName}</strong>,</p>
-          
-          <p>We received a request to reset your password for your CRM account (<strong>${email}</strong>).</p>
-          
-          <div style="text-align: center; margin: 30px 0;">
-            <a href="${actionLink}" style="background: #1a1a2e; color: white; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
-              Reset Password
-            </a>
-          </div>
-          
-          <p style="color: #666; font-size: 13px;">If you didn't request this, you can safely ignore this email. The link will expire in 24 hours.</p>
-          
-          <p style="color: #666; font-size: 13px; margin-top: 30px; border-top: 1px solid #eee; padding-top: 15px;">
-            This is an automated message from Imperial Trust. Please do not reply to this email.
-          </p>
-        </div>
-      `,
+        `,
+      });
+
+      if (!(sendResult as any)?.error) {
+        acceptedSend = sendResult;
+        acceptedFrom = fromAddress;
+        break;
+      }
+
+      lastSendError = (sendResult as any).error;
+      console.error(`Password reset email failed from ${fromAddress}:`, lastSendError);
+    }
+
+    if (!acceptedSend) {
+      console.error("Password reset email failed from all sender addresses", {
+        target_email: targetEmail,
+        login_email: email,
+        last_error: lastSendError,
+      });
+
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const providerMessageId =
+      (acceptedSend as any)?.data?.id ?? (acceptedSend as any)?.id ?? null;
+
+    console.log("Password reset email accepted by provider:", {
+      target_email: targetEmail,
+      login_email: email,
+      sender: acceptedFrom,
+      provider_message_id: providerMessageId,
     });
-
-    console.log("Password reset email sent to:", targetEmail, "for user:", email);
 
     return new Response(JSON.stringify({ success: true, sent_to: targetEmail }), {
       status: 200,
