@@ -106,10 +106,18 @@ export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmai
             <p className="text-sm whitespace-pre-wrap">{selectedEmail.body_text}</p>
           )}
         </div>
-        <Button variant="outline" size="sm" onClick={() => onReply(selectedEmail)} className="gap-2">
-          <Reply className="h-4 w-4" />
-          Reply
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => onReply(selectedEmail)} className="gap-2">
+            <Reply className="h-4 w-4" />
+            Reply
+          </Button>
+          {onForward && (
+            <Button variant="outline" size="sm" onClick={() => onForward(selectedEmail)} className="gap-2">
+              <Forward className="h-4 w-4" />
+              Forward
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
