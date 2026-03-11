@@ -53,6 +53,7 @@ const LeadProfile = () => {
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
   const [composeEmailOpen, setComposeEmailOpen] = useState(false);
   const [emailReplyTo, setEmailReplyTo] = useState<{ subject: string; messageId: string; threadId: string } | undefined>();
+  const [emailForwardBody, setEmailForwardBody] = useState<{ subject: string; html: string; text: string; originalFrom: string; originalTo: string; originalDate: string } | undefined>();
   
   // User's voice settings and profile
   const [userVoice, setUserVoice] = useState<{ id: string; name: string } | null>(null);
