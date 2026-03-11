@@ -116,7 +116,7 @@ export function ResponsiveEmailHtml({ html, className }: ResponsiveEmailHtmlProp
           minHeight: '120px',
         }}
         scrolling="no"
-        sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin"
+        sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation"
       />
     </div>
   );
