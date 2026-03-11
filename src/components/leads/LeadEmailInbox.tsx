@@ -4,7 +4,7 @@ import { Lead } from '@/types/crm';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { Mail, Send, Inbox, Loader2, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
+import { Mail, Send, Inbox, Loader2, Reply, Forward, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { ResponsiveEmailHtml } from '@/components/email/ResponsiveEmailHtml';
