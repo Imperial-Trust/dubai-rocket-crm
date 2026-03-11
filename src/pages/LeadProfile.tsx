@@ -621,8 +621,9 @@ const LeadProfile = () => {
                 <TabsContent value="emails" className="m-0">
                   <LeadEmailInbox
                     lead={lead}
-                    onCompose={() => { setEmailReplyTo(undefined); setComposeEmailOpen(true); }}
+                    onCompose={() => { setEmailReplyTo(undefined); setEmailForwardBody(undefined); setComposeEmailOpen(true); }}
                     onReply={handleEmailReply}
+                    onForward={handleEmailForward}
                   />
                 </TabsContent>
                 <TabsContent value="tasks" className="m-0 p-4">
