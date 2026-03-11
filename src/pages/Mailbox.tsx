@@ -28,7 +28,7 @@ import {
   Loader2, Inbox, Send, RefreshCw, Search,
   Pencil, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick,
   Mail, ChevronRight, User, Trash2, MailOpen, MailCheck, ArrowLeft,
-  Paperclip, Download,
+  Paperclip, Download, Forward,
 } from 'lucide-react';
 
 interface AttachmentMeta {
@@ -122,6 +122,7 @@ export default function Mailbox() {
   const [folder, setFolder] = useState<Folder>('inbox');
   const [composeOpen, setComposeOpen] = useState(false);
   const [replyData, setReplyData] = useState<any>(null);
+  const [forwardData, setForwardData] = useState<any>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [senderEmail, setSenderEmail] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -217,6 +218,20 @@ export default function Mailbox() {
 
   const handleCompose = () => {
     setReplyData(null);
+    setForwardData(null);
+    setComposeOpen(true);
+  };
+
+  const handleForward = (email: EmailWithLead) => {
+    setReplyData(null);
+    setForwardData({
+      subject: email.subject,
+      html: email.body_html || '',
+      text: email.body_text || '',
+      originalFrom: email.from_name ? `${email.from_name} <${email.from_address}>` : email.from_address,
+      originalTo: email.to_name ? `${email.to_name} <${email.to_address}>` : email.to_address,
+      originalDate: format(new Date(email.created_at), "MMM d, yyyy 'at' h:mm a"),
+    });
     setComposeOpen(true);
   };
 
@@ -361,6 +376,10 @@ export default function Mailbox() {
               <Reply className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Reply</span>
             </Button>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => handleForward(selectedEmail)}>
+              <Forward className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Forward</span>
+            </Button>
             <Button size="sm" variant="ghost" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => confirmDelete('single')}>
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
@@ -412,13 +431,20 @@ export default function Mailbox() {
 
             {renderAttachments(selectedEmail.attachments)}
 
-            <div className="mt-4">
+            <div className="mt-4 flex gap-2">
               <button
                 onClick={() => handleReply(selectedEmail)}
-                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 w-full transition-colors hover:bg-muted/50"
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 flex-1 transition-colors hover:bg-muted/50"
               >
                 <Reply className="h-4 w-4" />
-                Click to reply to {selectedEmail.direction === 'inbound' ? (selectedEmail.from_name || selectedEmail.from_address) : (selectedEmail.to_name || selectedEmail.to_address)}...
+                Reply
+              </button>
+              <button
+                onClick={() => handleForward(selectedEmail)}
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 flex-1 transition-colors hover:bg-muted/50"
+              >
+                <Forward className="h-4 w-4" />
+                Forward
               </button>
             </div>
           </div>
@@ -744,6 +770,7 @@ export default function Mailbox() {
         onOpenChange={setComposeOpen}
         onSent={fetchEmails}
         replyTo={replyData || undefined}
+        forwardBody={forwardData || undefined}
       />
     </AppLayout>
   );
