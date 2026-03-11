@@ -124,14 +124,21 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
   }, [user]);
 
   useEffect(() => {
-    if (replyTo) {
+    if (forwardBody) {
+      const fwdSubject = forwardBody.subject.startsWith('Fwd:') ? forwardBody.subject : `Fwd: ${forwardBody.subject}`;
+      setSubject(fwdSubject);
+      const fwdHeader = `<br/><br/>---------- Forwarded message ----------<br/>From: ${forwardBody.originalFrom}<br/>Date: ${forwardBody.originalDate}<br/>Subject: ${forwardBody.subject}<br/>To: ${forwardBody.originalTo}<br/><br/>`;
+      const fwdContent = forwardBody.html || forwardBody.text?.replace(/\n/g, '<br/>') || '';
+      editor?.commands.setContent(fwdHeader + fwdContent);
+    } else if (replyTo) {
       setSubject(replyTo.subject.startsWith('Re:') ? replyTo.subject : `Re: ${replyTo.subject}`);
+      editor?.commands.setContent('');
     } else {
       setSubject('');
+      editor?.commands.setContent('');
     }
-    editor?.commands.setContent('');
     setAttachments([]);
-  }, [replyTo, open, editor]);
+  }, [replyTo, forwardBody, open, editor]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
