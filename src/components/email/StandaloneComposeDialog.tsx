@@ -27,6 +27,7 @@ interface StandaloneComposeDialogProps {
   onOpenChange: (open: boolean) => void;
   onSent?: () => void;
   replyTo?: { subject: string; messageId: string; threadId: string; toAddress: string; leadId?: string };
+  forwardBody?: { subject: string; html: string; text: string; originalFrom: string; originalTo: string; originalDate: string };
 }
 
 interface Attachment {
