@@ -770,6 +770,7 @@ export default function Mailbox() {
         onOpenChange={setComposeOpen}
         onSent={fetchEmails}
         replyTo={replyData || undefined}
+        forwardBody={forwardData || undefined}
       />
     </AppLayout>
   );
