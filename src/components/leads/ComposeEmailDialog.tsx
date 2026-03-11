@@ -65,7 +65,7 @@ function getFileIcon(type: string) {
   return <FileIcon className="h-4 w-4" />;
 }
 
-export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: ComposeEmailDialogProps) {
+export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardBody }: ComposeEmailDialogProps) {
   const { user } = useAuth();
   const [subject, setSubject] = useState('');
   const [sending, setSending] = useState(false);
