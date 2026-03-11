@@ -431,13 +431,20 @@ export default function Mailbox() {
 
             {renderAttachments(selectedEmail.attachments)}
 
-            <div className="mt-4">
+            <div className="mt-4 flex gap-2">
               <button
                 onClick={() => handleReply(selectedEmail)}
-                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 w-full transition-colors hover:bg-muted/50"
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 flex-1 transition-colors hover:bg-muted/50"
               >
                 <Reply className="h-4 w-4" />
-                Click to reply to {selectedEmail.direction === 'inbound' ? (selectedEmail.from_name || selectedEmail.from_address) : (selectedEmail.to_name || selectedEmail.to_address)}...
+                Reply
+              </button>
+              <button
+                onClick={() => handleForward(selectedEmail)}
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 flex-1 transition-colors hover:bg-muted/50"
+              >
+                <Forward className="h-4 w-4" />
+                Forward
               </button>
             </div>
           </div>
