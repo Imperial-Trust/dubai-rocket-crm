@@ -33,6 +33,7 @@ interface LeadEmailInboxProps {
   lead: Lead;
   onCompose: () => void;
   onReply: (email: Email) => void;
+  onForward?: (email: Email) => void;
 }
 
 export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps) {
