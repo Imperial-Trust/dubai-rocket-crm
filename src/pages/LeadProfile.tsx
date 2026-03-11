@@ -734,6 +734,7 @@ const LeadProfile = () => {
         onOpenChange={setComposeEmailOpen}
         lead={lead}
         replyTo={emailReplyTo}
+        forwardBody={emailForwardBody}
       />
     </AppLayout>
   );
