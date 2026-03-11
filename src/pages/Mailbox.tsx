@@ -376,6 +376,10 @@ export default function Mailbox() {
               <Reply className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Reply</span>
             </Button>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => handleForward(selectedEmail)}>
+              <Forward className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Forward</span>
+            </Button>
             <Button size="sm" variant="ghost" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => confirmDelete('single')}>
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
