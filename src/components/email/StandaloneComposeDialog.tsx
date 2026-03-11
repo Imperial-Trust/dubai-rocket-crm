@@ -62,7 +62,7 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
-export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo }: StandaloneComposeDialogProps) {
+export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, forwardBody }: StandaloneComposeDialogProps) {
   const { user } = useAuth();
   const [subject, setSubject] = useState('');
   const [sending, setSending] = useState(false);
