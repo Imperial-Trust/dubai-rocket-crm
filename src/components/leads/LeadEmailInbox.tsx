@@ -4,10 +4,20 @@ import { Lead } from '@/types/crm';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { Mail, Send, Inbox, Loader2, Reply, Forward, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
+import {
+  Mail, Send, Inbox, Loader2, Reply, Forward, Eye, CheckCircle2,
+  AlertTriangle, MousePointerClick, Paperclip, Download,
+} from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { ResponsiveEmailHtml } from '@/components/email/ResponsiveEmailHtml';
+
+interface AttachmentMeta {
+  name: string;
+  url: string;
+  size?: number;
+  content_type?: string;
+}
 
 interface Email {
   id: string;
@@ -27,6 +37,7 @@ interface Email {
   opened_at?: string | null;
   clicked_at?: string | null;
   bounced_at?: string | null;
+  attachments?: AttachmentMeta[] | null;
 }
 
 interface LeadEmailInboxProps {
@@ -34,6 +45,12 @@ interface LeadEmailInboxProps {
   onCompose: () => void;
   onReply: (email: Email) => void;
   onForward?: (email: Email) => void;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmailInboxProps) {
@@ -58,7 +75,6 @@ export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmai
   useEffect(() => {
     fetchEmails();
 
-    // Subscribe to realtime updates
     const channel = supabase
       .channel(`emails-${lead.id}`)
       .on(
@@ -79,49 +95,119 @@ export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmai
     );
   }
 
+  // ── Attachments renderer ──
+  const renderAttachments = (attachments: AttachmentMeta[] | null | undefined) => {
+    if (!attachments || attachments.length === 0) return null;
+    return (
+      <div className="mt-4 border rounded-lg p-3">
+        <div className="flex items-center gap-2 mb-2 text-sm font-medium text-foreground">
+          <Paperclip className="h-4 w-4" />
+          {attachments.length} Attachment{attachments.length > 1 ? 's' : ''}
+        </div>
+        <div className="space-y-2">
+          {attachments.map((att, i) => (
+            <a
+              key={i}
+              href={att.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 p-2 rounded-md hover:bg-muted/50 transition-colors border"
+            >
+              <Download className="h-4 w-4 text-muted-foreground shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium truncate">{att.name}</p>
+                {att.size && <p className="text-xs text-muted-foreground">{formatFileSize(att.size)}</p>}
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  // ── Selected email detail view ──
   if (selectedEmail) {
     return (
       <div className="space-y-4 p-4">
         <Button variant="ghost" size="sm" onClick={() => setSelectedEmail(null)}>
           ← Back to inbox
         </Button>
+
         <div className="space-y-2">
           <h3 className="font-semibold">{selectedEmail.subject}</h3>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant={selectedEmail.direction === 'outbound' ? 'default' : 'secondary'} className="text-xs">
-              {selectedEmail.direction === 'outbound' ? 'Sent' : 'Received'}
+              {selectedEmail.direction === 'outbound' ? '↑ Sent' : '↓ Received'}
             </Badge>
-            <span>{selectedEmail.direction === 'outbound' ? `To: ${selectedEmail.to_address}` : `From: ${selectedEmail.from_address}`}</span>
+            <span className="break-all">
+              {selectedEmail.direction === 'outbound'
+                ? `To: ${selectedEmail.to_name ? `${selectedEmail.to_name} <${selectedEmail.to_address}>` : selectedEmail.to_address}`
+                : `From: ${selectedEmail.from_name ? `${selectedEmail.from_name} <${selectedEmail.from_address}>` : selectedEmail.from_address}`}
+            </span>
             <span>·</span>
-            <span>{format(new Date(selectedEmail.created_at), 'MMM d, yyyy h:mm a')}</span>
+            <span>{format(new Date(selectedEmail.created_at), "MMM d, yyyy 'at' h:mm a")}</span>
           </div>
         </div>
-        <div className="border rounded-lg p-4 bg-muted/30 overflow-x-auto">
+
+        {/* Delivery tracking bar for outbound emails */}
+        {selectedEmail.direction === 'outbound' && (
+          <div className="flex items-center gap-4 px-3 py-2 bg-muted/30 border rounded-lg text-xs text-muted-foreground flex-wrap">
+            <span className={cn('flex items-center gap-1', selectedEmail.delivered_at && 'text-foreground')}>
+              <CheckCircle2 className="h-3 w-3" /> Delivered {selectedEmail.delivered_at ? format(new Date(selectedEmail.delivered_at), 'MMM d, h:mm a') : '—'}
+            </span>
+            <span className={cn('flex items-center gap-1', selectedEmail.opened_at && 'text-primary')}>
+              <Eye className="h-3 w-3" /> Opened {selectedEmail.opened_at ? format(new Date(selectedEmail.opened_at), 'MMM d, h:mm a') : '—'}
+            </span>
+            <span className={cn('flex items-center gap-1', selectedEmail.clicked_at && 'text-primary')}>
+              <MousePointerClick className="h-3 w-3" /> Clicked {selectedEmail.clicked_at ? format(new Date(selectedEmail.clicked_at), 'MMM d, h:mm a') : '—'}
+            </span>
+            {selectedEmail.bounced_at && (
+              <span className="flex items-center gap-1 text-destructive">
+                <AlertTriangle className="h-3 w-3" /> Bounced {format(new Date(selectedEmail.bounced_at), 'MMM d, h:mm a')}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Email body */}
+        <div className="border rounded-lg bg-card overflow-x-hidden">
           {selectedEmail.body_html ? (
             <ResponsiveEmailHtml
               html={selectedEmail.body_html}
               className="prose-sm dark:prose-invert"
             />
           ) : (
-            <p className="text-sm whitespace-pre-wrap">{selectedEmail.body_text}</p>
+            <p className="text-sm whitespace-pre-wrap p-4">{selectedEmail.body_text || '(No content)'}</p>
           )}
         </div>
+
+        {/* Attachments */}
+        {renderAttachments(selectedEmail.attachments)}
+
+        {/* Action buttons */}
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => onReply(selectedEmail)} className="gap-2">
+          <button
+            onClick={() => onReply(selectedEmail)}
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 flex-1 transition-colors hover:bg-muted/50"
+          >
             <Reply className="h-4 w-4" />
             Reply
-          </Button>
+          </button>
           {onForward && (
-            <Button variant="outline" size="sm" onClick={() => onForward(selectedEmail)} className="gap-2">
+            <button
+              onClick={() => onForward(selectedEmail)}
+              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground border rounded-lg px-4 py-3 flex-1 transition-colors hover:bg-muted/50"
+            >
               <Forward className="h-4 w-4" />
               Forward
-            </Button>
+            </button>
           )}
         </div>
       </div>
     );
   }
 
+  // ── Email list view ──
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between px-4 pt-4">
@@ -168,6 +254,9 @@ export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmai
                       {email.direction === 'outbound' ? `To: ${email.to_address}` : `From: ${email.from_name || email.from_address}`}
                     </span>
                     <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1">
+                      {email.attachments && (email.attachments as AttachmentMeta[]).length > 0 && (
+                        <Paperclip className="h-3 w-3" />
+                      )}
                       {email.direction === 'outbound' && (
                         <>
                           {email.bounced_at ? (
