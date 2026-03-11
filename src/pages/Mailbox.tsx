@@ -218,6 +218,20 @@ export default function Mailbox() {
 
   const handleCompose = () => {
     setReplyData(null);
+    setForwardData(null);
+    setComposeOpen(true);
+  };
+
+  const handleForward = (email: EmailWithLead) => {
+    setReplyData(null);
+    setForwardData({
+      subject: email.subject,
+      html: email.body_html || '',
+      text: email.body_text || '',
+      originalFrom: email.from_name ? `${email.from_name} <${email.from_address}>` : email.from_address,
+      originalTo: email.to_name ? `${email.to_name} <${email.to_address}>` : email.to_address,
+      originalDate: format(new Date(email.created_at), "MMM d, yyyy 'at' h:mm a"),
+    });
     setComposeOpen(true);
   };
 
