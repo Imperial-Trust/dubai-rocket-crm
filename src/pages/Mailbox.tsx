@@ -28,7 +28,7 @@ import {
   Loader2, Inbox, Send, RefreshCw, Search,
   Pencil, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick,
   Mail, ChevronRight, User, Trash2, MailOpen, MailCheck, ArrowLeft,
-  Paperclip, Download,
+  Paperclip, Download, Forward,
 } from 'lucide-react';
 
 interface AttachmentMeta {
