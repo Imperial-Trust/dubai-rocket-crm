@@ -109,20 +109,28 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
 
   useEffect(() => {
     if (!open) return;
-    if (replyTo) {
+    if (forwardBody) {
+      setSubject(forwardBody.subject.startsWith('Fwd:') ? forwardBody.subject : `Fwd: ${forwardBody.subject}`);
+      setRecipients([]);
+      setCcRecipients([]);
+      const forwardHeader = `<br/><br/><p>---------- Forwarded message ----------</p><p><strong>From:</strong> ${forwardBody.originalFrom}</p><p><strong>Date:</strong> ${forwardBody.originalDate}</p><p><strong>Subject:</strong> ${forwardBody.subject}</p><p><strong>To:</strong> ${forwardBody.originalTo}</p><br/>`;
+      const body = forwardBody.html || `<p>${forwardBody.text || ''}</p>`;
+      editor?.commands.setContent(forwardHeader + body);
+    } else if (replyTo) {
       setSubject(replyTo.subject.startsWith('Re:') ? replyTo.subject : `Re: ${replyTo.subject}`);
       if (replyTo.toAddress && isValidEmail(replyTo.toAddress)) {
         setRecipients([{ email: replyTo.toAddress }]);
       }
+      editor?.commands.setContent('');
     } else {
       setSubject('');
       setRecipients([]);
       setCcRecipients([]);
+      editor?.commands.setContent('');
     }
-    editor?.commands.setContent('');
     setAttachments([]);
     setMinimized(false);
-  }, [open, replyTo, editor]);
+  }, [open, replyTo, forwardBody, editor]);
 
   // Add a recipient from the to input
   const addRecipient = useCallback((input: string, setList: React.Dispatch<React.SetStateAction<RecipientTag[]>>, setInput: React.Dispatch<React.SetStateAction<string>>) => {
