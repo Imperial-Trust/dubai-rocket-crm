@@ -4,7 +4,7 @@ import { Lead } from '@/types/crm';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { Mail, Send, Inbox, Loader2, Reply, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
+import { Mail, Send, Inbox, Loader2, Reply, Forward, Eye, CheckCircle2, AlertTriangle, MousePointerClick } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { ResponsiveEmailHtml } from '@/components/email/ResponsiveEmailHtml';
@@ -33,9 +33,10 @@ interface LeadEmailInboxProps {
   lead: Lead;
   onCompose: () => void;
   onReply: (email: Email) => void;
+  onForward?: (email: Email) => void;
 }
 
-export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps) {
+export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmailInboxProps) {
   const [emails, setEmails] = useState<Email[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
@@ -105,10 +106,18 @@ export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps
             <p className="text-sm whitespace-pre-wrap">{selectedEmail.body_text}</p>
           )}
         </div>
-        <Button variant="outline" size="sm" onClick={() => onReply(selectedEmail)} className="gap-2">
-          <Reply className="h-4 w-4" />
-          Reply
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => onReply(selectedEmail)} className="gap-2">
+            <Reply className="h-4 w-4" />
+            Reply
+          </Button>
+          {onForward && (
+            <Button variant="outline" size="sm" onClick={() => onForward(selectedEmail)} className="gap-2">
+              <Forward className="h-4 w-4" />
+              Forward
+            </Button>
+          )}
+        </div>
       </div>
     );
   }

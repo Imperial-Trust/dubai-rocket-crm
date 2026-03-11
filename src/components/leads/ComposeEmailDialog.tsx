@@ -38,6 +38,7 @@ interface ComposeEmailDialogProps {
   onOpenChange: (open: boolean) => void;
   lead: Lead;
   replyTo?: { subject: string; messageId: string; threadId: string };
+  forwardBody?: { subject: string; html: string; text: string; originalFrom: string; originalTo: string; originalDate: string };
 }
 
 interface Attachment {
@@ -64,7 +65,7 @@ function getFileIcon(type: string) {
   return <FileIcon className="h-4 w-4" />;
 }
 
-export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: ComposeEmailDialogProps) {
+export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardBody }: ComposeEmailDialogProps) {
   const { user } = useAuth();
   const [subject, setSubject] = useState('');
   const [sending, setSending] = useState(false);
@@ -123,14 +124,21 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo }: Compos
   }, [user]);
 
   useEffect(() => {
-    if (replyTo) {
+    if (forwardBody) {
+      const fwdSubject = forwardBody.subject.startsWith('Fwd:') ? forwardBody.subject : `Fwd: ${forwardBody.subject}`;
+      setSubject(fwdSubject);
+      const fwdHeader = `<br/><br/>---------- Forwarded message ----------<br/>From: ${forwardBody.originalFrom}<br/>Date: ${forwardBody.originalDate}<br/>Subject: ${forwardBody.subject}<br/>To: ${forwardBody.originalTo}<br/><br/>`;
+      const fwdContent = forwardBody.html || forwardBody.text?.replace(/\n/g, '<br/>') || '';
+      editor?.commands.setContent(fwdHeader + fwdContent);
+    } else if (replyTo) {
       setSubject(replyTo.subject.startsWith('Re:') ? replyTo.subject : `Re: ${replyTo.subject}`);
+      editor?.commands.setContent('');
     } else {
       setSubject('');
+      editor?.commands.setContent('');
     }
-    editor?.commands.setContent('');
     setAttachments([]);
-  }, [replyTo, open, editor]);
+  }, [replyTo, forwardBody, open, editor]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);

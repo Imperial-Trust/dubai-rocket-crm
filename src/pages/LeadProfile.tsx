@@ -53,6 +53,7 @@ const LeadProfile = () => {
   const [pendingCallOutcome, setPendingCallOutcome] = useState<CallOutcome | undefined>();
   const [composeEmailOpen, setComposeEmailOpen] = useState(false);
   const [emailReplyTo, setEmailReplyTo] = useState<{ subject: string; messageId: string; threadId: string } | undefined>();
+  const [emailForwardBody, setEmailForwardBody] = useState<{ subject: string; html: string; text: string; originalFrom: string; originalTo: string; originalDate: string } | undefined>();
   
   // User's voice settings and profile
   const [userVoice, setUserVoice] = useState<{ id: string; name: string } | null>(null);
@@ -365,10 +366,24 @@ const LeadProfile = () => {
   };
 
   const handleEmailReply = (email: any) => {
+    setEmailForwardBody(undefined);
     setEmailReplyTo({
       subject: email.subject,
       messageId: email.resend_message_id || '',
       threadId: email.thread_id || '',
+    });
+    setComposeEmailOpen(true);
+  };
+
+  const handleEmailForward = (email: any) => {
+    setEmailReplyTo(undefined);
+    setEmailForwardBody({
+      subject: email.subject,
+      html: email.body_html || '',
+      text: email.body_text || '',
+      originalFrom: email.from_name ? `${email.from_name} <${email.from_address}>` : email.from_address,
+      originalTo: email.to_name ? `${email.to_name} <${email.to_address}>` : email.to_address,
+      originalDate: new Date(email.created_at).toLocaleString(),
     });
     setComposeEmailOpen(true);
   };
@@ -606,8 +621,9 @@ const LeadProfile = () => {
                 <TabsContent value="emails" className="m-0">
                   <LeadEmailInbox
                     lead={lead}
-                    onCompose={() => { setEmailReplyTo(undefined); setComposeEmailOpen(true); }}
+                    onCompose={() => { setEmailReplyTo(undefined); setEmailForwardBody(undefined); setComposeEmailOpen(true); }}
                     onReply={handleEmailReply}
+                    onForward={handleEmailForward}
                   />
                 </TabsContent>
                 <TabsContent value="tasks" className="m-0 p-4">
@@ -718,6 +734,7 @@ const LeadProfile = () => {
         onOpenChange={setComposeEmailOpen}
         lead={lead}
         replyTo={emailReplyTo}
+        forwardBody={emailForwardBody}
       />
     </AppLayout>
   );
