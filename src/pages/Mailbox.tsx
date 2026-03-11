@@ -122,6 +122,7 @@ export default function Mailbox() {
   const [folder, setFolder] = useState<Folder>('inbox');
   const [composeOpen, setComposeOpen] = useState(false);
   const [replyData, setReplyData] = useState<any>(null);
+  const [forwardData, setForwardData] = useState<any>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [senderEmail, setSenderEmail] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
