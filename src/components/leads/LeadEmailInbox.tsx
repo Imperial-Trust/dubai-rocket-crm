@@ -36,7 +36,7 @@ interface LeadEmailInboxProps {
   onForward?: (email: Email) => void;
 }
 
-export function LeadEmailInbox({ lead, onCompose, onReply }: LeadEmailInboxProps) {
+export function LeadEmailInbox({ lead, onCompose, onReply, onForward }: LeadEmailInboxProps) {
   const [emails, setEmails] = useState<Email[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedEmail, setSelectedEmail] = useState<Email | null>(null);
