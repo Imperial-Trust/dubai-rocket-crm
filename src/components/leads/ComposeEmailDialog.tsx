@@ -38,6 +38,7 @@ interface ComposeEmailDialogProps {
   onOpenChange: (open: boolean) => void;
   lead: Lead;
   replyTo?: { subject: string; messageId: string; threadId: string };
+  forwardBody?: { subject: string; html: string; text: string; originalFrom: string; originalTo: string; originalDate: string };
 }
 
 interface Attachment {
