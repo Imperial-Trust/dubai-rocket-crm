@@ -366,10 +366,24 @@ const LeadProfile = () => {
   };
 
   const handleEmailReply = (email: any) => {
+    setEmailForwardBody(undefined);
     setEmailReplyTo({
       subject: email.subject,
       messageId: email.resend_message_id || '',
       threadId: email.thread_id || '',
+    });
+    setComposeEmailOpen(true);
+  };
+
+  const handleEmailForward = (email: any) => {
+    setEmailReplyTo(undefined);
+    setEmailForwardBody({
+      subject: email.subject,
+      html: email.body_html || '',
+      text: email.body_text || '',
+      originalFrom: email.from_name ? `${email.from_name} <${email.from_address}>` : email.from_address,
+      originalTo: email.to_name ? `${email.to_name} <${email.to_address}>` : email.to_address,
+      originalDate: new Date(email.created_at).toLocaleString(),
     });
     setComposeEmailOpen(true);
   };
