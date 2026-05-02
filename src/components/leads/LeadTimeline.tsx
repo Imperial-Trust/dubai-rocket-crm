@@ -251,7 +251,16 @@ export function LeadTimeline({
                   )}
 
                   <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                    <span>{formatDistanceToNow(new Date(activity.created_at), { addSuffix: true })}</span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="cursor-help">
+                          {format(new Date(activity.created_at), 'MMM d, yyyy • h:mm a')}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {formatDistanceToNow(new Date(activity.created_at), { addSuffix: true })}
+                      </TooltipContent>
+                    </Tooltip>
                     {activity.creator && (
                       <>
                         <span>•</span>
