@@ -238,7 +238,12 @@ export function LeadTimeline({
                         )}
                         {activity.metadata?.recording_duration && (
                           <span className="text-muted-foreground ml-1">
-                            ({String(activity.metadata.recording_duration)}s)
+                            ({(() => {
+                              const s = Number(activity.metadata.recording_duration);
+                              const m = Math.floor(s / 60);
+                              const r = s % 60;
+                              return m > 0 ? `${m}m ${r}s` : `${r}s`;
+                            })()})
                           </span>
                         )}
                       </Button>
