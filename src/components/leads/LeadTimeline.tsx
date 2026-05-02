@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, format } from 'date-fns';
 import {
   Phone,
   MessageCircle,
@@ -238,7 +238,12 @@ export function LeadTimeline({
                         )}
                         {activity.metadata?.recording_duration && (
                           <span className="text-muted-foreground ml-1">
-                            ({String(activity.metadata.recording_duration)}s)
+                            ({(() => {
+                              const s = Number(activity.metadata.recording_duration);
+                              const m = Math.floor(s / 60);
+                              const r = s % 60;
+                              return m > 0 ? `${m}m ${r}s` : `${r}s`;
+                            })()})
                           </span>
                         )}
                       </Button>
@@ -246,7 +251,16 @@ export function LeadTimeline({
                   )}
 
                   <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                    <span>{formatDistanceToNow(new Date(activity.created_at), { addSuffix: true })}</span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="cursor-help">
+                          {format(new Date(activity.created_at), 'MMM d, yyyy • h:mm a')}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {formatDistanceToNow(new Date(activity.created_at), { addSuffix: true })}
+                      </TooltipContent>
+                    </Tooltip>
                     {activity.creator && (
                       <>
                         <span>•</span>
