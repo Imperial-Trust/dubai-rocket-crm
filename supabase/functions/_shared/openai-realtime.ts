@@ -1,3 +1,4 @@
+import { MASTER_AGENT_PROMPT } from "./master-prompt.ts";
 // Server-only OpenAI Realtime helpers. Never import from frontend code.
 // The key is read from the OPENAI_API_KEY secret and never returned or logged.
 
@@ -10,12 +11,9 @@ export function getOpenAIKey(): string {
   return key;
 }
 
-/** Placeholder until the Master Agent Prompt is supplied. Override via the AI_MASTER_AGENT_PROMPT secret. */
+/** Master prompt V1. Can be overridden with the AI_MASTER_AGENT_PROMPT secret. */
 export function getMasterPrompt(): string {
-  return (
-    Deno.env.get("AI_MASTER_AGENT_PROMPT") ||
-    "You are a professional real-estate Sales Manager calling on behalf of Imperial Trust in Dubai. Be polite, concise and honest. Only use the verified CRM context provided. Never invent facts."
-  );
+  return Deno.env.get("AI_MASTER_AGENT_PROMPT") || MASTER_AGENT_PROMPT;
 }
 
 export interface CallContext {
