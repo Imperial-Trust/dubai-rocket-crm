@@ -125,7 +125,7 @@ const FreshLeads = () => {
               onClick={() => setImportOpen(true)}
             >
               <FileSpreadsheet className="h-4 w-4 mr-2" />
-              Import
+              Import Leads
             </Button>
             <Button 
               className="bg-accent text-accent-foreground hover:bg-accent/90"
