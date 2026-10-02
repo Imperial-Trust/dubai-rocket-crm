@@ -77,7 +77,7 @@ const usable = (raw: string) => {
   return n.length >= 9 && n.length <= 15 ? n : null;
 };
 
-type Rec = { campaign_id: string; full_name?: string; phone?: string; phone_normalized?: string; property: Record<string, string>; extra: Record<string, string> };
+type Rec = { campaign_id: string; full_name?: string; phone?: string; phone_normalized?: string; property: Record<string, string>; extra: Record<string, string>; call_priority: 1 | 2 };
 type Problem = { row: number; reason: string };
 
 interface Props { open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onDone: () => void }
@@ -247,11 +247,16 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
             <div className="space-y-4">
               <p className="text-lg font-medium">{rows.length.toLocaleString()} rows found — nothing has been saved yet</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Stat n={analysis.records.length} label="Contacts to import" tone="text-primary" />
-                <Stat n={analysis.missing.length} label="Missing phone (skipped)" />
+                <Stat n={rows.length} label="Spreadsheet rows" />
+                <Stat n={analysis.q1} label="Queue 1 — Best Phone (called first)" tone="text-primary" />
+                <Stat n={analysis.q2} label="Queue 2 — secondary phone only (called after queue 1)" tone="text-primary" />
+                <Stat n={analysis.both} label="Have both primary and secondary" />
                 <Stat n={analysis.dupes} label="Repeated numbers (merged)" />
-                <Stat n={analysis.invalid.length} label="Unusable phone (skipped)" tone={analysis.invalid.length ? 'text-destructive' : ''} />
+                <Stat n={analysis.invalid.length} label="Unusable phone numbers" tone={analysis.invalid.length ? 'text-destructive' : ''} />
+                <Stat n={analysis.missing.length} label="No usable phone (not imported)" />
+                <Stat n={analysis.nothing} label="No phone and no email" />
               </div>
+              <p className="text-base font-medium">{analysis.records.length.toLocaleString()} contacts will be imported ({analysis.q1.toLocaleString()} in queue 1, {analysis.q2.toLocaleString()} in queue 2).{analysis.emailOnly > 0 && ` ${analysis.emailOnly.toLocaleString()} email-only rows are not callable and are left out.`}</p>
               {analysis.mergedProps > 0 && (
                 <p className="text-sm text-muted-foreground">{analysis.mergedProps.toLocaleString()} repeated rows had different property details. They are kept on the owner's single contact under "other properties", so Adam knows about all of them.</p>
               )}
