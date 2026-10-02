@@ -145,7 +145,7 @@ export default function AICallingCampaign() {
                   <TableRow key={c.id}>
                     <TableCell className="font-medium">{c.full_name || '—'}</TableCell>
                     <TableCell>{c.phone}</TableCell>
-                    <TableCell className="max-w-[180px] truncate text-xs">{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}</TableCell>
+                    <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
                     <TableCell><Badge variant="outline" className="capitalize">{c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
                     <TableCell>{resultLabel(c.result)}</TableCell>
                     <TableCell>{fmtDur(a?.duration_seconds ?? null)}</TableCell>
