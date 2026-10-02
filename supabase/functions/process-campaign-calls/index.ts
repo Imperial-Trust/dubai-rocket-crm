@@ -198,9 +198,17 @@ Deno.serve(async (req) => {
     const lastTs = last?.[0] ? Math.max(new Date(last[0].started_at).getTime(), last[0].ended_at ? new Date(last[0].ended_at).getTime() : 0) : 0;
     if (lastTs && Date.now() - lastTs < camp.wait_seconds * 1000) continue;
 
+    // Stage 1 = contacts with a Best Phone. Stage 2 (secondary-phone-only) starts only
+    // once no Stage 1 contact is still waiting or on a call (retries included).
+    const { count: primaryLeft } = await admin.from("campaign_contacts")
+      .select("id", { count: "exact", head: true }).eq("campaign_id", camp.id)
+      .eq("call_priority", 1).in("status", ["pending", "calling"]);
+    const stage = (primaryLeft ?? 0) > 0 ? 1 : 2;
+
     const retryCutoff = new Date(Date.now() - camp.retry_hours * 3600 * 1000).toISOString();
     const { data: candidates } = await admin.from("campaign_contacts")
       .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
+      .eq("call_priority", stage)
       .lt("attempts", camp.max_attempts)
       .or(`last_attempt_at.is.null,last_attempt_at.lt.${retryCutoff}`)
       .order("attempts", { ascending: true }).order("created_at", { ascending: true }).limit(5);
