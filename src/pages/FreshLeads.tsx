@@ -164,6 +164,8 @@ const FreshLeads = () => {
                 <SelectItem value="Negotiation">Negotiation</SelectItem>
                 <SelectItem value="Won">Won</SelectItem>
                 <SelectItem value="Lost">Lost</SelectItem>
+                <SelectItem value="Ready to call">Ready to call</SelectItem>
+                <SelectItem value="Called">Called</SelectItem>
               </SelectContent>
             </Select>
             <Select value={sourceFilter} onValueChange={(v) => setSourceFilter(v as LeadSource | 'all')}>

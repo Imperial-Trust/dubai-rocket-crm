@@ -47,6 +47,8 @@ const statusConfig: Record<LeadStatus, { icon: React.ElementType; color: string;
   Negotiation: { icon: Handshake, color: 'text-warning', bgColor: 'bg-warning/10 hover:bg-warning/20 border-warning/30' },
   Won: { icon: Trophy, color: 'text-success', bgColor: 'bg-success/10 hover:bg-success/20 border-success/30' },
   Lost: { icon: Ban, color: 'text-destructive', bgColor: 'bg-destructive/10 hover:bg-destructive/20 border-destructive/30' },
+  'Ready to call': { icon: Phone, color: 'text-primary', bgColor: 'bg-primary/10 hover:bg-primary/20 border-primary/30' },
+  Called: { icon: PhoneOff, color: 'text-accent', bgColor: 'bg-accent/10 hover:bg-accent/20 border-accent/30' },
 };
 
 const temperatureConfig: Record<LeadTemperature, { icon: React.ElementType; color: string; label: string }> = {
@@ -221,6 +223,20 @@ export function LeadStatusSelector({
           })}
         </div>
       </div>
+
+      {/* Automated AI call queue */}
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn(
+          'w-full border-primary/30 hover:bg-primary/10',
+          currentStatus === 'Ready to call' && 'bg-primary/20 border-primary'
+        )}
+        onClick={() => onStatusChange('Ready to call')}
+      >
+        <Phone className="h-4 w-4 mr-2 text-primary" />
+        {currentStatus === 'Ready to call' ? 'Queued for AI call' : currentStatus === 'Called' ? 'AI called · Queue again' : 'Mark Ready to call'}
+      </Button>
 
       {/* Won/Lost Quick Actions */}
       <div className="flex gap-2 pt-2">
