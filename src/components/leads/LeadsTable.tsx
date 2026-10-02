@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { TransferLeadPopover } from './TransferLeadPopover';
+import { useAuth } from '@/hooks/useAuth';
 
 interface LeadsTableProps {
   leads: Lead[];
@@ -227,6 +228,7 @@ export function LeadsTable({
                           size="icon"
                           className="h-8 w-8"
                           onClick={(e) => { e.stopPropagation(); onWhatsApp?.(lead); }}
+                          disabled={!(isAdmin || isManager || lead.assigned_to === user?.id)}
                         >
                           <MessageCircle className="h-4 w-4" />
                         </Button>

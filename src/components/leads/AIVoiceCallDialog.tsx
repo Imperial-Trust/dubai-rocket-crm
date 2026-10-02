@@ -1,3 +1,4 @@
+import { supabase } from '@/integrations/supabase/client';
 import { useState, useRef } from 'react';
 import { Lead } from '@/types/crm';
 import {
@@ -91,6 +92,7 @@ export function AIVoiceCallDialog({
     setLoadingVoiceId(voiceId);
     
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const response = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elevenlabs-tts-preview`,
         {
@@ -98,7 +100,7 @@ export function AIVoiceCallDialog({
           headers: {
             'Content-Type': 'application/json',
             'apikey': import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+            'Authorization': `Bearer ${session?.access_token ?? ''}`,
           },
           body: JSON.stringify({ 
             text: SAMPLE_TEXT,

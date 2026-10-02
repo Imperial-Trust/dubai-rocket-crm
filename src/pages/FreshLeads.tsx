@@ -1,3 +1,4 @@
+import { WhatsAppComposeDialog } from '@/components/leads/WhatsAppComposeDialog';
 import { useState } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LeadsTable } from '@/components/leads/LeadsTable';
@@ -57,9 +58,9 @@ const FreshLeads = () => {
     window.open(`tel:${lead.phone}`, '_self');
   };
 
+  const [waLead, setWaLead] = useState<Lead | null>(null);
   const handleWhatsApp = (lead: Lead) => {
-    const phone = lead.phone.replace(/[^0-9]/g, '');
-    window.open(`https://wa.me/${phone}`, '_blank');
+    setWaLead(lead);
   };
 
   const handleEmail = (lead: Lead) => {
@@ -343,6 +344,7 @@ const FreshLeads = () => {
           </AlertDialogContent>
         </AlertDialog>
       </div>
+      <WhatsAppComposeDialog open={!!waLead} onOpenChange={(o) => !o && setWaLead(null)} lead={waLead} />
     </AppLayout>
   );
 };
