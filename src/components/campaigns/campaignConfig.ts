@@ -101,11 +101,13 @@ export const RESULTS = [
   { value: 'wrong_number', label: 'Wrong number' },
 ];
 
+// Only fixes clear UAE formats; any other international number is kept digit-for-digit.
 export const normalizePhone = (raw: string) => {
   let d = String(raw ?? '').replace(/[^\d+]/g, '');
   if (d.startsWith('00')) d = '+' + d.slice(2);
   d = d.replace(/\+/g, '');
   if (d.startsWith('05') && d.length === 10) d = '971' + d.slice(1);
   else if (d.startsWith('5') && d.length === 9) d = '971' + d;
+  else if (d.startsWith('9710') && d.length === 13) d = '971' + d.slice(4); // +971 050… → +971 50…
   return d;
 };
