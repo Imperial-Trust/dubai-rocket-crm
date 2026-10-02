@@ -22,6 +22,8 @@ const TARGETS = [
   { value: 'p:size', label: 'Size' },
   { value: 'p:developer', label: 'Developer' },
   { value: 'p:notes', label: 'Notes' },
+  { value: 'phone2', label: 'Secondary phones' },
+  { value: 'email', label: 'Email' },
   { value: 'extra', label: 'Keep as extra info' },
   { value: 'skip', label: "Don't import" },
 ];
@@ -30,17 +32,19 @@ const isStructured = (v: string) => v !== 'extra' && v !== 'skip';
 
 // Ordered rules: first match wins. Anything unmatched defaults to "Keep as extra info".
 const RULES: [RegExp, string][] = [
-  [/(other|alt|secondary|additional|2nd|second).*(phone|mobile|number|tel)|phones$/i, 'extra'],
+  [/(other|alt|secondary|additional|2nd|second).*(phone|mobile|number|tel)|phones$/i, 'phone2'],
+  [/e[\s_-]?mail/i, 'email'],
   [/sub[\s_-]?type|completion|status|handover/i, 'extra'],
   [/^(best|primary|main)?[\s_-]?(phone|mobile|tel|telephone|contact[\s_-]?number|phone[\s_-]?number|mobile[\s_-]?number)$/i, 'phone'],
   [/^(owner|owner[\s_-]?name|name|full[\s_-]?name|client|client[\s_-]?name|contact[\s_-]?name)$/i, 'full_name'],
   [/^unit([\s_-]?(no|number|#))?$/i, 'p:unit_number'],
+  [/plot.*(size|area|sq)/i, 'p:size'], // Plot Size is a measurement, never a plot number
   [/plot/i, 'p:plot_number'],
   [/project|cluster|building|tower/i, 'p:project'],
   [/community|^area$|location|master[\s_-]?plan/i, 'p:community'],
   [/^(property[\s_-]?type|type|unit[\s_-]?type)$/i, 'p:property_type'],
   [/bed|^br$/i, 'p:bedrooms'],
-  [/size|sq[\s_.-]?f|sqm|built[\s_-]?up/i, 'p:size'],
+  [/size|sq[\s_.-]?f|sqm|built[\s_-]?up|bua/i, 'p:size'],
   [/developer/i, 'p:developer'],
   [/note|comment|remark/i, 'p:notes'],
 ];
@@ -52,6 +56,9 @@ const autoMap = (hs: string[]) => {
   // Prefer an explicit "Best/Primary phone" column for the number Adam calls.
   const best = hs.find((h) => /^(best|primary|main)[\s_-]?(phone|mobile|number)/i.test(h.trim()));
   if (best) { out[best] = 'phone'; used.add('phone'); }
+  // Built-up area wins Size over Plot Size; Plot Size then stays as extra info.
+  const bua = hs.find((h) => /built[\s_-]?up|bua/i.test(h));
+  if (bua) { out[bua] = 'p:size'; used.add('p:size'); }
   for (const h of hs) {
     if (out[h]) continue;
     const hit = RULES.find(([re]) => re.test(h.trim()))?.[1] ?? 'extra';
@@ -61,10 +68,16 @@ const autoMap = (hs: string[]) => {
   return out;
 };
 
-// Take only the first number if a cell holds several ("050… / 055…").
-const firstNumber = (v: string) => v.split(/[\/,;|\n]| or /i)[0].trim();
+// A cell may hold several numbers ("050… / 055…", "a, b; c"). Split only on clear
+// separators — never on spaces, which are part of numbers like "+971 50 123 4567".
+const splitNumbers = (v: string) => v.split(/[\/,;|\n]| or | & /i).map((s) => s.trim()).filter(Boolean);
+const usable = (raw: string) => {
+  if (/e\+?\d/i.test(raw)) return null; // damaged by Excel (9.71E+11)
+  const n = normalizePhone(raw);
+  return n.length >= 9 && n.length <= 15 ? n : null;
+};
 
-type Rec = { campaign_id: string; full_name?: string; phone?: string; phone_normalized?: string; property: Record<string, string>; extra: Record<string, string> };
+type Rec = { campaign_id: string; full_name?: string; phone?: string; phone_normalized?: string; property: Record<string, string>; extra: Record<string, string>; call_priority: 1 | 2 };
 type Problem = { row: number; reason: string };
 
 interface Props { open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onDone: () => void }
@@ -107,26 +120,47 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
     if (step !== 'review' && step !== 'done') return null;
     const missing: Problem[] = [], invalid: Problem[] = [];
     const byPhone = new Map<string, Rec>();
-    let dupes = 0, mergedProps = 0;
+    let dupes = 0, mergedProps = 0, both = 0, emailOnly = 0, nothing = 0;
     rows.forEach((r, i) => {
-      const rec: Rec = { campaign_id: campaignId, property: {}, extra: {} };
+      const rec: Rec = { campaign_id: campaignId, property: {}, extra: {}, call_priority: 1 };
+      let primaryRaw = '', secondaryRaw: string[] = [], email = '';
       for (const h of headers) {
         const t = map[h]; const v = String(r[h] ?? '').trim();
         if (!v || t === 'skip') continue;
         if (t === 'full_name') rec.full_name = v;
-        else if (t === 'phone') rec.phone = firstNumber(v);
+        else if (t === 'phone') primaryRaw = v;
+        else if (t === 'phone2') { secondaryRaw.push(...splitNumbers(v)); rec.extra[h] = v; }
+        else if (t === 'email') { email = v; rec.extra[h] = v; }
         else if (t.startsWith('p:')) rec.property[t.slice(2)] = v;
         else rec.extra[h] = v;
       }
-      if (!rec.phone) return missing.push({ row: i + 2, reason: 'Missing phone number' });
-      if (/e\+?\d/i.test(rec.phone)) return invalid.push({ row: i + 2, reason: `Phone looks damaged by Excel (${rec.phone})` });
-      const n = normalizePhone(rec.phone);
-      if (n.length < 9 || n.length > 15) return invalid.push({ row: i + 2, reason: `Phone number looks wrong (${rec.phone})` });
-      rec.phone_normalized = n;
-      const first = byPhone.get(n);
-      if (!first) { byPhone.set(n, rec); return; }
+      // Primary: first usable number in the Best Phone cell; any others there become secondary.
+      const primaryParts = splitNumbers(primaryRaw);
+      let primary: string | null = null, primaryShown = '';
+      for (const p of primaryParts) { const n = usable(p); if (n && !primary) { primary = n; primaryShown = p; } else secondaryRaw.unshift(p); }
+      const secondary = [...new Set(secondaryRaw.map(usable).filter((n): n is string => !!n && n !== primary))];
+
+      if (primary) {
+        rec.phone = primaryShown; rec.phone_normalized = primary;
+        if (secondary.length) both++;
+      } else if (secondary.length) {
+        // Queue 2: no usable Best Phone — dial the first usable secondary, only after queue 1.
+        rec.call_priority = 2; rec.phone_normalized = secondary.shift()!; rec.phone = `+${rec.phone_normalized}`;
+        if (primaryRaw) rec.extra['Best Phone (unusable)'] = primaryRaw;
+      } else {
+        const row = i + 2;
+        if (primaryRaw || secondaryRaw.length) invalid.push({ row, reason: `Phone number unusable (${primaryRaw || secondaryRaw.join(', ')})` });
+        if (email) { emailOnly++; missing.push({ row, reason: 'No usable phone — has email only, not callable' }); }
+        else { nothing++; missing.push({ row, reason: 'No usable phone and no email' }); }
+        return;
+      }
+      if (secondary.length) rec.extra['Usable secondary numbers'] = secondary.map((n) => `+${n}`).join(', ');
+
+      const first = byPhone.get(rec.phone_normalized!);
+      if (!first) { byPhone.set(rec.phone_normalized!, rec); return; }
       // Same number again: keep one contact, but attach this row's property so Adam knows about it.
       dupes++;
+      if (rec.call_priority === 1 && first.call_priority === 2) { first.call_priority = 1; }
       const summary = [rec.full_name && rec.full_name !== first.full_name ? `owner ${rec.full_name}` : '',
         ...Object.entries(rec.property).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`),
         ...Object.entries(rec.extra).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(', ');
@@ -136,9 +170,12 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
         first.property.other_properties = prev ? `${prev} | ${summary}` : summary;
       }
     });
+    const records = [...byPhone.values()];
     const cols = (f: (v: string) => boolean) => headers.filter((h) => f(map[h]));
     return {
-      records: [...byPhone.values()], missing, invalid, dupes, mergedProps,
+      records, missing, invalid, dupes, mergedProps, both, emailOnly, nothing,
+      q1: records.filter((r) => r.call_priority === 1).length,
+      q2: records.filter((r) => r.call_priority === 2).length,
       structured: cols(isStructured), extra: cols((v) => v === 'extra'), skipped: cols((v) => v === 'skip'),
     };
   }, [step, rows, headers, map, campaignId]);
@@ -210,11 +247,16 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
             <div className="space-y-4">
               <p className="text-lg font-medium">{rows.length.toLocaleString()} rows found — nothing has been saved yet</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <Stat n={analysis.records.length} label="Contacts to import" tone="text-primary" />
-                <Stat n={analysis.missing.length} label="Missing phone (skipped)" />
+                <Stat n={rows.length} label="Spreadsheet rows" />
+                <Stat n={analysis.q1} label="Queue 1 — Best Phone (called first)" tone="text-primary" />
+                <Stat n={analysis.q2} label="Queue 2 — secondary phone only (called after queue 1)" tone="text-primary" />
+                <Stat n={analysis.both} label="Have both primary and secondary" />
                 <Stat n={analysis.dupes} label="Repeated numbers (merged)" />
-                <Stat n={analysis.invalid.length} label="Unusable phone (skipped)" tone={analysis.invalid.length ? 'text-destructive' : ''} />
+                <Stat n={analysis.invalid.length} label="Unusable phone numbers" tone={analysis.invalid.length ? 'text-destructive' : ''} />
+                <Stat n={analysis.missing.length} label="No usable phone (not imported)" />
+                <Stat n={analysis.nothing} label="No phone and no email" />
               </div>
+              <p className="text-base font-medium">{analysis.records.length.toLocaleString()} contacts will be imported ({analysis.q1.toLocaleString()} in queue 1, {analysis.q2.toLocaleString()} in queue 2).{analysis.emailOnly > 0 && ` ${analysis.emailOnly.toLocaleString()} email-only rows are not callable and are left out.`}</p>
               {analysis.mergedProps > 0 && (
                 <p className="text-sm text-muted-foreground">{analysis.mergedProps.toLocaleString()} repeated rows had different property details. They are kept on the owner's single contact under "other properties", so Adam knows about all of them.</p>
               )}

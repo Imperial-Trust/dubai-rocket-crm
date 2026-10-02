@@ -546,6 +546,7 @@ export type Database = {
       campaign_contacts: {
         Row: {
           attempts: number
+          call_priority: number
           campaign_id: string
           created_at: string
           do_not_contact: boolean
@@ -565,6 +566,7 @@ export type Database = {
         }
         Insert: {
           attempts?: number
+          call_priority?: number
           campaign_id: string
           created_at?: string
           do_not_contact?: boolean
@@ -584,6 +586,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          call_priority?: number
           campaign_id?: string
           created_at?: string
           do_not_contact?: boolean
