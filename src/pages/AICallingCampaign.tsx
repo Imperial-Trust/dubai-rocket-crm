@@ -35,10 +35,21 @@ export default function AICallingCampaign() {
 
   const load = useCallback(async () => {
     if (!id) return;
+    // The server returns at most 1,000 rows per request, so page through everything.
+    const fetchAll = async (make: (from: number, to: number) => any) => {
+      const PAGE = 1000; const out: any[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await make(from, from + PAGE - 1);
+        if (error) return { data: out, error };
+        out.push(...(data ?? []));
+        if (!data || data.length < PAGE) break;
+      }
+      return { data: out };
+    };
     const [c, ct, at] = await Promise.all([
       supabase.from('call_campaigns').select('*').eq('id', id).maybeSingle(),
-      supabase.from('campaign_contacts').select('*').eq('campaign_id', id).order('created_at').limit(5000),
-      supabase.from('campaign_call_attempts').select('id, contact_id, outcome, duration_seconds, summary, recording_url, started_at').eq('campaign_id', id).order('started_at', { ascending: false }).limit(5000),
+      fetchAll((f, t) => supabase.from('campaign_contacts').select('*').eq('campaign_id', id).order('created_at').order('id').range(f, t)),
+      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('id, contact_id, outcome, duration_seconds, summary, recording_url, started_at').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
     ]);
     setCamp(c.data as unknown as CallCampaign);
     setContacts((ct.data ?? []) as unknown as CampaignContact[]);
