@@ -90,9 +90,11 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
     reader.onload = (event) => {
       try {
         const data = new Uint8Array(event.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
+        const isCsv = file.name.toLowerCase().endsWith('.csv');
+        // raw: true keeps CSV values as typed text (e.g. a leading + on phone numbers)
+        const workbook = XLSX.read(data, { type: 'array', raw: isCsv });
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const jsonData = XLSX.utils.sheet_to_json<Record<string, string>>(sheet, { defval: '' });
+        const jsonData = XLSX.utils.sheet_to_json<Record<string, string>>(sheet, { defval: '', raw: false });
 
         if (jsonData.length === 0) {
           toast.error('The file appears to be empty');
