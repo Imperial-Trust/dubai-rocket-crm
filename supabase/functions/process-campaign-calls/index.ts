@@ -106,6 +106,35 @@ function toE164(raw: string) {
   return "+" + d;
 }
 
+const SECONDARY_KEY = "Usable secondary numbers";
+const TRIED_KEY = "Numbers tried";
+
+async function moveToFallback(admin: any, campaignId: string, contactId: string, c: any) {
+  const extra: Record<string, string> = { ...(c.extra ?? {}) };
+  const queue = String(extra[SECONDARY_KEY] ?? "").split(",").map((s) => s.replace(/\D/g, "")).filter(Boolean);
+  const tried = String(extra[TRIED_KEY] ?? "").split(",").map((s) => s.replace(/\D/g, "")).filter(Boolean);
+  tried.push(c.phone_normalized);
+  while (queue.length) {
+    const next = queue.shift()!;
+    if (tried.includes(next)) continue;
+    const { data: opt } = await admin.from("contact_opt_outs").select("id").eq("phone_normalized", next).maybeSingle();
+    if (opt) { tried.push(next); continue; }
+    const { data: dup } = await admin.from("campaign_contacts").select("id")
+      .eq("campaign_id", campaignId).eq("phone_normalized", next).neq("id", contactId).limit(1);
+    if (dup?.length) { tried.push(next); continue; } // already its own contact in this campaign
+    extra[SECONDARY_KEY] = queue.map((n) => `+${n}`).join(", ");
+    extra[TRIED_KEY] = tried.map((n) => `+${n}`).join(", ");
+    if (!queue.length) delete extra[SECONDARY_KEY];
+    const { error } = await admin.from("campaign_contacts").update({
+      phone: `+${next}`, phone_normalized: next, call_priority: 2, attempts: 0,
+      status: "pending", last_outcome: "best_phone_unreachable", extra,
+      last_attempt_at: new Date().toISOString(),
+    }).eq("id", contactId);
+    return !error;
+  }
+  return false;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -115,7 +144,7 @@ Deno.serve(async (req) => {
   const { data: ok } = await admin.rpc("verify_cron_secret", { _name: "campaign_call_cron", _secret: secret });
   if (!ok) return json({ error: "Unauthorized" }, 401);
 
-  const summary = { finalized: 0, hungUp: 0, started: 0, skipped: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
+  const summary = { finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
 
   // ---------- Phase A: finish calls in progress ----------
   const { data: open } = await admin
@@ -151,12 +180,21 @@ Deno.serve(async (req) => {
       ended_at: new Date().toISOString(),
     }).eq("id", a.id);
 
-    const { data: c } = await admin.from("campaign_contacts").select("attempts, do_not_contact").eq("id", a.contact_id).single();
+    const { data: c } = await admin.from("campaign_contacts").select("attempts, do_not_contact, phone_normalized, extra").eq("id", a.contact_id).single();
     const { data: camp } = await admin.from("call_campaigns").select("max_attempts").eq("id", a.campaign_id).single();
     const answered = outcome === "completed" && (duration ?? 0) > 0;
     let status = "called";
     if (c?.do_not_contact) status = "do_not_call";
     else if (!answered) status = (c?.attempts ?? 0) >= (camp?.max_attempts ?? 3) ? "unreachable" : "pending";
+
+    // Fallback: Best Phone exhausted -> move to the next secondary number in the fallback queue.
+    // attempts reset, but last_attempt_at stays "now" so the normal retry spacing applies
+    // (never dialled straight after a missed call). Opt-outs are re-checked at dial time.
+    if (status === "unreachable" && c) {
+      const switched = await moveToFallback(admin, a.campaign_id, a.contact_id, c);
+      if (switched) { summary.fallback++; summary.finalized++; continue; }
+    }
+
     await admin.from("campaign_contacts").update({
       status,
       last_outcome: answered ? "answered" : outcome,
