@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -158,6 +159,9 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
+    const auth = await requireUser(req, corsHeaders, { allowService: true });
+    if (!auth.ok) return auth.response;
+
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -183,6 +187,22 @@ const handler = async (req: Request): Promise<Response> => {
         JSON.stringify({ error: 'Lead not found' }),
         { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
+    }
+
+    // Permission: assigned user, or admin/manager (service calls bypass)
+    if (!auth.isService) {
+      let allowed = lead.assigned_to === auth.userId;
+      if (!allowed) {
+        const { data: roles } = await supabase
+          .from('user_roles').select('role').eq('user_id', auth.userId!).in('role', ['admin', 'manager']);
+        allowed = (roles?.length ?? 0) > 0;
+      }
+      if (!allowed) {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
 
     // Check opt-out

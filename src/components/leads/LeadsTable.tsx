@@ -99,6 +99,7 @@ export function LeadsTable({
   onSelectionChange,
 }: LeadsTableProps) {
   const navigate = useNavigate();
+  const { user, isAdmin, isManager } = useAuth();
 
   const allSelected = leads.length > 0 && leads.every(l => selectedIds.has(l.id));
   const someSelected = leads.some(l => selectedIds.has(l.id)) && !allSelected;
