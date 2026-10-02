@@ -6,6 +6,12 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const VALID_SOURCES = ["Meta", "Google", "TikTok", "Referral", "Website", "WhatsApp", "Other"];
+const ALLOWED_FIELDS = new Set([
+  "full_name", "phone", "email", "nationality", "language", "purpose",
+  "preferred_area", "preferred_unit_type", "lead_notes",
+]);
+
 interface ImportRequest {
   rows: Record<string, string>[];
   columnMapping: Record<string, string>; // { fileColumn: leadField }
@@ -70,28 +76,50 @@ serve(async (req: Request) => {
           source: "Other",
           status: "New",
           created_by: user.id,
-          assigned_to: user.id,
+          assigned_to: null,
+          created_at: new Date().toISOString(),
         };
+        const customNotes: string[] = [];
 
         for (const [fileCol, leadField] of Object.entries(columnMapping)) {
-          if (leadField && row[fileCol]) {
-            const value = row[fileCol].trim();
-            if (!value) continue;
+          if (!leadField || leadField === "skip") continue;
+          const value = String(row[fileCol] ?? "").trim();
+          if (!value) continue;
 
-            if (leadField === "budget_min" || leadField === "budget_max") {
-              lead[leadField] = parseFloat(value.replace(/[^0-9.]/g, "")) || null;
-            } else if (leadField === "tags") {
-              lead[leadField] = value.split(",").map((t: string) => t.trim());
-            } else {
-              lead[leadField] = value;
-            }
+          if (leadField === "budget_min" || leadField === "budget_max" || leadField === "budget") {
+            const n = parseFloat(value.replace(/[^0-9.]/g, ""));
+            if (!isNaN(n)) lead[leadField === "budget" ? "budget_max" : leadField] = n;
+          } else if (leadField === "tags") {
+            lead.tags = value.split(",").map((t: string) => t.trim()).filter(Boolean);
+          } else if (leadField === "source") {
+            const match = VALID_SOURCES.find((s) => s.toLowerCase() === value.toLowerCase());
+            lead.source = match ?? "Other";
+            if (!match) lead.source_campaign = value;
+          } else if (leadField === "custom_note") {
+            customNotes.push(`${fileCol}: ${value}`);
+          } else if (ALLOWED_FIELDS.has(leadField)) {
+            lead[leadField] = value;
           }
+        }
+        if (customNotes.length) {
+          lead.lead_notes = [lead.lead_notes, ...customNotes].filter(Boolean).join("\n");
         }
 
         // Validate required fields
-        if (!lead.full_name || !lead.phone) {
+        if (!lead.full_name) {
           errors++;
-          errorLog.push({ row: i + 1, error: "Missing name or phone" });
+          errorLog.push({ row: i + 2, error: "Missing name" });
+          continue;
+        }
+        if (!lead.phone) {
+          errors++;
+          errorLog.push({ row: i + 2, error: "Missing phone" });
+          continue;
+        }
+        const digits = String(lead.phone).replace(/[^0-9]/g, "");
+        if (digits.length < 7 || digits.length > 15) {
+          errors++;
+          errorLog.push({ row: i + 2, error: `Invalid phone "${lead.phone}"` });
           continue;
         }
 
@@ -104,6 +132,7 @@ serve(async (req: Request) => {
 
         if (existing) {
           duplicates++;
+          errorLog.push({ row: i + 2, error: `Duplicate phone ${lead.phone} (already in CRM)` });
           continue;
         }
 
@@ -113,13 +142,13 @@ serve(async (req: Request) => {
 
         if (insertError) {
           errors++;
-          errorLog.push({ row: i + 1, error: insertError.message });
+          errorLog.push({ row: i + 2, error: insertError.message });
         } else {
           newLeads++;
         }
       } catch (err: any) {
         errors++;
-        errorLog.push({ row: i + 1, error: err.message });
+        errorLog.push({ row: i + 2, error: err.message });
       }
 
       // Update progress every 10 rows
@@ -150,7 +179,7 @@ serve(async (req: Request) => {
       .eq("id", importId);
 
     return new Response(
-      JSON.stringify({ success: true, newLeads, duplicates, errors, errorLog: errorLog.slice(0, 20) }),
+      JSON.stringify({ success: true, newLeads, duplicates, errors, errorLog: errorLog.slice(0, 500) }),
       { headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
   } catch (error: any) {
