@@ -379,6 +379,66 @@ export type Database = {
           },
         ]
       }
+      call_campaigns: {
+        Row: {
+          brief: Json
+          completed_at: string | null
+          concurrency: number
+          created_at: string
+          created_by: string
+          id: string
+          last_call_started_at: string | null
+          max_attempts: number
+          name: string
+          purpose: string
+          purpose_custom: string | null
+          retry_hours: number
+          started_at: string | null
+          status: string
+          updated_at: string
+          wait_seconds: number
+          wrapup_seconds: number
+        }
+        Insert: {
+          brief?: Json
+          completed_at?: string | null
+          concurrency?: number
+          created_at?: string
+          created_by: string
+          id?: string
+          last_call_started_at?: string | null
+          max_attempts?: number
+          name: string
+          purpose?: string
+          purpose_custom?: string | null
+          retry_hours?: number
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+          wait_seconds?: number
+          wrapup_seconds?: number
+        }
+        Update: {
+          brief?: Json
+          completed_at?: string | null
+          concurrency?: number
+          created_at?: string
+          created_by?: string
+          id?: string
+          last_call_started_at?: string | null
+          max_attempts?: number
+          name?: string
+          purpose?: string
+          purpose_custom?: string | null
+          retry_hours?: number
+          started_at?: string | null
+          status?: string
+          updated_at?: string
+          wait_seconds?: number
+          wrapup_seconds?: number
+        }
+        Relationships: []
+      }
       callbacks: {
         Row: {
           callback_time: string
@@ -413,6 +473,144 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "callbacks_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_call_attempts: {
+        Row: {
+          call_sid: string | null
+          campaign_id: string
+          contact_id: string
+          duration_seconds: number | null
+          ended_at: string | null
+          error: string | null
+          id: string
+          interaction_id: string | null
+          outcome: string | null
+          recording_url: string | null
+          started_at: string
+          state: string
+          summary: string | null
+        }
+        Insert: {
+          call_sid?: string | null
+          campaign_id: string
+          contact_id: string
+          duration_seconds?: number | null
+          ended_at?: string | null
+          error?: string | null
+          id?: string
+          interaction_id?: string | null
+          outcome?: string | null
+          recording_url?: string | null
+          started_at?: string
+          state?: string
+          summary?: string | null
+        }
+        Update: {
+          call_sid?: string | null
+          campaign_id?: string
+          contact_id?: string
+          duration_seconds?: number | null
+          ended_at?: string | null
+          error?: string | null
+          id?: string
+          interaction_id?: string | null
+          outcome?: string | null
+          recording_url?: string | null
+          started_at?: string
+          state?: string
+          summary?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_call_attempts_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "call_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_call_attempts_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_contacts: {
+        Row: {
+          attempts: number
+          campaign_id: string
+          created_at: string
+          do_not_contact: boolean
+          extra: Json
+          full_name: string | null
+          id: string
+          last_attempt_at: string | null
+          last_outcome: string | null
+          lead_id: string | null
+          notes: string | null
+          phone: string
+          phone_normalized: string
+          property: Json
+          result: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          campaign_id: string
+          created_at?: string
+          do_not_contact?: boolean
+          extra?: Json
+          full_name?: string | null
+          id?: string
+          last_attempt_at?: string | null
+          last_outcome?: string | null
+          lead_id?: string | null
+          notes?: string | null
+          phone: string
+          phone_normalized: string
+          property?: Json
+          result?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          campaign_id?: string
+          created_at?: string
+          do_not_contact?: boolean
+          extra?: Json
+          full_name?: string | null
+          id?: string
+          last_attempt_at?: string | null
+          last_outcome?: string | null
+          lead_id?: string | null
+          notes?: string | null
+          phone?: string
+          phone_normalized?: string
+          property?: Json
+          result?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_contacts_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "call_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_contacts_lead_id_fkey"
             columns: ["lead_id"]
             isOneToOne: false
             referencedRelation: "leads"
@@ -462,6 +660,33 @@ export type Database = {
           processed_rows?: number | null
           status?: string
           total_rows?: number | null
+        }
+        Relationships: []
+      }
+      contact_opt_outs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          phone_normalized: string
+          reason: string | null
+          source: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          phone_normalized: string
+          reason?: string | null
+          source?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          phone_normalized?: string
+          reason?: string | null
+          source?: string | null
         }
         Relationships: []
       }
@@ -1047,6 +1272,10 @@ export type Database = {
     Functions: {
       can_access_lead: {
         Args: { _lead_id: string; _user_id: string }
+        Returns: boolean
+      }
+      can_manage_campaign: {
+        Args: { _campaign_id: string; _user_id: string }
         Returns: boolean
       }
       has_role: {
