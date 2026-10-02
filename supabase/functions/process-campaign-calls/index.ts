@@ -249,16 +249,12 @@ Deno.serve(async (req) => {
         call_guidance: ctx.guidance,
       };
 
-      const callEL = (withOverride: boolean) => fetch("https://api.elevenlabs.io/v1/convai/twilio/outbound-call", {
+      const callEL = () => fetch("https://api.elevenlabs.io/v1/convai/twilio/outbound-call", {
         method: "POST",
         headers: { "xi-api-key": EL_KEY ?? "", "Content-Type": "application/json" },
         body: JSON.stringify({
           agent_id: EL_AGENT, agent_phone_number_id: EL_PHONE, to_number: to,
-          conversation_initiation_client_data: {
-            dynamic_variables,
-            ...(withOverride ? { conversation_config_override: { agent: { prompt: { prompt:
-              `{{AGENT_BASE_PROMPT}}`.replace("{{AGENT_BASE_PROMPT}}", "") } } } } : {}),
-          },
+          conversation_initiation_client_data: { dynamic_variables },
         }),
       });
 
@@ -267,7 +263,7 @@ Deno.serve(async (req) => {
       try {
         if (!EL_KEY || !EL_AGENT || !EL_PHONE) throw new Error("Calling service is not configured");
         // Campaign context is sent as dynamic variables; the agent's own prompt (Master Agent Prompt) is left unchanged.
-        const res = await callEL(false);
+        const res = await callEL();
         const text = await res.text();
         if (!res.ok) throw new Error(`Calling service error ${res.status}: ${text.slice(0, 300)}`);
         callData = JSON.parse(text);
