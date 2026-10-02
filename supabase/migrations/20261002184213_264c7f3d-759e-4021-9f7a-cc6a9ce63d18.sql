@@ -1,0 +1,2 @@
+ALTER TABLE public.campaign_contacts ADD COLUMN IF NOT EXISTS call_priority smallint NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS campaign_contacts_queue_idx ON public.campaign_contacts (campaign_id, status, call_priority);
