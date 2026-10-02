@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -25,22 +25,47 @@ const TARGETS = [
   { value: 'extra', label: 'Keep as extra info' },
   { value: 'skip', label: "Don't import" },
 ];
+const labelOf = (v: string) => TARGETS.find((t) => t.value === v)?.label ?? v;
+const isStructured = (v: string) => v !== 'extra' && v !== 'skip';
 
-const guess = (h: string) => {
-  const s = h.toLowerCase();
-  if (/phone|mobile|number|tel|contact/.test(s) && !/unit|plot/.test(s)) return 'phone';
-  if (/name|owner/.test(s)) return 'full_name';
-  if (/community|area|location/.test(s)) return 'p:community';
-  if (/project|building|tower/.test(s)) return 'p:project';
-  if (/type/.test(s)) return 'p:property_type';
-  if (/bed|br\b/.test(s)) return 'p:bedrooms';
-  if (/unit/.test(s)) return 'p:unit_number';
-  if (/plot/.test(s)) return 'p:plot_number';
-  if (/size|sq|area/.test(s)) return 'p:size';
-  if (/developer/.test(s)) return 'p:developer';
-  if (/note|comment/.test(s)) return 'p:notes';
-  return 'extra';
+// Ordered rules: first match wins. Anything unmatched defaults to "Keep as extra info".
+const RULES: [RegExp, string][] = [
+  [/(other|alt|secondary|additional|2nd|second).*(phone|mobile|number|tel)|phones$/i, 'extra'],
+  [/sub[\s_-]?type|completion|status|handover/i, 'extra'],
+  [/^(best|primary|main)?[\s_-]?(phone|mobile|tel|telephone|contact[\s_-]?number|phone[\s_-]?number|mobile[\s_-]?number)$/i, 'phone'],
+  [/^(owner|owner[\s_-]?name|name|full[\s_-]?name|client|client[\s_-]?name|contact[\s_-]?name)$/i, 'full_name'],
+  [/^unit([\s_-]?(no|number|#))?$/i, 'p:unit_number'],
+  [/plot/i, 'p:plot_number'],
+  [/project|cluster|building|tower/i, 'p:project'],
+  [/community|^area$|location|master[\s_-]?plan/i, 'p:community'],
+  [/^(property[\s_-]?type|type|unit[\s_-]?type)$/i, 'p:property_type'],
+  [/bed|^br$/i, 'p:bedrooms'],
+  [/size|sq[\s_.-]?f|sqm|built[\s_-]?up/i, 'p:size'],
+  [/developer/i, 'p:developer'],
+  [/note|comment|remark/i, 'p:notes'],
+];
+
+// Suggest mappings; a structured field is never given to two columns.
+const autoMap = (hs: string[]) => {
+  const used = new Set<string>();
+  const out: Record<string, string> = {};
+  // Prefer an explicit "Best/Primary phone" column for the number Adam calls.
+  const best = hs.find((h) => /^(best|primary|main)[\s_-]?(phone|mobile|number)/i.test(h.trim()));
+  if (best) { out[best] = 'phone'; used.add('phone'); }
+  for (const h of hs) {
+    if (out[h]) continue;
+    const hit = RULES.find(([re]) => re.test(h.trim()))?.[1] ?? 'extra';
+    if (isStructured(hit) && used.has(hit)) { out[h] = 'extra'; continue; }
+    out[h] = hit; if (isStructured(hit)) used.add(hit);
+  }
+  return out;
 };
+
+// Take only the first number if a cell holds several ("050… / 055…").
+const firstNumber = (v: string) => v.split(/[\/,;|\n]| or /i)[0].trim();
+
+type Rec = { campaign_id: string; full_name?: string; phone?: string; phone_normalized?: string; property: Record<string, string>; extra: Record<string, string> };
+type Problem = { row: number; reason: string };
 
 interface Props { open: boolean; onOpenChange: (o: boolean) => void; campaignId: string; onDone: () => void }
 
@@ -48,10 +73,12 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
   const [map, setMap] = useState<Record<string, string>>({});
+  const [step, setStep] = useState<'pick' | 'map' | 'review' | 'done'>('pick');
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ added: number; problems: { row: number; reason: string }[] } | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState<{ added: number; already: number; problems: Problem[] } | null>(null);
 
-  const reset = () => { setRows([]); setHeaders([]); setMap({}); setResult(null); };
+  const reset = () => { setRows([]); setHeaders([]); setMap({}); setResult(null); setStep('pick'); setProgress(0); };
 
   const onFile = async (file: File) => {
     const buf = await file.arrayBuffer();
@@ -59,84 +86,115 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
     const data = XLSX.utils.sheet_to_json<Record<string, string>>(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
     if (!data.length) return toast.error('That file has no rows');
     const hs = Object.keys(data[0]);
-    setRows(data); setHeaders(hs);
-    setMap(Object.fromEntries(hs.map((h) => [h, guess(h)])));
+    setRows(data); setHeaders(hs); setMap(autoMap(hs)); setStep('map');
   };
 
-  const doImport = async () => {
-    if (!Object.values(map).includes('phone')) return toast.error('Please choose which column is the phone number');
-    setBusy(true);
-    const problems: { row: number; reason: string }[] = [];
-    const seen = new Set<string>();
-    const records: any[] = [];
+  const setTarget = (h: string, v: string) => {
+    const next = { ...map, [h]: v };
+    if (isStructured(v)) {
+      for (const other of headers) {
+        if (other !== h && next[other] === v) {
+          next[other] = 'extra';
+          toast.info(`"${other}" was moved to Keep as extra info — only one column can be ${labelOf(v)}.`);
+        }
+      }
+    }
+    setMap(next);
+  };
+
+  // Build the records and a summary without saving anything.
+  const analysis = useMemo(() => {
+    if (step !== 'review' && step !== 'done') return null;
+    const missing: Problem[] = [], invalid: Problem[] = [];
+    const byPhone = new Map<string, Rec>();
+    let dupes = 0, mergedProps = 0;
     rows.forEach((r, i) => {
-      const rec: any = { campaign_id: campaignId, property: {}, extra: {} };
+      const rec: Rec = { campaign_id: campaignId, property: {}, extra: {} };
       for (const h of headers) {
         const t = map[h]; const v = String(r[h] ?? '').trim();
         if (!v || t === 'skip') continue;
-        if (t === 'full_name' || t === 'phone') rec[t] = v;
+        if (t === 'full_name') rec.full_name = v;
+        else if (t === 'phone') rec.phone = firstNumber(v);
         else if (t.startsWith('p:')) rec.property[t.slice(2)] = v;
         else rec.extra[h] = v;
       }
-      const n = normalizePhone(rec.phone ?? '');
-      if (!rec.phone) return problems.push({ row: i + 2, reason: 'Missing phone number' });
-      if (n.length < 7 || n.length > 15) return problems.push({ row: i + 2, reason: 'Phone number looks wrong' });
-      if (seen.has(n)) return problems.push({ row: i + 2, reason: 'Same number appears twice in file' });
-      seen.add(n);
+      if (!rec.phone) return missing.push({ row: i + 2, reason: 'Missing phone number' });
+      if (/e\+?\d/i.test(rec.phone)) return invalid.push({ row: i + 2, reason: `Phone looks damaged by Excel (${rec.phone})` });
+      const n = normalizePhone(rec.phone);
+      if (n.length < 9 || n.length > 15) return invalid.push({ row: i + 2, reason: `Phone number looks wrong (${rec.phone})` });
       rec.phone_normalized = n;
-      records.push(rec);
+      const first = byPhone.get(n);
+      if (!first) { byPhone.set(n, rec); return; }
+      // Same number again: keep one contact, but attach this row's property so Adam knows about it.
+      dupes++;
+      const summary = [rec.full_name && rec.full_name !== first.full_name ? `owner ${rec.full_name}` : '',
+        ...Object.entries(rec.property).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`),
+        ...Object.entries(rec.extra).map(([k, v]) => `${k} ${v}`)].filter(Boolean).join(', ');
+      if (summary) {
+        mergedProps++;
+        const prev = first.property.other_properties;
+        first.property.other_properties = prev ? `${prev} | ${summary}` : summary;
+      }
     });
+    const cols = (f: (v: string) => boolean) => headers.filter((h) => f(map[h]));
+    return {
+      records: [...byPhone.values()], missing, invalid, dupes, mergedProps,
+      structured: cols(isStructured), extra: cols((v) => v === 'extra'), skipped: cols((v) => v === 'skip'),
+    };
+  }, [step, rows, headers, map, campaignId]);
 
-    let added = 0;
-    for (let i = 0; i < records.length; i += 500) {
-      const chunk = records.slice(i, i + 500);
-      const { data, error } = await supabase.from('campaign_contacts')
-        .upsert(chunk, { onConflict: 'campaign_id,phone_normalized', ignoreDuplicates: true }).select('id');
-      if (error) { toast.error(error.message); break; }
-      added += data?.length ?? 0;
-    }
-    const already = records.length - added;
-    if (already > 0) problems.push({ row: 0, reason: `${already} number(s) were already in this campaign` });
-    setResult({ added, problems });
-    setBusy(false);
-    onDone();
+  const goReview = () => {
+    if (!Object.values(map).includes('phone')) return toast.error('Please choose which column is the phone number');
+    setStep('review');
   };
 
+  const doImport = async () => {
+    if (!analysis) return;
+    setBusy(true);
+    const { records } = analysis;
+    let added = 0; let failed = false;
+    for (let i = 0; i < records.length; i += 500) {
+      const { data, error } = await supabase.from('campaign_contacts')
+        .upsert(records.slice(i, i + 500) as never, { onConflict: 'campaign_id,phone_normalized', ignoreDuplicates: true }).select('id');
+      if (error) { toast.error(error.message); failed = true; break; }
+      added += data?.length ?? 0;
+      setProgress(Math.min(records.length, i + 500));
+    }
+    const problems = [...analysis.missing, ...analysis.invalid].sort((a, b) => a.row - b.row);
+    setResult({ added, already: failed ? 0 : records.length - added, problems });
+    setBusy(false); setStep('done'); onDone();
+  };
+
+  const Stat = ({ n, label, tone }: { n: number; label: string; tone?: string }) => (
+    <div className="rounded-lg border p-3"><div className={`text-2xl font-semibold ${tone ?? ''}`}>{n.toLocaleString()}</div><div className="text-xs text-muted-foreground">{label}</div></div>
+  );
+
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (busy) return; if (!o) reset(); onOpenChange(o); }}>
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Upload contact list</DialogTitle></DialogHeader>
 
-        {result ? (
-          <div className="space-y-3">
-            <p className="text-lg font-medium">{result.added} contacts added to this campaign</p>
-            {result.problems.length > 0 && (
-              <ScrollArea className="max-h-64 rounded border p-3 text-sm">
-                {result.problems.map((p, i) => (
-                  <div key={i}>{p.row ? `Row ${p.row}: ` : ''}{p.reason}</div>
-                ))}
-              </ScrollArea>
-            )}
-          </div>
-        ) : !rows.length ? (
+        {step === 'pick' && (
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-10 text-center hover:bg-muted">
             <Upload className="h-8 w-8 text-muted-foreground" />
             <span className="font-medium">Choose a CSV or Excel file</span>
-            <span className="text-xs text-muted-foreground">Only the phone number is required. Campaign details don't need repeating on each row.</span>
+            <span className="text-xs text-muted-foreground">Only the phone number is required. These contacts stay in this campaign — they are not added to Leads.</span>
             <input type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           </label>
-        ) : (
+        )}
+
+        {step === 'map' && (
           <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">{rows.length} rows found. Match each column:</p>
+            <p className="text-sm text-muted-foreground">{rows.length.toLocaleString()} rows found. Match each column — "Keep as extra info" saves the column name and value so Adam can use it on the call.</p>
             <ScrollArea className="max-h-[50vh] pr-3">
               <div className="space-y-2">
                 {headers.map((h) => (
                   <div key={h} className="grid grid-cols-2 items-center gap-3">
-                    <div>
+                    <div className="min-w-0">
                       <Label className="font-medium">{h}</Label>
                       <div className="truncate text-xs text-muted-foreground">e.g. {rows[0][h] || '—'}</div>
                     </div>
-                    <Select value={map[h]} onValueChange={(v) => setMap({ ...map, [h]: v })}>
+                    <Select value={map[h]} onValueChange={(v) => setTarget(h, v)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>{TARGETS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}</SelectContent>
                     </Select>
@@ -147,15 +205,57 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
           </div>
         )}
 
+        {step === 'review' && analysis && (
+          <ScrollArea className="max-h-[60vh] pr-3">
+            <div className="space-y-4">
+              <p className="text-lg font-medium">{rows.length.toLocaleString()} rows found — nothing has been saved yet</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Stat n={analysis.records.length} label="Contacts to import" tone="text-primary" />
+                <Stat n={analysis.missing.length} label="Missing phone (skipped)" />
+                <Stat n={analysis.dupes} label="Repeated numbers (merged)" />
+                <Stat n={analysis.invalid.length} label="Unusable phone (skipped)" tone={analysis.invalid.length ? 'text-destructive' : ''} />
+              </div>
+              {analysis.mergedProps > 0 && (
+                <p className="text-sm text-muted-foreground">{analysis.mergedProps.toLocaleString()} repeated rows had different property details. They are kept on the owner's single contact under "other properties", so Adam knows about all of them.</p>
+              )}
+              <div className="space-y-2 text-sm">
+                <div><span className="font-medium">Mapped fields: </span>{analysis.structured.map((h) => `${h} → ${labelOf(map[h])}`).join(' · ') || '—'}</div>
+                <div><span className="font-medium">Kept as extra info: </span>{analysis.extra.join(' · ') || '—'}</div>
+                <div><span className="font-medium">Not imported: </span>{analysis.skipped.join(' · ') || '—'}</div>
+              </div>
+              {(analysis.missing.length + analysis.invalid.length) > 0 && (
+                <div className="rounded border p-3 text-xs text-muted-foreground">
+                  {[...analysis.invalid, ...analysis.missing].slice(0, 50).map((p, i) => <div key={i}>Row {p.row}: {p.reason}</div>)}
+                  {analysis.missing.length + analysis.invalid.length > 50 && <div>…and {(analysis.missing.length + analysis.invalid.length - 50).toLocaleString()} more</div>}
+                </div>
+              )}
+              {busy && <p className="text-sm">Saving {progress.toLocaleString()} of {analysis.records.length.toLocaleString()}…</p>}
+            </div>
+          </ScrollArea>
+        )}
+
+        {step === 'done' && result && (
+          <div className="space-y-3">
+            <p className="text-lg font-medium">{result.added.toLocaleString()} contacts added to this campaign</p>
+            {result.already > 0 && <p className="text-sm text-muted-foreground">{result.already.toLocaleString()} number(s) were already in this campaign and were left as they were.</p>}
+            {result.problems.length > 0 && (
+              <ScrollArea className="max-h-64 rounded border p-3 text-sm">
+                {result.problems.map((p, i) => <div key={i}>Row {p.row}: {p.reason}</div>)}
+              </ScrollArea>
+            )}
+          </div>
+        )}
+
         <DialogFooter>
-          {result ? (
-            <Button onClick={() => { reset(); onOpenChange(false); }}>Done</Button>
-          ) : rows.length > 0 && (
-            <>
-              <Button variant="outline" onClick={reset}>Choose another file</Button>
-              <Button onClick={doImport} disabled={busy}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Add contacts</Button>
-            </>
-          )}
+          {step === 'done' && <Button onClick={() => { reset(); onOpenChange(false); }}>Done</Button>}
+          {step === 'map' && (<>
+            <Button variant="outline" onClick={reset}>Choose another file</Button>
+            <Button onClick={goReview}>Review import</Button>
+          </>)}
+          {step === 'review' && (<>
+            <Button variant="outline" onClick={() => setStep('map')} disabled={busy}>Back to mapping</Button>
+            <Button onClick={doImport} disabled={busy || !analysis?.records.length}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Add {analysis?.records.length.toLocaleString()} contacts</Button>
+          </>)}
         </DialogFooter>
       </DialogContent>
     </Dialog>
