@@ -23,7 +23,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { mockUsers } from '@/data/mockData';
 import { LeadStatus, LeadTemperature, CallOutcome, Activity, Lead } from '@/types/crm';
-import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2, Mail } from 'lucide-react';
+import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2, Mail, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
