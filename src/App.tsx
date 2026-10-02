@@ -21,6 +21,8 @@ import AdminUsers from "./pages/AdminUsers";
 import AIHub from "./pages/AIHub";
 import Mailbox from "./pages/Mailbox";
 import EmailCampaigns from "./pages/EmailCampaigns";
+import AICalling from "./pages/AICalling";
+import AICallingCampaign from "./pages/AICallingCampaign";
 import NotFound from "./pages/NotFound";
 import WhatsAppBulk from "./pages/WhatsAppBulk";
 
@@ -50,6 +52,8 @@ const App = () => (
             <Route path="/ai" element={<ProtectedRoute><AIHub /></ProtectedRoute>} />
             <Route path="/mailbox" element={<ProtectedRoute><Mailbox /></ProtectedRoute>} />
             <Route path="/campaigns" element={<ProtectedRoute><EmailCampaigns /></ProtectedRoute>} />
+            <Route path="/ai-calling" element={<ProtectedRoute><AICalling /></ProtectedRoute>} />
+            <Route path="/ai-calling/:id" element={<ProtectedRoute><AICallingCampaign /></ProtectedRoute>} />
             <Route path="/docs" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="/whatsapp-bulk" element={<ProtectedRoute><WhatsAppBulk /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />

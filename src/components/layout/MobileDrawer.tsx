@@ -13,6 +13,7 @@ import {
   X,
   Crown,
 } from 'lucide-react';
+import { PhoneCall } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useAuth } from '@/hooks/useAuth';
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui/drawer';
 
 const menuItems = [
+  { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
   { name: 'Team', href: '/users', icon: Users },
   { name: 'Properties', href: '/properties', icon: Building2 },
   { name: 'Brochures', href: '/brochures', icon: FileText },
