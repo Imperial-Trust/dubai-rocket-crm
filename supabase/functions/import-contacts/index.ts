@@ -128,6 +128,7 @@ serve(async (req: Request) => {
           .from("leads")
           .select("id")
           .eq("phone", lead.phone)
+          .limit(1)
           .maybeSingle();
 
         if (existing) {
