@@ -175,11 +175,15 @@ const AdminUsers = () => {
         throw new Error(data.error);
       }
 
-      // Show temp password dialog
-      setTempPassword(data.temp_password);
-      setCreatedUserEmail(formEmail);
       setCreateDialogOpen(false);
-      setTempPasswordDialogOpen(true);
+      if (data.invitation_sent || !data.temp_password) {
+        toast({ title: 'User created', description: 'Login details were emailed to their personal address.' });
+      } else {
+        // No invitation email went out — show the temp password once
+        setTempPassword(data.temp_password);
+        setCreatedUserEmail(formEmail);
+        setTempPasswordDialogOpen(true);
+      }
       
       // Reset form
       setFormFullName('');
