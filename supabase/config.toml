@@ -77,3 +77,9 @@ verify_jwt = false
 
 [functions.process-campaign-calls]
 verify_jwt = false
+
+[functions.openai-sip-webhook]
+verify_jwt = false
+
+[functions.openai-call-status]
+verify_jwt = false

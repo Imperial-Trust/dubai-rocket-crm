@@ -1,0 +1,168 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  buildInstructions, getOpenAIKey, OPENAI_REALTIME_MODEL, OPENAI_REALTIME_VOICE, submitCallResultTool,
+} from "../_shared/openai-realtime.ts";
+import { endCallTool, verifyOpenAIWebhook } from "../_shared/ai-calling-openai.ts";
+
+// OpenAI calls this when a Twilio-dialled AI Calling call reaches sip.api.openai.com
+// (event: realtime.call.incoming). We accept it with Adam's Master Agent Prompt + the
+// campaign/contact context, then hold a server-side "sideband" connection to start the
+// greeting, capture the transcript and handle submit_call_result / end_call.
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+const OA = "https://api.openai.com/v1/realtime/calls";
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const body = await req.text();
+  if (!(await verifyOpenAIWebhook(req, body))) return new Response("Unauthorized", { status: 401 });
+
+  const event = JSON.parse(body);
+  if (event?.type !== "realtime.call.incoming") return new Response("ignored", { status: 200 });
+
+  const callId: string = event.data?.call_id;
+  const headers: { name: string; value: string }[] = event.data?.sip_headers ?? [];
+  const interactionId = headers.find((h) => h.name?.toLowerCase() === "x-interaction-id")?.value;
+  const key = getOpenAIKey();
+  const auth = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: inter } = interactionId
+    ? await admin.from("ai_channel_interactions").select("id, lead_id, status, metadata").eq("id", interactionId).maybeSingle()
+    : { data: null };
+
+  // Only accept calls this CRM placed for an AI Calling campaign.
+  if (!inter || !inter.metadata?.campaign_contact_id || !["pending", "in_progress"].includes(inter.status)) {
+    await fetch(`${OA}/${callId}/reject`, { method: "POST", headers: auth, body: JSON.stringify({ status_code: 603 }) });
+    return new Response("rejected", { status: 200 });
+  }
+
+  const m = inter.metadata;
+  const instructions = buildInstructions({
+    owner: { name: m.lead_name ?? null, phone: m.to_number ?? null },
+    extra: {
+      campaign_brief: m.campaign_brief ?? null,
+      contact_info: m.contact_info ?? null,
+      call_guidance: m.call_guidance ?? null,
+    },
+  }) + `\n\nWhen the conversation is finished: call submit_call_result, say goodbye, then call end_call.`;
+
+  const accept = await fetch(`${OA}/${callId}/accept`, {
+    method: "POST", headers: auth,
+    body: JSON.stringify({
+      type: "realtime",
+      model: OPENAI_REALTIME_MODEL,
+      instructions,
+      audio: {
+        input: { transcription: { model: "gpt-4o-transcribe" } },
+        output: { voice: OPENAI_REALTIME_VOICE },
+      },
+      tools: [submitCallResultTool, endCallTool],
+      tool_choice: "auto",
+    }),
+  });
+  if (!accept.ok) {
+    const t = await accept.text();
+    console.error("openai accept failed", accept.status, t.slice(0, 300));
+    await admin.from("ai_channel_interactions").update({ metadata: { ...m, openai_error: `accept ${accept.status}` } }).eq("id", inter.id);
+    return new Response("accept failed", { status: 200 });
+  }
+
+  await admin.from("ai_channel_interactions").update({
+    status: "in_progress", metadata: { ...m, openai_call_id: callId },
+  }).eq("id", inter.id);
+
+  EdgeRuntime.waitUntil(runSideband(admin, key, callId, inter));
+  return new Response("accepted", { status: 200 });
+});
+
+async function runSideband(admin: any, key: string, callId: string, inter: any) {
+  const transcript: string[] = [];
+  let lastSaved = 0;
+  const save = async () => {
+    if (transcript.length === lastSaved) return;
+    lastSaved = transcript.length;
+    await admin.from("ai_channel_interactions").update({ transcript: transcript.join("\n") }).eq("id", inter.id);
+  };
+
+  await new Promise<void>((resolve) => {
+    const ws = new WebSocket(`wss://api.openai.com/v1/realtime?call_id=${callId}`,
+      ["realtime", `openai-insecure-api-key.${key}`]);
+    const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
+
+    ws.onopen = () => send({ type: "response.create" }); // Adam opens the call
+    ws.onerror = (e) => console.error("sideband error", (e as ErrorEvent).message ?? "");
+    ws.onclose = () => resolve();
+    ws.onmessage = async (msg) => {
+      let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
+      if (ev.type === "conversation.item.input_audio_transcription.completed" && ev.transcript) {
+        transcript.push(`Owner: ${ev.transcript.trim()}`);
+        if (transcript.length - lastSaved >= 4) save();
+      } else if (ev.type === "response.output_audio_transcript.done" && ev.transcript) {
+        transcript.push(`Adam: ${ev.transcript.trim()}`);
+        if (transcript.length - lastSaved >= 4) save();
+      } else if (ev.type === "response.function_call_arguments.done") {
+        let output = { ok: true };
+        if (ev.name === "submit_call_result") {
+          try { await saveResult(admin, callId, inter, JSON.parse(ev.arguments || "{}")); }
+          catch (e) { console.error("saveResult failed", e instanceof Error ? e.message : ""); output = { ok: false }; }
+          send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(output) } });
+          send({ type: "response.create" });
+        } else if (ev.name === "end_call") {
+          send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: "{\"ok\":true}" } });
+          setTimeout(() => {
+            fetch(`https://api.openai.com/v1/realtime/calls/${callId}/hangup`, {
+              method: "POST", headers: { Authorization: `Bearer ${key}` },
+            }).catch(() => {});
+          }, 2500);
+        }
+      }
+    };
+  });
+  await save();
+}
+
+async function saveResult(admin: any, callId: string, inter: any, r: any) {
+  const m = inter.metadata ?? {};
+  await admin.from("ai_call_results").insert({
+    lead_id: inter.lead_id ?? null,
+    interaction_id: inter.id,
+    openai_session_id: callId,
+    lead_temperature: r.lead_temperature ?? null,
+    urgency: r.urgency ?? null,
+    sentiment: r.sentiment ?? null,
+    asking_price: typeof r.asking_price === "number" ? r.asking_price : null,
+    seller_motivation: r.seller_motivation ?? null,
+    existing_offers: r.existing_offers ?? null,
+    objections: Array.isArray(r.objections) ? r.objections : [],
+    next_action: r.next_action ?? null,
+    next_action_at: r.next_action_at ?? null,
+    human_handoff_required: !!r.human_handoff_required,
+    human_handoff_reason: r.human_handoff_reason ?? null,
+    call_summary: r.call_summary ?? null,
+    do_not_contact: !!r.do_not_contact,
+    raw_result: r,
+  });
+  await admin.from("ai_channel_interactions").update({
+    summary: r.call_summary ?? null, sentiment: r.sentiment ?? null,
+  }).eq("id", inter.id);
+
+  if (r.do_not_contact) {
+    const { data: c } = await admin.from("campaign_contacts").select("phone_normalized").eq("id", m.campaign_contact_id).maybeSingle();
+    await admin.from("campaign_contacts").update({ do_not_contact: true }).eq("id", m.campaign_contact_id);
+    if (c?.phone_normalized) {
+      await admin.from("contact_opt_outs").upsert(
+        { phone_normalized: c.phone_normalized, reason: "Asked not to be contacted (AI call)", source: "ai_calling" },
+        { onConflict: "phone_normalized", ignoreDuplicates: true },
+      );
+    }
+    if (inter.lead_id) await admin.from("leads").update({ do_not_contact: true }).eq("id", inter.lead_id);
+  }
+  if (inter.lead_id) {
+    await admin.from("leads").update({ last_ai_contact_at: new Date().toISOString() }).eq("id", inter.lead_id);
+    await admin.from("activities").insert({
+      lead_id: inter.lead_id, type: "call", title: "🤖 AI Call Result",
+      body: r.call_summary || "AI call completed", created_by_type: "AI",
+    });
+  }
+}

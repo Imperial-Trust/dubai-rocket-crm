@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { missingAiCallingSecrets } from "../_shared/ai-calling-openai.ts";
 
 // Runs every minute (pg_cron). Starts and finishes calls for Running campaigns.
 // Compliance guardrails (calling hours, opt-outs, retries) are enforced HERE,
@@ -210,9 +211,17 @@ Deno.serve(async (req) => {
     return json({ success: true, ...summary });
   }
 
-  const EL_KEY = Deno.env.get("ELEVENLABS_API_KEY");
-  const EL_AGENT = Deno.env.get("ELEVENLABS_AGENT_ID");
-  const EL_PHONE = Deno.env.get("ELEVENLABS_PHONE_NUMBER_ID");
+  // AI Calling uses OpenAI Realtime (via Twilio -> OpenAI SIP) ONLY. No ElevenLabs fallback.
+  // If anything required is missing, no call is started and no contact is touched.
+  const missing = missingAiCallingSecrets();
+  if (missing.length) {
+    console.error("AI Calling not configured, missing:", missing.join(", "));
+    return json({ success: false, ...summary, notConfigured: missing });
+  }
+  const TW_SID = Deno.env.get("TWILIO_ACCOUNT_SID")!;
+  const TW_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN")!;
+  const TW_FROM = Deno.env.get("TWILIO_PHONE_NUMBER")!;
+  const OA_PROJECT = Deno.env.get("OPENAI_PROJECT_ID")!;
 
   const { data: campaigns } = await admin.from("call_campaigns").select("*").eq("status", "running");
 
@@ -277,41 +286,39 @@ Deno.serve(async (req) => {
       const ctx = buildContext(camp, contact, crm);
       const to = toE164(contact.phone);
 
-      const { data: inter } = await admin.from("ai_channel_interactions").insert({
-        lead_id: contact.lead_id, channel: "voice", direction: "outbound", status: "pending", ai_model: "elevenlabs-twilio",
-        metadata: { to_number: to, lead_name: contact.full_name, campaign_id: camp.id, campaign_contact_id: contact.id },
-      }).select("id").single();
-
-      const dynamic_variables = {
-        lead_name: (contact.full_name ?? "").split(" ")[0] || "there",
-        lead_full_name: contact.full_name ?? "",
-        preferred_area: contact.property?.community ?? camp.brief?.community ?? "Dubai",
-        budget: camp.brief?.budget ?? "not specified",
-        lead_id: contact.lead_id ?? "",
-        interaction_id: inter?.id ?? "",
-        campaign_name: camp.name,
-        campaign_brief: ctx.campaignBrief,
-        contact_info: ctx.contactInfo,
-        call_guidance: ctx.guidance,
+      // Context is stored server-side on the interaction; the OpenAI SIP webhook reads it
+      // and combines it with Adam's Master Agent Prompt when accepting the call.
+      const baseMeta = {
+        to_number: to, lead_name: contact.full_name, campaign_id: camp.id, campaign_contact_id: contact.id,
+        provider: "openai-realtime",
+        campaign_brief: ctx.campaignBrief, contact_info: ctx.contactInfo, call_guidance: ctx.guidance,
       };
-
-      const callEL = () => fetch("https://api.elevenlabs.io/v1/convai/twilio/outbound-call", {
-        method: "POST",
-        headers: { "xi-api-key": EL_KEY ?? "", "Content-Type": "application/json" },
-        body: JSON.stringify({
-          agent_id: EL_AGENT, agent_phone_number_id: EL_PHONE, to_number: to,
-          conversation_initiation_client_data: { dynamic_variables },
-        }),
-      });
+      const { data: inter } = await admin.from("ai_channel_interactions").insert({
+        lead_id: contact.lead_id, channel: "voice", direction: "outbound", status: "pending", ai_model: "openai-realtime-twilio",
+        metadata: baseMeta,
+      }).select("id").single();
 
       let errorMsg: string | null = null;
       let callData: any = null;
       try {
-        if (!EL_KEY || !EL_AGENT || !EL_PHONE) throw new Error("Calling service is not configured");
-        // Campaign context is sent as dynamic variables; the agent's own prompt (Master Agent Prompt) is left unchanged.
-        const res = await callEL();
+        if (!inter?.id) throw new Error("Could not create call record");
+        const sip = `sip:${OA_PROJECT}@sip.api.openai.com;transport=tls?X-Interaction-Id=${inter.id}`;
+        const twiml = `<Response><Dial answerOnBridge="true"><Sip>${sip}</Sip></Dial></Response>`;
+        const cb = `${SUPABASE_URL}/functions/v1/openai-call-status?interaction_id=${inter.id}`;
+        const form = new URLSearchParams({
+          To: to, From: TW_FROM, Twiml: twiml, Timeout: "30",
+          StatusCallback: cb, StatusCallbackMethod: "POST",
+          Record: "true", RecordingStatusCallback: cb, RecordingStatusCallbackMethod: "POST",
+        });
+        form.append("StatusCallbackEvent", "answered");
+        form.append("StatusCallbackEvent", "completed");
+        const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Calls.json`, {
+          method: "POST",
+          headers: { Authorization: "Basic " + btoa(`${TW_SID}:${TW_TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" },
+          body: form,
+        });
         const text = await res.text();
-        if (!res.ok) throw new Error(`Calling service error ${res.status}: ${text.slice(0, 300)}`);
+        if (!res.ok) throw new Error(`Twilio error ${res.status}: ${text.slice(0, 300)}`);
         callData = JSON.parse(text);
       } catch (e) {
         errorMsg = e instanceof Error ? e.message : "Unknown error";
@@ -322,7 +329,7 @@ Deno.serve(async (req) => {
           campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
           state: "done", outcome: "failed_to_start", error: errorMsg, ended_at: new Date().toISOString(),
         });
-        if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { error: errorMsg, campaign_id: camp.id, campaign_contact_id: contact.id } }).eq("id", inter.id);
+        if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
         await admin.from("campaign_contacts").update({ status: "pending", last_outcome: "failed_to_start" }).eq("id", contact.id);
         // A setup error will fail every call: pause the campaign instead of burning through the list.
         await admin.from("call_campaigns").update({ status: "paused" }).eq("id", camp.id);
@@ -330,16 +337,12 @@ Deno.serve(async (req) => {
         break;
       }
 
-      if (inter?.id) {
-        await admin.from("ai_channel_interactions").update({
-          status: "in_progress",
-          elevenlabs_conversation_id: callData.conversation_id,
-          metadata: { to_number: to, lead_name: contact.full_name, campaign_id: camp.id, campaign_contact_id: contact.id,
-            elevenlabs_conversation_id: callData.conversation_id, twilio_call_sid: callData.callSid },
-        }).eq("id", inter.id);
-      }
+      await admin.from("ai_channel_interactions").update({
+        status: "in_progress",
+        metadata: { ...baseMeta, twilio_call_sid: callData.sid },
+      }).eq("id", inter!.id);
       await admin.from("campaign_call_attempts").insert({
-        campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null, call_sid: callData.callSid ?? null,
+        campaign_id: camp.id, contact_id: contact.id, interaction_id: inter!.id, call_sid: callData.sid ?? null,
       });
       await admin.from("call_campaigns").update({ last_call_started_at: new Date().toISOString() }).eq("id", camp.id);
       summary.started++;
