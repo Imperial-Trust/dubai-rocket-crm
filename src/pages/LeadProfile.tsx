@@ -5,6 +5,8 @@ import { LeadDetailsCard } from '@/components/leads/LeadDetailsCard';
 import { LeadStatusSelector } from '@/components/leads/LeadStatusSelector';
 import { LeadTimeline } from '@/components/leads/LeadTimeline';
 import { QuickActionsBar } from '@/components/leads/QuickActionsBar';
+import { WhatsAppComposeDialog } from '@/components/leads/WhatsAppComposeDialog';
+import { WhatsAppConversation } from '@/components/leads/WhatsAppConversation';
 import { AddNoteDialog } from '@/components/leads/AddNoteDialog';
 import { LogCallDialog, CallLogData } from '@/components/leads/LogCallDialog';
 import { ScheduleCallbackDialog } from '@/components/leads/ScheduleCallbackDialog';
@@ -34,7 +36,9 @@ import { supabase } from '@/integrations/supabase/client';
 const LeadProfile = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAdmin, isManager } = useAuth();
+  const [waOpen, setWaOpen] = useState(false);
+  const [waRefresh, setWaRefresh] = useState(0);
 
   // Fetch lead from database
   const { lead, loading: leadLoading, updateLead } = useLead(id);
@@ -351,9 +355,7 @@ const LeadProfile = () => {
   };
 
   const handleWhatsApp = () => {
-    const phone = lead.phone.replace(/[^0-9]/g, '');
-    window.open(`https://wa.me/${phone}`, '_blank');
-    toast.success('Opening WhatsApp...');
+    setWaOpen(true);
   };
 
   const handleEmail = () => {
@@ -547,6 +549,7 @@ const LeadProfile = () => {
                 onCall={handleCall}
                 onAICall={handleAICall}
                 onWhatsApp={handleWhatsApp}
+                canWhatsApp={isAdmin || isManager || lead.assigned_to === user?.id}
                 onEmail={handleEmail}
                 onSendBrochure={handleSendBrochure}
                 onAddNote={() => setNoteDialogOpen(true)}
@@ -577,7 +580,7 @@ const LeadProfile = () => {
             <div className="bg-card rounded-xl border">
               <Tabs defaultValue="timeline" className="w-full">
                 <div className="px-4 pt-4 border-b">
-                  <TabsList className="grid w-full grid-cols-3">
+                  <TabsList className="grid w-full grid-cols-4">
                     <TabsTrigger value="timeline" className="gap-2">
                       <ActivityIcon className="h-4 w-4" />
                       Timeline
@@ -585,6 +588,10 @@ const LeadProfile = () => {
                     <TabsTrigger value="emails" className="gap-2">
                       <Mail className="h-4 w-4" />
                       Emails
+                    </TabsTrigger>
+                    <TabsTrigger value="whatsapp" className="gap-2">
+                      <MessageCircle className="h-4 w-4" />
+                      WhatsApp
                     </TabsTrigger>
                     <TabsTrigger value="tasks" className="gap-2">
                       <Clock className="h-4 w-4" />
@@ -616,6 +623,11 @@ const LeadProfile = () => {
                         />
                       )}
                     </div>
+                  </ScrollArea>
+                </TabsContent>
+                <TabsContent value="whatsapp" className="m-0">
+                  <ScrollArea className="h-[600px]">
+                    <div className="p-4"><WhatsAppConversation leadId={lead.id} refreshKey={waRefresh} /></div>
                   </ScrollArea>
                 </TabsContent>
                 <TabsContent value="emails" className="m-0">
@@ -736,6 +748,7 @@ const LeadProfile = () => {
         replyTo={emailReplyTo}
         forwardBody={emailForwardBody}
       />
+      <WhatsAppComposeDialog open={waOpen} onOpenChange={setWaOpen} lead={lead} onSent={() => setWaRefresh(r => r + 1)} />
     </AppLayout>
   );
 };

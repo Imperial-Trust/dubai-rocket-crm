@@ -32,6 +32,7 @@ interface QuickActionsBarProps {
   onUploadFile: () => void;
   onCreateDeal: () => void;
   onTakeOver: () => void;
+  canWhatsApp?: boolean;
   className?: string;
 }
 
@@ -48,6 +49,7 @@ export function QuickActionsBar({
   onUploadFile,
   onCreateDeal,
   onTakeOver,
+  canWhatsApp = true,
   className,
 }: QuickActionsBarProps) {
   const copyPhone = () => {
@@ -123,12 +125,13 @@ export function QuickActionsBar({
               variant="default"
               className="flex flex-col items-center gap-1 h-auto py-3 bg-accent hover:bg-accent/90"
               onClick={onWhatsApp}
+              disabled={!canWhatsApp}
             >
               <MessageCircle className="h-5 w-5" />
               <span className="text-xs">WhatsApp</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Send WhatsApp message</TooltipContent>
+          <TooltipContent>{canWhatsApp ? 'Send WhatsApp message' : 'Only the assigned sales manager can message this lead'}</TooltipContent>
         </Tooltip>
 
         <Tooltip>

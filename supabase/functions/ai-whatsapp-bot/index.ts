@@ -185,6 +185,34 @@ async function sendWhatsAppReply(to: string, message: string): Promise<boolean> 
   return response.ok;
 }
 
+async function notifyAssignedAgent(supabase: any, lead: any, text: string) {
+  try {
+    await supabase.from('activities').insert({
+      lead_id: lead.id,
+      type: 'whatsapp',
+      title: `WhatsApp reply from ${lead.full_name}`,
+      body: text.substring(0, 1000),
+      created_by_type: 'system',
+      metadata: { direction: 'inbound', notify_user: lead.assigned_to },
+    });
+    await supabase.from('leads').update({ last_activity_at: new Date().toISOString() }).eq('id', lead.id);
+    const botToken = Deno.env.get('TELEGRAM_BOT_TOKEN');
+    if (!botToken || !lead.assigned_to) return;
+    const { data: profile } = await supabase.from('profiles').select('telegram_chat_id').eq('id', lead.assigned_to).maybeSingle();
+    if (!profile?.telegram_chat_id) return;
+    await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: profile.telegram_chat_id,
+        text: `💬 WhatsApp reply from ${lead.full_name}:\n\n${text.substring(0, 500)}\n\nhttps://crm.imperialtrust.ae/leads/${lead.id}`,
+      }),
+    });
+  } catch (e) {
+    console.error('notifyAssignedAgent failed:', e);
+  }
+}
+
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -236,23 +264,21 @@ const handler = async (req: Request): Promise<Response> => {
 
       console.log(`Incoming message from ${from}: ${text}`);
 
-      // Find or create lead by phone number
-      let { data: lead, error: leadError } = await supabase
-        .from('leads')
-        .select('*')
-        .eq('phone', from)
-        .single();
-
-      if (!lead) {
-        // Also try with + prefix
-        const { data: leadWithPlus } = await supabase
-          .from('leads')
-          .select('*')
-          .eq('phone', `+${from}`)
-          .single();
-        
-        lead = leadWithPlus;
+      // Match lead by phone: exact digits, then by the last 9 digits (handles +, 00, leading 0)
+      const digits = String(from).replace(/\D/g, '');
+      let lead: any = null;
+      for (const candidate of [digits, `+${digits}`]) {
+        const { data } = await supabase.from('leads').select('*').eq('phone', candidate).limit(1).maybeSingle();
+        if (data) { lead = data; break; }
       }
+      if (!lead && digits.length >= 9) {
+        const last9 = digits.slice(-9);
+        const { data } = await supabase.from('leads').select('*').ilike('phone', `%${last9}`)
+          .order('created_at', { ascending: false }).limit(1).maybeSingle();
+        lead = data;
+      }
+      if (!lead) console.warn('Inbound WhatsApp from unknown number, no lead matched');
+      if (lead) await notifyAssignedAgent(supabase, lead, text);
 
       // Get conversation history
       let conversationHistory: any[] = [];

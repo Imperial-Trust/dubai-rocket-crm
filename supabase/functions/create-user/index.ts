@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "https://esm.sh/resend@2.0.0";
+import { requireUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,22 +19,16 @@ interface CreateUserRequest {
 
 function generateTempPassword(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const max = 256 - (256 % chars.length); // avoid modulo bias
   let password = '';
-  for (let i = 0; i < 12; i++) {
-    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  while (password.length < 12) {
+    const buf = new Uint8Array(24);
+    crypto.getRandomValues(buf);
+    for (const b of buf) {
+      if (b < max && password.length < 12) password += chars[b % chars.length];
+    }
   }
   return password;
-}
-
-function decodeJwt(token: string): { sub?: string } | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const payload = JSON.parse(atob(parts[1]));
-    return payload;
-  } catch {
-    return null;
-  }
 }
 
 Deno.serve(async (req) => {
@@ -49,24 +44,14 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Missing authorization header" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const auth = await requireUser(req, corsHeaders);
+    if (!auth.ok || !auth.userId) {
+      return auth.ok
+        ? new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } })
+        : auth.response;
     }
 
-    const token = authHeader.replace("Bearer ", "");
-    const decoded = decodeJwt(token);
-    if (!decoded?.sub) {
-      return new Response(JSON.stringify({ error: "Invalid token" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const callingUserId = decoded.sub;
+    const callingUserId = auth.userId;
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
@@ -142,6 +127,7 @@ Deno.serve(async (req) => {
       .insert({ user_id: newUser.user.id, role });
 
     // Send invitation email to personal email if provided
+    let invitationSent = false;
     if (personal_email) {
       try {
         const resendApiKey = Deno.env.get("RESEND_API_KEY");
@@ -180,7 +166,8 @@ Deno.serve(async (req) => {
               </div>
             `,
           });
-          console.log("Invitation email sent to:", personal_email);
+          invitationSent = true;
+          console.log("Invitation email sent");
         }
       } catch (emailError) {
         console.error("Failed to send invitation email:", emailError);
@@ -193,8 +180,9 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({
       success: true,
       user: { id: newUser.user.id, email: newUser.user.email, full_name },
-      temp_password: tempPassword,
-      invitation_sent: !!personal_email,
+      // Only reveal the temp password to the admin if no invitation email went out
+      ...(invitationSent ? {} : { temp_password: tempPassword }),
+      invitation_sent: invitationSent,
     }), {
       status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
