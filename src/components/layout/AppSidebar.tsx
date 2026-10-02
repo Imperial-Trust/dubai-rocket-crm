@@ -20,6 +20,7 @@ import {
   Mail,
   Megaphone,
   MessageSquareMore,
+  PhoneCall,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ const navigationItems = [
   { name: 'Fresh Leads', href: '/leads', icon: Inbox, badge: 3 },
   { name: 'Mailbox', href: '/mailbox', icon: Mail },
   { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
+  { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
   { name: 'AI Hub', href: '/ai', icon: Sparkles },
   { name: 'Team', href: '/users', icon: Users },
   { name: 'Deals', href: '/deals', icon: Handshake },

@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { toast } from 'sonner';
+import { format } from 'date-fns';
+import { ArrowLeft, Loader2, Play, Pause, Square, Upload, UserPlus, Pencil } from 'lucide-react';
+import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
+import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog';
+import { BRIEF_FIELDS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
+import { StatusBadge } from '@/components/campaigns/StatusBadge';
+
+interface Attempt { id: string; contact_id: string; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string }
+
+const resultLabel = (r: string | null) => RESULTS.find((x) => x.value === r)?.label ?? r ?? '—';
+const fmtDur = (s: number | null) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—');
+
+export default function AICallingCampaign() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [camp, setCamp] = useState<CallCampaign | null>(null);
+  const [contacts, setContacts] = useState<CampaignContact[]>([]);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [importOpen, setImportOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    const [c, ct, at] = await Promise.all([
+      supabase.from('call_campaigns').select('*').eq('id', id).maybeSingle(),
+      supabase.from('campaign_contacts').select('*').eq('campaign_id', id).order('created_at').limit(5000),
+      supabase.from('campaign_call_attempts').select('id, contact_id, outcome, duration_seconds, summary, recording_url, started_at').eq('campaign_id', id).order('started_at', { ascending: false }).limit(5000),
+    ]);
+    setCamp(c.data as unknown as CallCampaign);
+    setContacts((ct.data ?? []) as unknown as CampaignContact[]);
+    setAttempts((at.data ?? []) as Attempt[]);
+    setLoading(false);
+  }, [id]);
+
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+
+  const lastAttempt = useMemo(() => {
+    const m = new Map<string, Attempt>();
+    attempts.forEach((a) => { if (!m.has(a.contact_id)) m.set(a.contact_id, a); });
+    return m;
+  }, [attempts]);
+
+  const stats = useMemo(() => {
+    const called = contacts.filter((c) => c.attempts > 0).length;
+    const answered = contacts.filter((c) => c.last_outcome === 'answered').length;
+    const conversations = attempts.filter((a) => (a.duration_seconds ?? 0) >= 30).length;
+    const by = (r: string) => contacts.filter((c) => c.result === r).length;
+    const secs = attempts.reduce((s, a) => s + (a.duration_seconds ?? 0), 0);
+    return [
+      ['Total Contacts', contacts.length], ['Called', called], ['Answered', answered], ['Conversations', conversations],
+      ['Interested', by('interested')], ['Not Interested', by('not_interested')], ['Follow Up', by('follow_up')],
+      ['Leads Created', contacts.filter((c) => c.lead_id).length],
+      ['Remaining Contacts', contacts.filter((c) => ['pending', 'calling'].includes(c.status)).length],
+      ['Total Call Minutes', Math.round(secs / 60)],
+    ] as [string, number][];
+  }, [contacts, attempts]);
+
+  const setStatus = async (status: string) => {
+    if (!camp) return;
+    if (status === 'running' && !contacts.some((c) => c.status === 'pending')) { toast.error('Upload contacts before starting.'); return; }
+    setBusy(status);
+    const patch: Record<string, unknown> = { status };
+    if (status === 'running' && !(camp as any).started_at) patch.started_at = new Date().toISOString();
+    if (status === 'completed') patch.completed_at = new Date().toISOString();
+    const { error } = await supabase.from('call_campaigns').update(patch as never).eq('id', camp.id);
+    setBusy(null);
+    if (error) toast.error(error.message); else { toast.success(`Campaign ${status === 'completed' ? 'stopped' : status}`); load(); }
+  };
+
+  const addToLeads = async (c: CampaignContact) => {
+    if (!camp || !user) return;
+    setBusy(c.id);
+    const a = lastAttempt.get(c.id);
+    const prop = Object.entries(c.property ?? {}).filter(([, v]) => v).map(([k, v]) => `• ${k}: ${v}`).join('\n');
+    const notes = [
+      `From AI Calling campaign: ${camp.name} (${purposeLabel(camp.purpose, camp.purpose_custom)})`,
+      prop && `Property:\n${prop}`,
+      c.result && `Result: ${resultLabel(c.result)}`,
+      a?.summary && `Adam's call summary: ${a.summary}`,
+      c.notes && `Notes: ${c.notes}`,
+    ].filter(Boolean).join('\n\n');
+    const { data: lead, error } = await supabase.from('leads').insert({
+      full_name: c.full_name || c.phone, phone: c.phone_normalized ? `+${c.phone_normalized}` : c.phone,
+      source: 'Other', source_campaign: `AI Calling: ${camp.name}`, status: 'New', lead_notes: notes,
+      preferred_area: c.property?.community || camp.brief?.community || null, created_by: user.id, assigned_to: null,
+    } as never).select('id').single();
+    if (error || !lead) { setBusy(null); toast.error(error?.message ?? 'Could not create lead'); return; }
+    await supabase.from('campaign_contacts').update({ lead_id: (lead as any).id } as never).eq('id', c.id);
+    setBusy(null);
+    toast.success('Added to Fresh Leads');
+    load();
+  };
+
+  if (loading) return <AppLayout><div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin" /></div></AppLayout>;
+  if (!camp) return <AppLayout><div className="p-6">Campaign not found.</div></AppLayout>;
+
+  return (
+    <AppLayout>
+      <div className="space-y-5 p-4 md:p-6">
+        <Button variant="ghost" size="sm" onClick={() => navigate('/ai-calling')}><ArrowLeft className="mr-1 h-4 w-4" />AI Calling</Button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2"><h1 className="text-2xl font-semibold">{camp.name}</h1><StatusBadge status={camp.status} /></div>
+            <p className="text-sm text-muted-foreground">{purposeLabel(camp.purpose, camp.purpose_custom)}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {camp.status === 'draft' && <Button onClick={() => setStatus('running')} disabled={!!busy}><Play className="mr-1 h-4 w-4" />Start Calling</Button>}
+            {camp.status === 'running' && <Button variant="outline" onClick={() => setStatus('paused')} disabled={!!busy}><Pause className="mr-1 h-4 w-4" />Pause</Button>}
+            {camp.status === 'paused' && <Button onClick={() => setStatus('running')} disabled={!!busy}><Play className="mr-1 h-4 w-4" />Resume</Button>}
+            {['running', 'paused'].includes(camp.status) && <Button variant="destructive" onClick={() => setStatus('completed')} disabled={!!busy}><Square className="mr-1 h-4 w-4" />Stop</Button>}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time. Opted-out and do-not-contact numbers are skipped automatically.</p>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {stats.map(([label, v]) => (
+            <Card key={label}><CardContent className="p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-semibold">{v}</p></CardContent></Card>
+          ))}
+        </div>
+
+        <Tabs defaultValue="contacts">
+          <TabsList><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
+
+          <TabsContent value="contacts" className="space-y-3">
+            <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
+            <Card><div className="overflow-x-auto"><Table>
+              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Phone</TableHead><TableHead>Property</TableHead><TableHead>Status</TableHead><TableHead>Result</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead /></TableRow></TableHeader>
+              <TableBody>
+                {contacts.length === 0 && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">No contacts yet. Upload a spreadsheet to begin.</TableCell></TableRow>}
+                {contacts.map((c) => { const a = lastAttempt.get(c.id); return (
+                  <TableRow key={c.id}>
+                    <TableCell className="font-medium">{c.full_name || '—'}</TableCell>
+                    <TableCell>{c.phone}</TableCell>
+                    <TableCell className="max-w-[180px] truncate text-xs">{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}</TableCell>
+                    <TableCell><Badge variant="outline" className="capitalize">{c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
+                    <TableCell>{resultLabel(c.result)}</TableCell>
+                    <TableCell>{fmtDur(a?.duration_seconds ?? null)}</TableCell>
+                    <TableCell className="max-w-[260px] text-xs text-muted-foreground">{a?.summary || c.notes || '—'}</TableCell>
+                    <TableCell>{c.lead_id
+                      ? <Button size="sm" variant="ghost" onClick={() => navigate(`/leads/${c.lead_id}`)}>View Lead</Button>
+                      : <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => addToLeads(c)}><UserPlus className="mr-1 h-3 w-3" />Add to Leads</Button>}</TableCell>
+                  </TableRow>); })}
+              </TableBody>
+            </Table></div></Card>
+          </TabsContent>
+
+          <TabsContent value="results">
+            <Card><div className="overflow-x-auto"><Table>
+              <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Contact</TableHead><TableHead>Outcome</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead>Recording</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {attempts.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No calls yet.</TableCell></TableRow>}
+                {attempts.map((a) => { const c = contacts.find((x) => x.id === a.contact_id); return (
+                  <TableRow key={a.id}>
+                    <TableCell className="whitespace-nowrap text-xs">{format(new Date(a.started_at), 'dd MMM yyyy, HH:mm')}</TableCell>
+                    <TableCell>{c?.full_name || c?.phone || '—'}</TableCell>
+                    <TableCell className="capitalize">{(a.outcome ?? 'in progress').replace(/_/g, ' ')}</TableCell>
+                    <TableCell>{fmtDur(a.duration_seconds)}</TableCell>
+                    <TableCell className="max-w-[320px] text-xs text-muted-foreground">{a.summary || '—'}</TableCell>
+                    <TableCell>{a.recording_url ? <a className="text-primary underline" href={a.recording_url} target="_blank" rel="noreferrer">Listen</a> : '—'}</TableCell>
+                  </TableRow>); })}
+              </TableBody>
+            </Table></div></Card>
+          </TabsContent>
+
+          <TabsContent value="details">
+            <Card><CardContent className="space-y-3 p-4">
+              <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}><Pencil className="mr-1 h-3 w-3" />Edit</Button>
+              {BRIEF_FIELDS[camp.purpose]?.map((f) => camp.brief?.[f.key] ? (
+                <div key={f.key}><p className="text-xs text-muted-foreground">{f.label}</p><p className="whitespace-pre-wrap text-sm">{camp.brief[f.key]}</p></div>
+              ) : null)}
+              <div className="grid grid-cols-2 gap-3 pt-2 text-sm sm:grid-cols-3">
+                <div><p className="text-xs text-muted-foreground">Calls at the same time</p>{camp.concurrency}</div>
+                <div><p className="text-xs text-muted-foreground">Wait between calls</p>{camp.wait_seconds}s</div>
+                <div><p className="text-xs text-muted-foreground">Start wrapping up after</p>{Math.round(camp.wrapup_seconds / 60)} min</div>
+              </div>
+            </CardContent></Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+      <ContactImportDialog open={importOpen} onOpenChange={setImportOpen} campaignId={camp.id} onDone={load} />
+      <CampaignFormDialog open={editOpen} onOpenChange={setEditOpen} campaign={camp} onSaved={() => load()} />
+    </AppLayout>
+  );
+}
