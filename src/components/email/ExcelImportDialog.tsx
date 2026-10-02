@@ -27,6 +27,7 @@ const LEAD_FIELDS = [
   { value: 'email', label: 'Email' },
   { value: 'nationality', label: 'Nationality' },
   { value: 'language', label: 'Language' },
+  { value: 'budget', label: 'Budget' },
   { value: 'budget_min', label: 'Budget Min' },
   { value: 'budget_max', label: 'Budget Max' },
   { value: 'purpose', label: 'Purpose' },
@@ -35,6 +36,7 @@ const LEAD_FIELDS = [
   { value: 'lead_notes', label: 'Notes' },
   { value: 'source', label: 'Source' },
   { value: 'tags', label: 'Tags (comma-separated)' },
+  { value: 'custom_note', label: 'Custom field (saved in notes)' },
 ];
 
 // Auto-detect column mapping
@@ -47,7 +49,8 @@ function autoDetectMapping(headers: string[]): Record<string, string> {
     nationality: /^(nationality|country|nation)$/i,
     language: /^(language|lang|preferred[\s_-]?language)$/i,
     budget_min: /^(budget[\s_-]?min|min[\s_-]?budget|minimum[\s_-]?budget)$/i,
-    budget_max: /^(budget[\s_-]?max|max[\s_-]?budget|maximum[\s_-]?budget|budget)$/i,
+    budget_max: /^(budget[\s_-]?max|max[\s_-]?budget|maximum[\s_-]?budget)$/i,
+    budget: /^(budget|price|budget[\s_-]?aed)$/i,
     purpose: /^(purpose|type|investment[\s_-]?type)$/i,
     preferred_area: /^(area|preferred[\s_-]?area|location|preferred[\s_-]?location)$/i,
     preferred_unit_type: /^(unit[\s_-]?type|property[\s_-]?type|type[\s_-]?of[\s_-]?unit)$/i,
@@ -75,7 +78,7 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [fileName, setFileName] = useState('');
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<{ newLeads: number; duplicates: number; errors: number } | null>(null);
+  const [result, setResult] = useState<{ newLeads: number; duplicates: number; errors: number; errorLog?: { row: number; error: string }[] } | null>(null);
 
   const handleFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -177,7 +180,7 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
       const { data: response, error } = await supabase.functions.invoke('import-contacts', {
         body: {
           rows,
-          columnMapping: mapping,
+          columnMapping: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v && v !== 'skip')),
           importId: (importRecord as any).id,
           action: 'save_as_leads',
         },
@@ -188,7 +191,7 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
       setResult(response);
       setStep('done');
       onImportComplete?.(response);
-      toast.success(`Import complete: ${response.newLeads} new leads created`);
+      toast.success(`${response.newLeads} leads imported successfully`);
     } catch (err) {
       console.error('Import error:', err);
       toast.error('Import failed. Please try again.');
@@ -235,9 +238,9 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
               <label htmlFor="excel-upload" className="cursor-pointer space-y-3 block">
                 <Upload className="h-10 w-10 mx-auto text-muted-foreground" />
                 <div>
-                  <p className="font-medium">Upload Excel or CSV file</p>
+                  <p className="font-medium">Upload a CSV file</p>
                   <p className="text-sm text-muted-foreground mt-1">
-                    Supports .xlsx, .xls, and .csv formats
+                    CSV recommended · Excel (.xlsx, .xls) also works
                   </p>
                 </div>
               </label>
@@ -267,8 +270,8 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
                     </div>
                     <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     <Select
-                      value={mapping[header] || ''}
-                      onValueChange={(val) => setMapping(prev => ({ ...prev, [header]: val }))}
+                      value={mapping[header] || 'skip'}
+                      onValueChange={(val) => setMapping(prev => ({ ...prev, [header]: val === 'skip' ? '' : val }))}
                     >
                       <SelectTrigger className="w-2/3">
                         <SelectValue placeholder="Map to field..." />
@@ -326,6 +329,33 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
                 )}
               </div>
             </div>
+            <p className="text-sm font-medium">{result.newLeads} leads imported successfully</p>
+            {result.errorLog && result.errorLog.length > 0 && (
+              <div className="w-full space-y-2">
+                <p className="text-sm font-medium flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-destructive" />
+                  Rows not imported
+                </p>
+                <ScrollArea className="max-h-48 border rounded-lg">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-muted-foreground border-b">
+                        <th className="px-3 py-2 w-20">Row</th>
+                        <th className="px-3 py-2">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.errorLog.map((e, i) => (
+                        <tr key={i} className="border-b last:border-0">
+                          <td className="px-3 py-1.5">{e.row}</td>
+                          <td className="px-3 py-1.5">{e.error}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollArea>
+              </div>
+            )}
             <Button onClick={() => handleClose(false)}>Done</Button>
           </div>
         )}

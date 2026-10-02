@@ -71,3 +71,6 @@ verify_jwt = false
 
 [functions.save-ai-call-result]
 verify_jwt = false
+
+[functions.process-ready-to-call]
+verify_jwt = false

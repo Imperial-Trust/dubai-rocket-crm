@@ -34,6 +34,8 @@ const statusColors: Record<LeadStatus, string> = {
   Negotiation: 'bg-warning/10 text-warning border-warning/20',
   Won: 'bg-success/10 text-success border-success/20',
   Lost: 'bg-destructive/10 text-destructive border-destructive/20',
+  'Ready to call': 'bg-primary/10 text-primary border-primary/20',
+  Called: 'bg-accent/10 text-accent border-accent/20',
 };
 
 function LeadTimer({ createdAt }: { createdAt: string }) {

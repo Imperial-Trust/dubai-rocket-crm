@@ -2,7 +2,7 @@
 
 export type UserRole = 'admin' | 'manager' | 'agent';
 
-export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Meeting' | 'Negotiation' | 'Won' | 'Lost';
+export type LeadStatus = 'New' | 'Contacted' | 'Qualified' | 'Meeting' | 'Negotiation' | 'Won' | 'Lost' | 'Ready to call' | 'Called';
 
 // Extended lead temperature for quick qualification
 export type LeadTemperature = 'Cold' | 'Warm' | 'Hot';

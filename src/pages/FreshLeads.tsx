@@ -125,7 +125,7 @@ const FreshLeads = () => {
               onClick={() => setImportOpen(true)}
             >
               <FileSpreadsheet className="h-4 w-4 mr-2" />
-              Import
+              Import Leads
             </Button>
             <Button 
               className="bg-accent text-accent-foreground hover:bg-accent/90"
@@ -164,6 +164,8 @@ const FreshLeads = () => {
                 <SelectItem value="Negotiation">Negotiation</SelectItem>
                 <SelectItem value="Won">Won</SelectItem>
                 <SelectItem value="Lost">Lost</SelectItem>
+                <SelectItem value="Ready to call">Ready to call</SelectItem>
+                <SelectItem value="Called">Called</SelectItem>
               </SelectContent>
             </Select>
             <Select value={sourceFilter} onValueChange={(v) => setSourceFilter(v as LeadSource | 'all')}>
