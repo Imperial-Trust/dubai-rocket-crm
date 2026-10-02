@@ -1057,6 +1057,10 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
+      verify_cron_secret: {
+        Args: { _name: string; _secret: string }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "manager" | "agent"
