@@ -177,7 +177,7 @@ const AdminUsers = () => {
 
       setCreateDialogOpen(false);
       if (data.invitation_sent || !data.temp_password) {
-        toast({ title: 'User created', description: 'Login details were emailed to their personal address.' });
+        toast.success('User created — login details emailed to their personal address.');
       } else {
         // No invitation email went out — show the temp password once
         setTempPassword(data.temp_password);
