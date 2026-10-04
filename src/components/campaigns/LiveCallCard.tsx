@@ -6,7 +6,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { supabase } from '@/integrations/supabase/client';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { toast } from 'sonner';
-import { PhoneOff, Hand, Loader2 } from 'lucide-react';
+import { PhoneOff, Hand, Loader2, Headphones } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 
 export interface LiveInteraction { id: string; status: string; created_at: string; metadata: any }
 
@@ -31,6 +33,8 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmNow, setConfirmNow] = useState(false);
+  const [listenOpen, setListenOpen] = useState(false);
+  const [listenPhone, setListenPhone] = useState(() => localStorage.getItem('listen_phone') ?? '');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const m = inter.metadata ?? {};
   const answeredAt = m.live_state_at && m.live_state ? null : null;
@@ -49,6 +53,18 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
     onChanged();
   };
   void answeredAt;
+
+  const listen = async () => {
+    setListenOpen(false); setBusy('listen');
+    if (listenPhone) localStorage.setItem('listen_phone', listenPhone);
+    const { data, error } = await supabase.functions.invoke('ai-call-listen', { body: { interaction_id: inter.id, phone: listenPhone || null } });
+    setBusy(null);
+    if (error) {
+      const msg = error instanceof FunctionsHttpError ? (await error.context.json().catch(() => ({})))?.error : error.message;
+      return toast.error(msg || 'Could not start listening');
+    }
+    toast.success(`Ringing ${data?.ringing ?? 'your phone'} — answer to listen. You are muted.`);
+  };
 
   return (
     <Card className="border-primary/40">
@@ -83,6 +99,16 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
           </Button>
         </div>
       </CardContent>
+      <Dialog open={listenOpen} onOpenChange={setListenOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Listen in on this call</DialogTitle>
+            <DialogDescription>We'll ring this mobile. When you answer you'll hear Adam and {name} live. You're muted, so they can't hear you. Hang up any time.</DialogDescription>
+          </DialogHeader>
+          <Input placeholder="Your mobile, e.g. +971 58 123 4567 (blank = profile number)" value={listenPhone} onChange={(e) => setListenPhone(e.target.value)} />
+          <DialogFooter><Button onClick={listen}><Headphones className="mr-1 h-4 w-4" />Ring me</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={confirmNow} onOpenChange={setConfirmNow}>
         <AlertDialogContent>
           <AlertDialogHeader>
