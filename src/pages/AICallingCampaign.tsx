@@ -214,6 +214,9 @@ export default function AICallingCampaign() {
                 <div><p className="text-xs text-muted-foreground">Calls at the same time</p>{camp.concurrency}</div>
                 <div><p className="text-xs text-muted-foreground">Wait between calls</p>{camp.wait_seconds}s</div>
                 <div><p className="text-xs text-muted-foreground">Start wrapping up after</p>{Math.round(camp.wrapup_seconds / 60)} min</div>
+                <div><p className="text-xs text-muted-foreground">AI provider</p>{camp.ai_provider === 'elevenlabs' ? 'ElevenLabs (EL)' : 'OpenAI (OAI)'}</div>
+                <div><p className="text-xs text-muted-foreground">Voice</p><span className="capitalize">{camp.ai_voice || 'Marin (default)'}</span></div>
+                <div><p className="text-xs text-muted-foreground">Speaking style</p><span className="capitalize">{camp.speaking_style || 'natural'}</span></div>
               </div>
             </CardContent></Card>
           </TabsContent>
