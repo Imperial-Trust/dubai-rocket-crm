@@ -73,7 +73,9 @@ Deno.serve(async (req) => {
     status: "in_progress", metadata: { ...m, openai_call_id: callId },
   }).eq("id", inter.id);
 
-  EdgeRuntime.waitUntil(runSideband(admin, key, callId, inter));
+  // Never let a sideband failure crash the webhook (a crash makes OpenAI retry and drop the call).
+  EdgeRuntime.waitUntil(Promise.resolve().then(() => runSideband(admin, key, callId, inter))
+    .catch((e) => console.error("sideband failed", String(e?.message ?? e))));
   return new Response("accepted", { status: 200 });
 });
 
