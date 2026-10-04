@@ -15,8 +15,9 @@ import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
 import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog';
 import { BRIEF_FIELDS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
 import { StatusBadge } from '@/components/campaigns/StatusBadge';
+import { LiveCallCard, LiveInteraction } from '@/components/campaigns/LiveCallCard';
 
-interface Attempt { id: string; contact_id: string; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string }
+interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string }
 
 const resultLabel = (r: string | null) => RESULTS.find((x) => x.value === r)?.label ?? r ?? '—';
 const fmtDur = (s: number | null) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—');
@@ -32,6 +33,7 @@ export default function AICallingCampaign() {
   const [importOpen, setImportOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [live, setLive] = useState<LiveInteraction[]>([]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -49,15 +51,21 @@ export default function AICallingCampaign() {
     const [c, ct, at] = await Promise.all([
       supabase.from('call_campaigns').select('*').eq('id', id).maybeSingle(),
       fetchAll((f, t) => supabase.from('campaign_contacts').select('*').eq('campaign_id', id).order('created_at').order('id').range(f, t)),
-      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('id, contact_id, outcome, duration_seconds, summary, recording_url, started_at').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
+      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('id, contact_id, state, interaction_id, outcome, duration_seconds, summary, recording_url, started_at').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
     ]);
     setCamp(c.data as unknown as CallCampaign);
     setContacts((ct.data ?? []) as unknown as CampaignContact[]);
-    setAttempts((at.data ?? []) as Attempt[]);
+    const atList = (at.data ?? []) as Attempt[];
+    setAttempts(atList);
+    const liveIds = atList.filter((a) => a.state === 'in_progress' && a.interaction_id).map((a) => a.interaction_id as string);
+    if (liveIds.length) {
+      const { data: li } = await supabase.from('ai_channel_interactions').select('id, status, created_at, metadata').in('id', liveIds);
+      setLive((li ?? []) as LiveInteraction[]);
+    } else setLive([]);
     setLoading(false);
   }, [id]);
 
-  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(load, live.length ? 3000 : 15000); return () => clearInterval(t); }, [load, live.length]);
 
   const lastAttempt = useMemo(() => {
     const m = new Map<string, Attempt>();
@@ -160,8 +168,17 @@ export default function AICallingCampaign() {
           ))}
         </div>
 
-        <Tabs defaultValue="contacts">
-          <TabsList><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
+        <Tabs defaultValue={live.length ? 'active' : 'contacts'}>
+          <TabsList><TabsTrigger value="active">Active Calls{live.length > 0 && <Badge className="ml-1.5 h-5 px-1.5">{live.length}</Badge>}</TabsTrigger><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
+
+          <TabsContent value="active" className="space-y-3">
+            {live.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No calls happening right now.</CardContent></Card>}
+            {live.map((i) => { const c = contacts.find((x) => x.id === i.metadata?.campaign_contact_id); return (
+              <LiveCallCard key={i.id} inter={i} name={c?.full_name || c?.phone || i.metadata?.lead_name || 'Unknown'} phone={c?.phone ?? i.metadata?.to_number ?? ''}
+                property={Object.values(c?.property ?? {}).filter(Boolean).join(' · ')} campaign={camp.name}
+                provider={camp.ai_provider === 'elevenlabs' ? 'ElevenLabs' : 'OpenAI'}
+                onOpen={c ? () => navigate(`/ai-calling/${camp.id}/contact/${c.id}`) : undefined} onChanged={load} />); })}
+          </TabsContent>
 
           <TabsContent value="contacts" className="space-y-3">
             <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
@@ -171,7 +188,7 @@ export default function AICallingCampaign() {
                 {contacts.length === 0 && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">No contacts yet. Upload a spreadsheet to begin.</TableCell></TableRow>}
                 {contacts.map((c) => { const a = lastAttempt.get(c.id); return (
                   <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.full_name || '—'}</TableCell>
+                    <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
                     <TableCell>{c.phone}</TableCell>
                     <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
                     <TableCell><Badge variant="outline" className="capitalize">{c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
@@ -194,7 +211,7 @@ export default function AICallingCampaign() {
                 {attempts.map((a) => { const c = contacts.find((x) => x.id === a.contact_id); return (
                   <TableRow key={a.id}>
                     <TableCell className="whitespace-nowrap text-xs">{format(new Date(a.started_at), 'dd MMM yyyy, HH:mm')}</TableCell>
-                    <TableCell>{c?.full_name || c?.phone || '—'}</TableCell>
+                    <TableCell>{c ? <button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
                     <TableCell className="capitalize">{(a.outcome ?? 'in progress').replace(/_/g, ' ')}</TableCell>
                     <TableCell>{fmtDur(a.duration_seconds)}</TableCell>
                     <TableCell className="max-w-[320px] text-xs text-muted-foreground">{a.summary || '—'}</TableCell>
