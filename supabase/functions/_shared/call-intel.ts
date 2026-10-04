@@ -43,20 +43,19 @@ export async function summarizeCall(segments: { t: number; speaker: string; text
   const props: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(FIELDS)) props[k] = v === "boolean" ? { type: "boolean" } : { type: "string", description: v === "string" ? undefined : v };
   props.key_moments = { type: "array", items: { type: "object", properties: { time: { type: "string", description: "mm:ss" }, text: { type: "string" } }, required: ["time", "text"] } };
-  const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+  const r = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
-      messages: [
-        { role: "system", content: "You extract structured call intelligence from a real-estate outbound call transcript. Only state facts said in the call; use empty string when unknown. key_moments: 3-8 short chronological one-line notes with their mm:ss timestamps." },
-        { role: "user", content: `Context:\n${context}\n\nTranscript:\n${transcript}` },
-      ],
-      tools: [{ type: "function", function: { name: "call_intel", parameters: { type: "object", properties: props, required: ["summary", "call_outcome", "key_moments"] } } }],
-      tool_choice: { type: "function", function: { name: "call_intel" } },
+      model: "openai/gpt-6-astra",
+      instructions: "You extract structured call intelligence from a real-estate outbound call transcript. Only state facts said in the call; use empty string when unknown. key_moments: 3-8 short chronological one-line notes with their mm:ss timestamps. Keep every field brief.",
+      input: `Context:\n${context}\n\nTranscript:\n${transcript}`,
+      tools: [{ type: "function", name: "call_intel", parameters: { type: "object", properties: props, required: ["summary", "call_outcome", "key_moments"] } }],
+      tool_choice: { type: "function", name: "call_intel" },
     }),
   });
-  if (!r.ok) { console.error("summary failed", r.status, (await r.text()).slice(0, 200)); return null; }
+  if (!r.ok) { console.error("summary failed", r.status, (await r.text()).slice(0, 300)); return null; }
   const d = await r.json();
-  try { return JSON.parse(d.choices[0].message.tool_calls[0].function.arguments); } catch { return null; }
+  const call = (d.output ?? []).find((o: any) => o.type === "function_call");
+  try { return JSON.parse(call?.arguments ?? ""); } catch { return null; }
 }
