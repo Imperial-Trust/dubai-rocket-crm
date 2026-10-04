@@ -6,11 +6,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { supabase } from '@/integrations/supabase/client';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { toast } from 'sonner';
-import { PhoneOff, Hand, Loader2, Headphones } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { PhoneOff, Hand, Loader2 } from 'lucide-react';
+import { useRef } from 'react';
 
-export interface LiveInteraction { id: string; status: string; created_at: string; metadata: any }
+export interface LiveInteraction { id: string; status: string; created_at: string; metadata: any; transcript?: string | null }
 
 export function liveStatusLabel(i: LiveInteraction) {
   const m = i.metadata ?? {};
@@ -33,8 +32,8 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmNow, setConfirmNow] = useState(false);
-  const [listenOpen, setListenOpen] = useState(false);
-  const [listenPhone, setListenPhone] = useState(() => localStorage.getItem('listen_phone') ?? '');
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [inter.transcript]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const m = inter.metadata ?? {};
   const answeredAt = m.live_state_at && m.live_state ? null : null;
@@ -53,18 +52,6 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
     onChanged();
   };
   void answeredAt;
-
-  const listen = async () => {
-    setListenOpen(false); setBusy('listen');
-    if (listenPhone) localStorage.setItem('listen_phone', listenPhone);
-    const { data, error } = await supabase.functions.invoke('ai-call-listen', { body: { interaction_id: inter.id, phone: listenPhone || null } });
-    setBusy(null);
-    if (error) {
-      const msg = error instanceof FunctionsHttpError ? (await error.context.json().catch(() => ({})))?.error : error.message;
-      return toast.error(msg || 'Could not start listening');
-    }
-    toast.success(`Ringing ${data?.ringing ?? 'your phone'} — answer to listen. You are muted.`);
-  };
 
   return (
     <Card className="border-primary/40">
@@ -86,6 +73,15 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
           <div><p className="text-muted-foreground">Call SID</p><span className="break-all font-mono">{m.twilio_call_sid || '—'}</span></div>
           <div><p className="text-muted-foreground">Current time</p>{new Date(now).toLocaleTimeString()}</div>
         </div>
+        <div>
+          <p className="mb-1 text-xs text-muted-foreground">Live conversation (updates every few seconds)</p>
+          <div ref={scroller} className="max-h-56 space-y-1 overflow-y-auto rounded border bg-muted/30 p-2 text-sm">
+            {inter.transcript?.trim()
+              ? inter.transcript.split('\n').map((l, k) => { const [who, ...rest] = l.split(': '); return (
+                  <p key={k}><span className={who === 'Adam' ? 'font-semibold text-primary' : 'font-semibold'}>{who}:</span> {rest.join(': ')}</p>); })
+              : <p className="text-muted-foreground">Waiting for the conversation to start…</p>}
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={!!busy || !!m.end_request} onClick={() => control('graceful')}>
             {busy === 'graceful' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Hand className="mr-1 h-4 w-4" />}
@@ -94,21 +90,8 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
           <Button variant="destructive" disabled={!!busy} onClick={() => setConfirmNow(true)}>
             {busy === 'now' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <PhoneOff className="mr-1 h-4 w-4" />}End Now
           </Button>
-          <Button variant="secondary" disabled={!!busy || !m.ai_leg_requested} onClick={() => setListenOpen(true)} title={m.ai_leg_requested ? '' : 'Available once the owner answers'}>
-            {busy === 'listen' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Headphones className="mr-1 h-4 w-4" />}Listen on my phone
-          </Button>
         </div>
       </CardContent>
-      <Dialog open={listenOpen} onOpenChange={setListenOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Listen in on this call</DialogTitle>
-            <DialogDescription>We'll ring this mobile. When you answer you'll hear Adam and {name} live. You're muted, so they can't hear you. Hang up any time.</DialogDescription>
-          </DialogHeader>
-          <Input placeholder="Your mobile, e.g. +971 58 123 4567 (blank = profile number)" value={listenPhone} onChange={(e) => setListenPhone(e.target.value)} />
-          <DialogFooter><Button onClick={listen}><Headphones className="mr-1 h-4 w-4" />Ring me</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
       <AlertDialog open={confirmNow} onOpenChange={setConfirmNow}>
         <AlertDialogContent>
           <AlertDialogHeader>
