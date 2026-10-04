@@ -78,6 +78,9 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
           <Button variant="destructive" disabled={!!busy} onClick={() => setConfirmNow(true)}>
             {busy === 'now' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <PhoneOff className="mr-1 h-4 w-4" />}End Now
           </Button>
+          <Button variant="secondary" disabled={!!busy || !m.ai_leg_requested} onClick={() => setListenOpen(true)} title={m.ai_leg_requested ? '' : 'Available once the owner answers'}>
+            {busy === 'listen' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Headphones className="mr-1 h-4 w-4" />}Listen on my phone
+          </Button>
         </div>
       </CardContent>
       <AlertDialog open={confirmNow} onOpenChange={setConfirmNow}>

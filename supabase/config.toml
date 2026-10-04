@@ -92,3 +92,6 @@ verify_jwt = false
 
 [functions.ai-call-recording]
 verify_jwt = false
+
+[functions.ai-call-listen]
+verify_jwt = false
