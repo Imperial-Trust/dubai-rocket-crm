@@ -205,18 +205,28 @@ Deno.serve(async (req) => {
   }
 
   // ---------- Phase B: start new calls ----------
+  const nowIso = new Date().toISOString();
+  // Heartbeat so the UI can tell the scheduler is actually reaching this function.
+  await admin.from("call_campaigns").update({ backend_checked_at: nowIso }).eq("status", "running");
+
+  // AI Calling uses OpenAI Realtime (via Twilio -> OpenAI SIP) ONLY. No ElevenLabs fallback.
+  // If anything required is missing, no call is started, running campaigns are paused and the
+  // reason (setting NAMES only, never values) is shown on the campaign page.
+  const missing = missingAiCallingSecrets();
+  if (missing.length) {
+    console.error("AI Calling not configured, missing:", missing.join(", "));
+    await admin.from("call_campaigns").update({
+      status: "paused",
+      backend_error: `AI Calling is not set up yet. Missing settings: ${missing.join(", ")}. Campaign paused automatically — no calls were made.`,
+      backend_error_at: nowIso,
+    }).eq("status", "running");
+    return json({ success: false, ...summary, notConfigured: missing });
+  }
+
   const hour = uaeHour();
   if (hour < UAE_START_HOUR || hour >= UAE_END_HOUR) {
     summary.outsideHours = true;
     return json({ success: true, ...summary });
-  }
-
-  // AI Calling uses OpenAI Realtime (via Twilio -> OpenAI SIP) ONLY. No ElevenLabs fallback.
-  // If anything required is missing, no call is started and no contact is touched.
-  const missing = missingAiCallingSecrets();
-  if (missing.length) {
-    console.error("AI Calling not configured, missing:", missing.join(", "));
-    return json({ success: false, ...summary, notConfigured: missing });
   }
   const TW_SID = Deno.env.get("TWILIO_ACCOUNT_SID")!;
   const TW_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN")!;
@@ -332,7 +342,11 @@ Deno.serve(async (req) => {
         if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
         await admin.from("campaign_contacts").update({ status: "pending", last_outcome: "failed_to_start" }).eq("id", contact.id);
         // A setup error will fail every call: pause the campaign instead of burning through the list.
-        await admin.from("call_campaigns").update({ status: "paused" }).eq("id", camp.id);
+        await admin.from("call_campaigns").update({
+          status: "paused",
+          backend_error: `The phone call could not be started, so the campaign was paused. ${errorMsg.slice(0, 300)}`,
+          backend_error_at: new Date().toISOString(),
+        }).eq("id", camp.id);
         summary.failed++;
         break;
       }
@@ -344,7 +358,9 @@ Deno.serve(async (req) => {
       await admin.from("campaign_call_attempts").insert({
         campaign_id: camp.id, contact_id: contact.id, interaction_id: inter!.id, call_sid: callData.sid ?? null,
       });
-      await admin.from("call_campaigns").update({ last_call_started_at: new Date().toISOString() }).eq("id", camp.id);
+      await admin.from("call_campaigns").update({
+        last_call_started_at: new Date().toISOString(), backend_error: null, backend_error_at: null,
+      }).eq("id", camp.id);
       summary.started++;
       break; // one new call per campaign per run keeps the wait between calls honest
     }
