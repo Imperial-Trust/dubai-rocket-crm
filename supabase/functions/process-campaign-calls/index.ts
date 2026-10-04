@@ -86,6 +86,22 @@ function buildContext(campaign: any, contact: any, crm: string | null) {
   return { campaignBrief, contactInfo, guidance };
 }
 
+// Downloads the Twilio recording (server-side) and transcribes it with OpenAI.
+async function transcribeRecording(recUrl: string): Promise<string> {
+  const acc = Deno.env.get("TWILIO_ACCOUNT_SID")!, tok = Deno.env.get("TWILIO_AUTH_TOKEN")!;
+  const url = recUrl.endsWith(".mp3") ? recUrl : `${recUrl}.mp3`;
+  const r = await fetch(url, { headers: { Authorization: "Basic " + btoa(`${acc}:${tok}`) } });
+  if (!r.ok) throw new Error(`recording download ${r.status}`);
+  const fd = new FormData();
+  fd.append("file", new Blob([await r.arrayBuffer()], { type: "audio/mpeg" }), "call.mp3");
+  fd.append("model", "gpt-4o-transcribe");
+  const t = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("OPENAI_API_KEY")}` }, body: fd,
+  });
+  if (!t.ok) throw new Error(`transcribe ${t.status}: ${(await t.text()).slice(0, 200)}`);
+  return ((await t.json()).text ?? "").trim();
+}
+
 async function twilioHangup(callSid: string) {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
   const token = Deno.env.get("TWILIO_AUTH_TOKEN");
@@ -225,6 +241,29 @@ Deno.serve(async (req) => {
         await admin.from("campaign_call_attempts").update({ recording_deleted_at: new Date().toISOString(), recording_url: null }).eq("id", r.id);
       }
     } catch (e) { console.error("recording delete failed", String(e)); }
+  }
+
+  // ---------- Phase A2: transcript from recording when the live text link failed ----------
+  {
+    const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+    const { data: needs } = await admin.from("campaign_call_attempts")
+      .select("id, interaction_id, recording_url").eq("state", "done").eq("outcome", "completed")
+      .not("recording_url", "is", null).is("summary", null).is("recording_deleted_at", null)
+      .gt("ended_at", since).limit(2);
+    for (const n of needs ?? []) {
+      try {
+        const text = await transcribeRecording(n.recording_url!);
+        if (!text) continue;
+        const { data: inter } = await admin.from("ai_channel_interactions").select("metadata, transcript").eq("id", n.interaction_id).maybeSingle();
+        const m: any = inter?.metadata ?? {};
+        const segs = [{ t: 0, speaker: "call", text }];
+        let ai: any = null;
+        try { ai = await summarizeCall(segs, `Contact: ${m.lead_name ?? ""}\nCampaign brief: ${JSON.stringify(m.campaign_brief ?? {}).slice(0, 1500)}\n(Transcript is from the call recording; speakers are not labelled. Adam is the AI agent from Imperial Trust.)`); }
+        catch (e) { console.error("summary error", String(e)); }
+        if (!inter?.transcript) await admin.from("ai_channel_interactions").update({ transcript: text, transcript_segments: segs, summary: ai?.summary ?? null }).eq("id", n.interaction_id);
+        await admin.from("campaign_call_attempts").update({ summary: ai?.summary || text.slice(0, 500), ai_summary: ai }).eq("id", n.id);
+      } catch (e) { console.error("recording transcribe failed", String(e)); }
+    }
   }
 
   // ---------- Phase B: start new calls ----------
