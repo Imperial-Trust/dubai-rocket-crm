@@ -3,9 +3,7 @@ import { MASTER_AGENT_PROMPT } from "./master-prompt.ts";
 // The key is read from the OPENAI_API_KEY secret and never returned or logged.
 
 export const OPENAI_REALTIME_MODEL = Deno.env.get("OPENAI_REALTIME_MODEL") || "gpt-realtime";
-// Adam is male. "cedar" is OpenAI's newest natural male Realtime voice (gpt-realtime).
-// Override with the OPENAI_REALTIME_VOICE secret (male options: cedar, ash, echo, ballad, verse).
-export const OPENAI_REALTIME_VOICE = Deno.env.get("OPENAI_REALTIME_VOICE") || "cedar";
+export const OPENAI_REALTIME_VOICE = Deno.env.get("OPENAI_REALTIME_VOICE") || "marin";
 
 export function getOpenAIKey(): string {
   const key = Deno.env.get("OPENAI_API_KEY");
@@ -56,7 +54,7 @@ export const submitCallResultTool = {
       next_action_at: { type: ["string", "null"], description: "ISO 8601 datetime" },
       human_handoff_required: { type: "boolean" },
       human_handoff_reason: { type: ["string", "null"] },
-      call_summary: { type: "string", description: "Include any additional opportunity found (other property to sell/list, other units owned, buying/investment plans, future selling timing)." },
+      call_summary: { type: "string" },
       do_not_contact: { type: "boolean" },
     },
     required: [

@@ -164,11 +164,7 @@ Deno.serve(async (req) => {
     const age = Date.now() - new Date(a.started_at).getTime();
     const done = inter && FINAL.has(inter.status);
 
-    // Closure failsafe: Adam already submitted the final result / asked to end the call,
-    // but the line is still open 60s later (e.g. sideband worker was recycled).
-    const closeAt = inter?.metadata?.end_requested_at ?? inter?.metadata?.result_submitted_at;
-    const closeOverdue = !!closeAt && Date.now() - new Date(closeAt).getTime() > 60_000;
-    if (!done && age <= GIVE_UP_AFTER_MS && (age > HANGUP_AFTER_MS || closeOverdue)) {
+    if (!done && age > HANGUP_AFTER_MS && age <= GIVE_UP_AFTER_MS) {
       if (await twilioHangup(a.call_sid ?? inter?.metadata?.twilio_call_sid)) summary.hungUp++;
       continue; // status webhook will finalise it next minute
     }
