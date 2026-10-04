@@ -39,7 +39,34 @@ Deno.serve(async (req) => {
       update.completed_at = new Date().toISOString();
     }
   }
+  // Owner answered: bring Adam (OpenAI Realtime over SIP) into the call's conference.
+  const addAdam = cs === "in-progress" && !metadata.ai_leg_requested && !params.get("RecordingUrl");
+  if (addAdam) metadata.ai_leg_requested = new Date().toISOString();
   update.metadata = metadata;
   await admin.from("ai_channel_interactions").update(update).eq("id", id);
+
+  if (addAdam) {
+    const acc = Deno.env.get("TWILIO_ACCOUNT_SID")!, tok = Deno.env.get("TWILIO_AUTH_TOKEN")!;
+    const sip = `sip:${Deno.env.get("OPENAI_PROJECT_ID")}@sip.api.openai.com;transport=tls?X-Interaction-Id=${id}`;
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${acc}/Conferences/ai-${id}/Participants.json`, {
+      method: "POST",
+      headers: { Authorization: "Basic " + btoa(`${acc}:${tok}`), "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        From: Deno.env.get("TWILIO_PHONE_NUMBER") ?? "", To: sip,
+        Beep: "false", EndConferenceOnExit: "true", StartConferenceOnEnter: "true",
+      }),
+    });
+    if (!r.ok) {
+      const t = (await r.text()).slice(0, 300);
+      console.error("add AI participant failed", r.status, t);
+      await admin.from("ai_channel_interactions").update({ metadata: { ...metadata, ai_leg_error: `Twilio ${r.status}: ${t}` } }).eq("id", id);
+      const sid = params.get("CallSid");
+      if (sid) await fetch(`https://api.twilio.com/2010-04-01/Accounts/${acc}/Calls/${sid}.json`, {
+        method: "POST",
+        headers: { Authorization: "Basic " + btoa(`${acc}:${tok}`), "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ Status: "completed" }),
+      });
+    }
+  }
   return new Response("ok");
 });
