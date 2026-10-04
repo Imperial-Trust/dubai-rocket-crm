@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
+import { VoiceSettingsPanel, VoiceConfig } from './VoiceSettingsPanel';
 import { BRIEF_FIELDS, CallCampaign, CampaignPurpose, PURPOSES } from './campaignConfig';
 
 interface Props {
@@ -29,6 +30,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
   const [wait, setWait] = useState(60);
   const [wrap, setWrap] = useState(4);
   const [saving, setSaving] = useState(false);
+  const [voice, setVoice] = useState<VoiceConfig>({ provider: 'openai', model: 'gpt-realtime', voice: 'marin', voiceId: null, style: 'natural' });
 
   useEffect(() => {
     if (!open) return;
@@ -39,6 +41,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
     setConcurrency(campaign?.concurrency ?? 1);
     setWait(campaign?.wait_seconds ?? 60);
     setWrap(Math.round((campaign?.wrapup_seconds ?? 240) / 60));
+    setVoice({ provider: campaign?.ai_provider ?? 'openai', model: campaign?.ai_model ?? 'gpt-realtime', voice: campaign?.ai_voice ?? (campaign?.ai_provider === 'elevenlabs' ? null : 'marin'), voiceId: campaign?.ai_voice_id ?? null, style: campaign?.speaking_style ?? 'natural' });
   }, [open, campaign]);
 
   const save = async () => {
@@ -55,10 +58,11 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
       concurrency: Math.min(10, Math.max(1, concurrency)),
       wait_seconds: Math.max(0, wait),
       wrapup_seconds: Math.max(1, wrap) * 60,
+      ai_provider: voice.provider, ai_model: voice.model, ai_voice: voice.voice, ai_voice_id: voice.voiceId, speaking_style: voice.style,
     };
     const res = campaign
-      ? await supabase.from('call_campaigns').update(payload).eq('id', campaign.id).select('id').single()
-      : await supabase.from('call_campaigns').insert({ ...payload, created_by: user.id }).select('id').single();
+      ? await supabase.from('call_campaigns').update(payload as never).eq('id', campaign.id).select('id').single()
+      : await supabase.from('call_campaigns').insert({ ...payload, created_by: user.id } as never).select('id').single();
     setSaving(false);
     if (res.error) return toast.error(res.error.message);
     toast.success(campaign ? 'Campaign updated' : 'Campaign created');
@@ -116,6 +120,8 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
                 </div>
               ))}
             </div>
+
+            <VoiceSettingsPanel value={voice} onChange={setVoice} />
 
             <div className="rounded-lg border p-4 space-y-3">
               <div className="font-medium">Call settings</div>

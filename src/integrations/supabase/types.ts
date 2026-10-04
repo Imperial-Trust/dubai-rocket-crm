@@ -381,6 +381,10 @@ export type Database = {
       }
       call_campaigns: {
         Row: {
+          ai_model: string | null
+          ai_provider: string
+          ai_voice: string | null
+          ai_voice_id: string | null
           backend_checked_at: string | null
           backend_error: string | null
           backend_error_at: string | null
@@ -396,13 +400,19 @@ export type Database = {
           purpose: string
           purpose_custom: string | null
           retry_hours: number
+          speaking_style: string
           started_at: string | null
           status: string
           updated_at: string
+          voice_settings: Json
           wait_seconds: number
           wrapup_seconds: number
         }
         Insert: {
+          ai_model?: string | null
+          ai_provider?: string
+          ai_voice?: string | null
+          ai_voice_id?: string | null
           backend_checked_at?: string | null
           backend_error?: string | null
           backend_error_at?: string | null
@@ -418,13 +428,19 @@ export type Database = {
           purpose?: string
           purpose_custom?: string | null
           retry_hours?: number
+          speaking_style?: string
           started_at?: string | null
           status?: string
           updated_at?: string
+          voice_settings?: Json
           wait_seconds?: number
           wrapup_seconds?: number
         }
         Update: {
+          ai_model?: string | null
+          ai_provider?: string
+          ai_voice?: string | null
+          ai_voice_id?: string | null
           backend_checked_at?: string | null
           backend_error?: string | null
           backend_error_at?: string | null
@@ -440,9 +456,11 @@ export type Database = {
           purpose?: string
           purpose_custom?: string | null
           retry_hours?: number
+          speaking_style?: string
           started_at?: string | null
           status?: string
           updated_at?: string
+          voice_settings?: Json
           wait_seconds?: number
           wrapup_seconds?: number
         }

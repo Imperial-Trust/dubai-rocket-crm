@@ -15,6 +15,11 @@ export interface CallCampaign {
   retry_hours: number;
   created_at: string;
   created_by: string;
+  ai_provider?: string;
+  ai_model?: string | null;
+  ai_voice?: string | null;
+  ai_voice_id?: string | null;
+  speaking_style?: string;
 }
 
 export interface CampaignContact {
