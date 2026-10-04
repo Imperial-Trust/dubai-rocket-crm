@@ -23,6 +23,7 @@ import Mailbox from "./pages/Mailbox";
 import EmailCampaigns from "./pages/EmailCampaigns";
 import AICalling from "./pages/AICalling";
 import AICallingCampaign from "./pages/AICallingCampaign";
+import AICallingContact from "./pages/AICallingContact";
 import NotFound from "./pages/NotFound";
 import WhatsAppBulk from "./pages/WhatsAppBulk";
 
@@ -54,6 +55,7 @@ const App = () => (
             <Route path="/campaigns" element={<ProtectedRoute><EmailCampaigns /></ProtectedRoute>} />
             <Route path="/ai-calling" element={<ProtectedRoute><AICalling /></ProtectedRoute>} />
             <Route path="/ai-calling/:id" element={<ProtectedRoute><AICallingCampaign /></ProtectedRoute>} />
+            <Route path="/ai-calling/:id/contact/:contactId" element={<ProtectedRoute><AICallingContact /></ProtectedRoute>} />
             <Route path="/docs" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="/whatsapp-bulk" element={<ProtectedRoute><WhatsAppBulk /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
