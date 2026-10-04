@@ -343,8 +343,10 @@ Deno.serve(async (req) => {
       let callData: any = null;
       try {
         if (!inter?.id) throw new Error("Could not create call record");
-        const sip = `sip:${OA_PROJECT}@sip.api.openai.com;transport=tls?X-Interaction-Id=${inter.id}`;
-        const twiml = `<Response><Dial answerOnBridge="true"><Sip>${sip}</Sip></Dial></Response>`;
+        // The owner joins a private conference; openai-call-status adds Adam (OpenAI SIP)
+        // as soon as the owner answers. A conference lets managers listen in muted.
+        void OA_PROJECT;
+        const twiml = `<Response><Dial><Conference beep="false" waitUrl="" startConferenceOnEnter="true" endConferenceOnExit="true">ai-${inter.id}</Conference></Dial></Response>`;
         const cb = `${SUPABASE_URL}/functions/v1/openai-call-status?interaction_id=${inter.id}`;
         const form = new URLSearchParams({
           To: to, From: TW_FROM, Twiml: twiml, Timeout: "30",
