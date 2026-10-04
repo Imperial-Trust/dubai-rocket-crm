@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { missingAiCallingSecrets } from "../_shared/ai-calling-openai.ts";
+import { deleteTwilioRecording, RECORDING_RETENTION_DAYS, recordingSidFromUrl, summarizeCall } from "../_shared/call-intel.ts";
 
 // Runs every minute (pg_cron). Starts and finishes calls for Running campaigns.
 // Compliance guardrails (calling hours, opt-outs, retries) are enforced HERE,
@@ -158,7 +159,7 @@ Deno.serve(async (req) => {
     let inter: any = null;
     if (a.interaction_id) {
       const { data } = await admin.from("ai_channel_interactions")
-        .select("status, summary, call_duration_seconds, metadata").eq("id", a.interaction_id).maybeSingle();
+        .select("status, summary, call_duration_seconds, metadata, transcript_segments").eq("id", a.interaction_id).maybeSingle();
       inter = data;
     }
     const age = Date.now() - new Date(a.started_at).getTime();
@@ -172,12 +173,22 @@ Deno.serve(async (req) => {
 
     const outcome = done ? inter.status : "unknown";
     const duration = inter?.call_duration_seconds ?? null;
+    const recUrl = inter?.metadata?.recording_url ?? null;
+    let aiSummary: any = null;
+    if (inter?.transcript_segments?.length) {
+      const m = inter.metadata ?? {};
+      try { aiSummary = await summarizeCall(inter.transcript_segments, `Contact: ${m.lead_name ?? ""}\nCampaign brief: ${JSON.stringify(m.campaign_brief ?? {}).slice(0, 1500)}`); }
+      catch (e) { console.error("summary error", String(e)); }
+    }
     await admin.from("campaign_call_attempts").update({
       state: "done",
       outcome,
       duration_seconds: duration,
-      summary: inter?.summary ?? null,
-      recording_url: inter?.metadata?.recording_url ?? null,
+      summary: aiSummary?.summary || inter?.summary || null,
+      ai_summary: aiSummary,
+      recording_url: recUrl,
+      recording_sid: inter?.metadata?.recording_sid ?? recordingSidFromUrl(recUrl),
+      recording_expires_at: recUrl ? new Date(Date.now() + RECORDING_RETENTION_DAYS * 86400_000).toISOString() : null,
       ended_at: new Date().toISOString(),
     }).eq("id", a.id);
 
@@ -202,6 +213,18 @@ Deno.serve(async (req) => {
       notes: inter?.summary ?? undefined,
     }).eq("id", a.contact_id);
     summary.finalized++;
+  }
+
+  // ---------- Phase A2: delete expired, unsaved recordings from Twilio ----------
+  const { data: expired } = await admin.from("campaign_call_attempts")
+    .select("id, recording_sid").eq("recording_saved", false).is("recording_deleted_at", null)
+    .not("recording_sid", "is", null).lt("recording_expires_at", new Date().toISOString()).limit(20);
+  for (const r of expired ?? []) {
+    try {
+      if (await deleteTwilioRecording(r.recording_sid)) {
+        await admin.from("campaign_call_attempts").update({ recording_deleted_at: new Date().toISOString(), recording_url: null }).eq("id", r.id);
+      }
+    } catch (e) { console.error("recording delete failed", String(e)); }
   }
 
   // ---------- Phase B: start new calls ----------
