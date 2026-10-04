@@ -86,6 +86,22 @@ function buildContext(campaign: any, contact: any, crm: string | null) {
   return { campaignBrief, contactInfo, guidance };
 }
 
+// Downloads the Twilio recording (server-side) and transcribes it with OpenAI.
+async function transcribeRecording(recUrl: string): Promise<string> {
+  const acc = Deno.env.get("TWILIO_ACCOUNT_SID")!, tok = Deno.env.get("TWILIO_AUTH_TOKEN")!;
+  const url = recUrl.endsWith(".mp3") ? recUrl : `${recUrl}.mp3`;
+  const r = await fetch(url, { headers: { Authorization: "Basic " + btoa(`${acc}:${tok}`) } });
+  if (!r.ok) throw new Error(`recording download ${r.status}`);
+  const fd = new FormData();
+  fd.append("file", new Blob([await r.arrayBuffer()], { type: "audio/mpeg" }), "call.mp3");
+  fd.append("model", "gpt-4o-transcribe");
+  const t = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("OPENAI_API_KEY")}` }, body: fd,
+  });
+  if (!t.ok) throw new Error(`transcribe ${t.status}: ${(await t.text()).slice(0, 200)}`);
+  return ((await t.json()).text ?? "").trim();
+}
+
 async function twilioHangup(callSid: string) {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
   const token = Deno.env.get("TWILIO_AUTH_TOKEN");
