@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { ArrowLeft, Loader2, Play, Pause, Square, Upload, UserPlus, Pencil } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Loader2, Play, Pause, Square, Upload, UserPlus, Pencil } from 'lucide-react';
 import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
 import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog';
 import { BRIEF_FIELDS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
@@ -85,6 +85,7 @@ export default function AICallingCampaign() {
     if (status === 'running' && !contacts.some((c) => c.status === 'pending')) { toast.error('Upload contacts before starting.'); return; }
     setBusy(status);
     const patch: Record<string, unknown> = { status };
+    if (status === 'running') { patch.backend_error = null; patch.backend_error_at = null; }
     if (status === 'running' && !(camp as any).started_at) patch.started_at = new Date().toISOString();
     if (status === 'completed') patch.completed_at = new Date().toISOString();
     const { error } = await supabase.from('call_campaigns').update(patch as never).eq('id', camp.id);
@@ -135,6 +136,22 @@ export default function AICallingCampaign() {
             {['running', 'paused'].includes(camp.status) && <Button variant="destructive" onClick={() => setStatus('completed')} disabled={!!busy}><Square className="mr-1 h-4 w-4" />Stop</Button>}
           </div>
         </div>
+        {(camp as any).backend_error && (
+          <div className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div><p className="font-medium">Calling is not working</p><p>{(camp as any).backend_error}</p>
+              {(camp as any).backend_error_at && <p className="mt-1 text-xs opacity-80">Since {format(new Date((camp as any).backend_error_at), 'dd MMM yyyy, HH:mm')}</p>}</div>
+          </div>
+        )}
+        {camp.status === 'running' && (() => {
+          const t = (camp as any).backend_checked_at ? new Date((camp as any).backend_checked_at).getTime() : 0;
+          const startedAgo = Date.now() - new Date((camp as any).updated_at ?? 0).getTime();
+          return (!t || Date.now() - t > 3 * 60_000) && startedAgo > 3 * 60_000 ? (
+            <div className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>This campaign says Running, but the calling system hasn't checked in for over 3 minutes. Calls may not be going out.</p>
+            </div>) : null;
+        })()}
         <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time. Opted-out and do-not-contact numbers are skipped automatically.</p>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
