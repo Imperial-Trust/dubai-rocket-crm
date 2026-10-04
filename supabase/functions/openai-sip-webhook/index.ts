@@ -87,9 +87,10 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
   };
 
   await new Promise<void>((resolve) => {
-    // Deno supports custom headers on WebSocket; OpenAI sideband needs a Bearer header.
-    const ws = new (WebSocket as any)(`wss://api.openai.com/v1/realtime?call_id=${callId}`,
-      { headers: { Authorization: `Bearer ${key}` } }) as WebSocket;
+    // The edge runtime's WebSocket ignores/rejects custom headers, so authenticate via
+    // OpenAI's subprotocol auth. This runs server-side only; the key never reaches a browser.
+    const ws = new WebSocket(`wss://api.openai.com/v1/realtime?call_id=${callId}`,
+      ["realtime", `openai-insecure-api-key.${key}`]);
     const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
 
     let liveState = "";
