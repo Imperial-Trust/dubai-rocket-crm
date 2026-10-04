@@ -227,6 +227,29 @@ Deno.serve(async (req) => {
     } catch (e) { console.error("recording delete failed", String(e)); }
   }
 
+  // ---------- Phase A2: transcript from recording when the live text link failed ----------
+  {
+    const since = new Date(Date.now() - 2 * 86400_000).toISOString();
+    const { data: needs } = await admin.from("campaign_call_attempts")
+      .select("id, interaction_id, recording_url").eq("state", "done").eq("outcome", "completed")
+      .not("recording_url", "is", null).is("summary", null).is("recording_deleted_at", null)
+      .gt("ended_at", since).limit(2);
+    for (const n of needs ?? []) {
+      try {
+        const text = await transcribeRecording(n.recording_url!);
+        if (!text) continue;
+        const { data: inter } = await admin.from("ai_channel_interactions").select("metadata, transcript").eq("id", n.interaction_id).maybeSingle();
+        const m: any = inter?.metadata ?? {};
+        const segs = [{ t: 0, speaker: "call", text }];
+        let ai: any = null;
+        try { ai = await summarizeCall(segs, `Contact: ${m.lead_name ?? ""}\nCampaign brief: ${JSON.stringify(m.campaign_brief ?? {}).slice(0, 1500)}\n(Transcript is from the call recording; speakers are not labelled. Adam is the AI agent from Imperial Trust.)`); }
+        catch (e) { console.error("summary error", String(e)); }
+        if (!inter?.transcript) await admin.from("ai_channel_interactions").update({ transcript: text, transcript_segments: segs, summary: ai?.summary ?? null }).eq("id", n.interaction_id);
+        await admin.from("campaign_call_attempts").update({ summary: ai?.summary || text.slice(0, 500), ai_summary: ai }).eq("id", n.id);
+      } catch (e) { console.error("recording transcribe failed", String(e)); }
+    }
+  }
+
   // ---------- Phase B: start new calls ----------
   const nowIso = new Date().toISOString();
   // Heartbeat so the UI can tell the scheduler is actually reaching this function.
