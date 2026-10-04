@@ -134,10 +134,10 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       }
       if (ev.type === "conversation.item.input_audio_transcription.completed" && ev.transcript) {
         push("customer", ev.transcript.trim());
-        if (transcript.length - lastSaved >= 2) save();
+        save();
       } else if (ev.type === "response.output_audio_transcript.done" && ev.transcript) {
         push("ai", ev.transcript.trim());
-        if (transcript.length - lastSaved >= 2) save();
+        save();
       } else if (ev.type === "response.function_call_arguments.done") {
         let output = { ok: true };
         if (ev.name === "submit_call_result") {
