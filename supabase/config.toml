@@ -86,3 +86,6 @@ verify_jwt = false
 
 [functions.ai-calling-voices]
 verify_jwt = false
+
+[functions.ai-call-control]
+verify_jwt = false

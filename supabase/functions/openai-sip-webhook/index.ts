@@ -92,11 +92,37 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       { headers: { Authorization: `Bearer ${key}` } }) as WebSocket;
     const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
 
-    ws.onopen = () => send({ type: "response.create" }); // Adam opens the call
+    let liveState = "";
+    const setLive = (st: string) => {
+      if (st === liveState) return;
+      liveState = st;
+      admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle().then(({ data }: any) => {
+        admin.from("ai_channel_interactions").update({ metadata: { ...(data?.metadata ?? {}), live_state: st, live_state_at: new Date().toISOString() } }).eq("id", inter.id);
+      });
+    };
+    // Watch for an "End Gracefully" request from the CRM.
+    let ending = false;
+    const poll = setInterval(async () => {
+      if (ending) return;
+      const { data } = await admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle();
+      if (!data?.metadata?.end_request) return;
+      ending = true;
+      setLive("ending");
+      send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
+        text: "The CRM team has asked you to end this call now. Politely tell the person you need to go, say someone from Imperial Trust can follow up if appropriate, say goodbye in your own words, then call submit_call_result and end_call. Keep it to one or two short sentences." }] } });
+      send({ type: "response.create" });
+    }, 2000);
+
+    ws.onopen = () => { setLive("connected"); send({ type: "response.create" }); }; // Adam opens the call
     ws.onerror = (e) => console.error("sideband error", (e as ErrorEvent).message ?? "");
-    ws.onclose = () => resolve();
+    ws.onclose = () => { clearInterval(poll); resolve(); };
     ws.onmessage = async (msg) => {
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
+      if (!ending) {
+        if (ev.type === "input_audio_buffer.speech_started") setLive("customer_speaking");
+        else if (ev.type === "response.created") setLive("ai_speaking");
+        else if (ev.type === "response.done") setLive("listening");
+      }
       if (ev.type === "conversation.item.input_audio_transcription.completed" && ev.transcript) {
         transcript.push(`Owner: ${ev.transcript.trim()}`);
         if (transcript.length - lastSaved >= 4) save();

@@ -328,6 +328,8 @@ Deno.serve(async (req) => {
           StatusCallback: cb, StatusCallbackMethod: "POST",
           Record: "true", RecordingStatusCallback: cb, RecordingStatusCallbackMethod: "POST",
         });
+        form.append("StatusCallbackEvent", "initiated");
+        form.append("StatusCallbackEvent", "ringing");
         form.append("StatusCallbackEvent", "answered");
         form.append("StatusCallbackEvent", "completed");
         const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${TW_SID}/Calls.json`, {

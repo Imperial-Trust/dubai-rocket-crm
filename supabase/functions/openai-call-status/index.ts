@@ -7,7 +7,7 @@ import { verifyTwilioSignature } from "../_shared/ai-calling-openai.ts";
 
 const STATUS: Record<string, string> = {
   completed: "completed", busy: "busy", "no-answer": "no_answer", failed: "failed", canceled: "canceled",
-  "in-progress": "in_progress", answered: "in_progress",
+  "in-progress": "in_progress", answered: "in_progress", initiated: "in_progress", queued: "in_progress", ringing: "in_progress",
 };
 
 Deno.serve(async (req) => {
