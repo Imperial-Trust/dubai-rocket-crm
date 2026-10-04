@@ -118,7 +118,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       ending = true;
       setLive("ending");
       send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
-        text: "The CRM team has asked you to end this call now. Politely tell the person you need to go, say someone from Imperial Trust can follow up if appropriate, say goodbye in your own words, then call submit_call_result and end_call. Keep it to one or two short sentences." }] } });
+        text: "The CRM team has asked you to end this call now. Say exactly this, and nothing else: \"I'm sorry, I need to hang up now. One of our team members will be in touch with you. Goodbye.\" Then call submit_call_result and end_call." }] } });
       send({ type: "response.create" });
     }, 2000);
 
