@@ -246,17 +246,18 @@ Deno.serve(async (req) => {
     return json({ success: false, ...summary, notConfigured: missing });
   }
 
+  // Outside UAE calling hours only internal test campaigns (name starts with "[TEST]") may dial.
   const hour = uaeHour();
-  if (hour < UAE_START_HOUR || hour >= UAE_END_HOUR) {
-    summary.outsideHours = true;
-    return json({ success: true, ...summary });
-  }
+  const outsideHours = hour < UAE_START_HOUR || hour >= UAE_END_HOUR;
+  if (outsideHours) summary.outsideHours = true;
   const TW_SID = Deno.env.get("TWILIO_ACCOUNT_SID")!;
   const TW_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN")!;
   const TW_FROM = Deno.env.get("TWILIO_PHONE_NUMBER")!;
   const OA_PROJECT = Deno.env.get("OPENAI_PROJECT_ID")!;
 
-  const { data: campaigns } = await admin.from("call_campaigns").select("*").eq("status", "running");
+  let campQ = admin.from("call_campaigns").select("*").eq("status", "running");
+  if (outsideHours) campQ = campQ.like("name", "[TEST]%");
+  const { data: campaigns } = await campQ;
 
   for (const camp of campaigns ?? []) {
     // Only OpenAI is wired for campaign calls so far. Never silently switch providers.
