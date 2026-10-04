@@ -16,6 +16,7 @@ import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog'
 import { BRIEF_FIELDS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
 import { StatusBadge } from '@/components/campaigns/StatusBadge';
 import { LiveCallCard, LiveInteraction } from '@/components/campaigns/LiveCallCard';
+import { VoiceSettingsPanel } from '@/components/campaigns/VoiceSettingsPanel';
 
 interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string }
 
@@ -161,6 +162,16 @@ export default function AICallingCampaign() {
             </div>) : null;
         })()}
         <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time. Opted-out and do-not-contact numbers are skipped automatically.</p>
+
+        <VoiceSettingsPanel
+          value={{ provider: (camp as any).ai_provider ?? 'openai', model: (camp as any).ai_model ?? null, voice: (camp as any).ai_voice ?? null, voiceId: (camp as any).ai_voice_id ?? null, style: (camp as any).speaking_style ?? 'natural' }}
+          onChange={async (v) => {
+            const patch = { ai_provider: v.provider, ai_model: v.model, ai_voice: v.voice, ai_voice_id: v.voiceId, speaking_style: v.style };
+            setCamp((c: any) => ({ ...c, ...patch }));
+            const { error } = await supabase.from('call_campaigns').update(patch as any).eq('id', camp.id);
+            if (error) toast.error('Could not save voice settings'); else toast.success('Voice settings saved');
+          }}
+        />
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {stats.map(([label, v]) => (
