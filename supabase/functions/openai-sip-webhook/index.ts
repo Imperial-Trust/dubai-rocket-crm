@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   buildInstructions, getOpenAIKey, OPENAI_REALTIME_MODEL, OPENAI_REALTIME_VOICE, submitCallResultTool,
 } from "../_shared/openai-realtime.ts";
+import { OPENAI_REALTIME_VOICES, styleInstruction } from "../_shared/voice-providers.ts";
 import { endCallTool, verifyOpenAIWebhook } from "../_shared/ai-calling-openai.ts";
 
 // OpenAI calls this when a Twilio-dialled AI Calling call reaches sip.api.openai.com
@@ -45,7 +46,7 @@ Deno.serve(async (req) => {
       contact_info: m.contact_info ?? null,
       call_guidance: m.call_guidance ?? null,
     },
-  }) + `\n\nWhen the conversation is finished: call submit_call_result, say goodbye, then call end_call.`;
+  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\nWhen the conversation is finished: call submit_call_result, say goodbye, then call end_call.`;
 
   const accept = await fetch(`${OA}/${callId}/accept`, {
     method: "POST", headers: auth,
@@ -55,7 +56,7 @@ Deno.serve(async (req) => {
       instructions,
       audio: {
         input: { transcription: { model: "gpt-4o-transcribe" } },
-        output: { voice: OPENAI_REALTIME_VOICE },
+        output: { voice: OPENAI_REALTIME_VOICES.includes(m.voice) ? m.voice : OPENAI_REALTIME_VOICE },
       },
       tools: [submitCallResultTool, endCallTool],
       tool_choice: "auto",

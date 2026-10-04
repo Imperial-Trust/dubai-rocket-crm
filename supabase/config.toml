@@ -83,3 +83,6 @@ verify_jwt = false
 
 [functions.openai-call-status]
 verify_jwt = false
+
+[functions.ai-calling-voices]
+verify_jwt = false

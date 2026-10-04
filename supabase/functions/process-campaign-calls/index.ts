@@ -236,6 +236,14 @@ Deno.serve(async (req) => {
   const { data: campaigns } = await admin.from("call_campaigns").select("*").eq("status", "running");
 
   for (const camp of campaigns ?? []) {
+    // Only OpenAI is wired for campaign calls so far. Never silently switch providers.
+    if ((camp.ai_provider ?? "openai") !== "openai") {
+      await admin.from("call_campaigns").update({
+        status: "paused", backend_error: "ElevenLabs is selected for this campaign, but campaign calls with ElevenLabs are not switched on yet. Choose OAI in Edit to call with OpenAI.",
+        backend_error_at: new Date().toISOString(),
+      }).eq("id", camp.id);
+      continue;
+    }
     const { count: active } = await admin.from("campaign_call_attempts")
       .select("id", { count: "exact", head: true }).eq("campaign_id", camp.id).eq("state", "in_progress");
 
@@ -300,7 +308,7 @@ Deno.serve(async (req) => {
       // and combines it with Adam's Master Agent Prompt when accepting the call.
       const baseMeta = {
         to_number: to, lead_name: contact.full_name, campaign_id: camp.id, campaign_contact_id: contact.id,
-        provider: "openai-realtime",
+        provider: "openai-realtime", voice: camp.ai_voice ?? null, speaking_style: camp.speaking_style ?? "natural",
         campaign_brief: ctx.campaignBrief, contact_info: ctx.contactInfo, call_guidance: ctx.guidance,
       };
       const { data: inter } = await admin.from("ai_channel_interactions").insert({
