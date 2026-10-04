@@ -7,7 +7,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { toast } from 'sonner';
 import { PhoneOff, Hand, Loader2 } from 'lucide-react';
-import { useRef } from 'react';
 
 export interface LiveInteraction { id: string; status: string; created_at: string; metadata: any; transcript?: string | null }
 
@@ -32,8 +31,6 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmNow, setConfirmNow] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [inter.transcript]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const m = inter.metadata ?? {};
   const answeredAt = m.live_state_at && m.live_state ? null : null;
@@ -72,15 +69,6 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
           <div><p className="text-muted-foreground">Voice</p><span className="capitalize">{m.voice || 'marin'}</span></div>
           <div><p className="text-muted-foreground">Call SID</p><span className="break-all font-mono">{m.twilio_call_sid || '—'}</span></div>
           <div><p className="text-muted-foreground">Current time</p>{new Date(now).toLocaleTimeString()}</div>
-        </div>
-        <div>
-          <p className="mb-1 text-xs text-muted-foreground">Live conversation (updates every few seconds)</p>
-          <div ref={scroller} className="max-h-56 space-y-1 overflow-y-auto rounded border bg-muted/30 p-2 text-sm">
-            {inter.transcript?.trim()
-              ? inter.transcript.split('\n').map((l, k) => { const [who, ...rest] = l.split(': '); return (
-                  <p key={k}><span className={who === 'Adam' ? 'font-semibold text-primary' : 'font-semibold'}>{who}:</span> {rest.join(': ')}</p>); })
-              : <p className="text-muted-foreground">Waiting for the conversation to start…</p>}
-          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={!!busy || !!m.end_request} onClick={() => control('graceful')}>

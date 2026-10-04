@@ -60,7 +60,7 @@ export default function AICallingCampaign() {
     setAttempts(atList);
     const liveIds = atList.filter((a) => a.state === 'in_progress' && a.interaction_id).map((a) => a.interaction_id as string);
     if (liveIds.length) {
-      const { data: li } = await supabase.from('ai_channel_interactions').select('id, status, created_at, metadata, transcript').in('id', liveIds);
+      const { data: li } = await supabase.from('ai_channel_interactions').select('id, status, created_at, metadata').in('id', liveIds);
       setLive((li ?? []) as LiveInteraction[]);
     } else setLive([]);
     setLoading(false);

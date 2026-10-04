@@ -80,6 +80,8 @@ Deno.serve(async (req) => {
 });
 
 async function runSideband(admin: any, key: string, callId: string, inter: any) {
+  // Transcript is accumulated in memory and written once when the call ends —
+  // no per-line writes during the call.
   const transcript: string[] = [];
   const segments: { t: number; speaker: "ai" | "customer"; text: string }[] = [];
   const t0 = Date.now();
@@ -87,10 +89,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     transcript.push(`${speaker === "ai" ? "Adam" : "Owner"}: ${text}`);
     segments.push({ t: Math.round((Date.now() - t0) / 1000), speaker, text });
   };
-  let lastSaved = 0;
   const save = async () => {
-    if (transcript.length === lastSaved) return;
-    lastSaved = transcript.length;
     await admin.from("ai_channel_interactions").update({ transcript: transcript.join("\n"), transcript_segments: segments }).eq("id", inter.id);
   };
 
@@ -134,10 +133,8 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       }
       if (ev.type === "conversation.item.input_audio_transcription.completed" && ev.transcript) {
         push("customer", ev.transcript.trim());
-        save();
       } else if (ev.type === "response.output_audio_transcript.done" && ev.transcript) {
         push("ai", ev.transcript.trim());
-        save();
       } else if (ev.type === "response.function_call_arguments.done") {
         let output = { ok: true };
         if (ev.name === "submit_call_result") {
