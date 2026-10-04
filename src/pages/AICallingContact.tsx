@@ -9,8 +9,13 @@ import { format } from 'date-fns';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { CallCampaign, CampaignContact, RESULTS } from '@/components/campaigns/campaignConfig';
 import { LiveCallCard, liveStatusLabel } from '@/components/campaigns/LiveCallCard';
+import { CallRecording } from '@/components/campaigns/CallRecording';
 
-interface Attempt { id: string; interaction_id: string | null; call_sid: string | null; state: string; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; error: string | null; started_at: string; ended_at: string | null }
+const mmss = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+const INTEL: [string, string][] = [['call_outcome','Call outcome'],['interest','Interested?'],['role','Seller / Buyer'],['property','Property'],['unit_or_plot','Unit / Plot'],['current_asking_price','Current asking price'],['price_expectation','Price expectation'],['motivation','Motivation'],['timeline','Timeline'],['existing_broker','Existing broker'],['exclusivity','Exclusive?'],['objections','Objections'],['whatsapp_requested','WhatsApp requested'],['callback_requested','Callback requested'],['follow_up_date','Follow-up date'],['do_not_call_request','Do Not Call request'],['recommended_next_action','Recommended next action'],['lead_temperature','Lead temperature'],['call_quality','Call quality'],['important_notes','Important notes']];
+const intelVal = (v: unknown) => typeof v === 'boolean' ? (v ? 'Yes' : 'No') : (v as string) || null;
+
+interface Attempt { id: string; interaction_id: string | null; call_sid: string | null; state: string; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; error: string | null; started_at: string; ended_at: string | null; recording_sid?: string | null; recording_expires_at?: string | null; recording_saved?: boolean; recording_saved_at?: string | null; recording_deleted_at?: string | null; ai_summary?: any }
 
 const label = (k: string) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const fmtDur = (s: number | null) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—');
@@ -68,7 +73,9 @@ export default function AICallingContact() {
       ev.push({ at: a.started_at, text: 'Call initiated' });
       (i?.metadata?.control_log ?? []).forEach((l: any) => ev.push({ at: l.at, text: `${l.action === 'graceful' ? 'End Gracefully' : 'End Now'} by ${l.by_name}` }));
       if (a.ended_at) ev.push({ at: a.ended_at, text: `Call ended — ${label(a.outcome ?? 'unknown')}${a.duration_seconds ? ` (${fmtDur(a.duration_seconds)})` : ''}` });
-      if (a.recording_url) ev.push({ at: a.ended_at ?? a.started_at, text: 'Recording available' });
+      if (a.recording_url || a.recording_sid) ev.push({ at: a.ended_at ?? a.started_at, text: 'Recording available' });
+      if (a.recording_saved && a.recording_saved_at) ev.push({ at: a.recording_saved_at, text: 'Recording saved' });
+      if (a.recording_deleted_at) ev.push({ at: a.recording_deleted_at, text: 'Recording automatically deleted' });
       if (a.error) ev.push({ at: a.ended_at ?? a.started_at, text: `Error: ${a.error.slice(0, 120)}` });
     });
     return ev.sort((x, y) => y.at.localeCompare(x.at));
@@ -128,12 +135,23 @@ export default function AICallingContact() {
                 <Field k="Duration" v={fmtDur(current.duration_seconds ?? inter?.call_duration_seconds ?? null)} />
                 <Field k="Date / time" v={format(new Date(current.started_at), 'dd MMM yyyy, HH:mm')} />
                 <Field k="Call SID" v={<span className="break-all font-mono text-xs">{current.call_sid}</span>} />
-                <Field k="Recording" v={current.recording_url ? <a className="text-primary underline" href={current.recording_url} target="_blank" rel="noreferrer">Listen</a> : 'None'} />
                 <Field k="Call outcome" v={label(current.outcome ?? 'in progress')} />
                 <Field k="Lead temperature" v={res?.lead_temperature} /><Field k="Disposition" v={contact.result ? RESULTS.find((r) => r.value === contact.result)?.label : null} />
                 <Field k="Recommended action" v={res?.next_action} />
               </div>
-              <div><p className="text-xs text-muted-foreground">AI summary</p><p className="whitespace-pre-wrap text-sm">{res?.call_summary || current.summary || inter?.summary || '—'}</p></div>
+              {current.state !== 'in_progress' && <CallRecording attempt={current} onChanged={load} />}
+              <div><p className="text-xs text-muted-foreground">AI summary</p><p className="whitespace-pre-wrap text-sm">{current.ai_summary?.summary || res?.call_summary || current.summary || inter?.summary || (current.state === 'in_progress' ? 'Summary is written when the call ends.' : '—')}</p></div>
+              {current.ai_summary && (<div><p className="mb-1 text-xs text-muted-foreground">Call intelligence</p>
+                {INTEL.filter(([k]) => intelVal(current.ai_summary[k])).map(([k, l]) => <Field key={k} k={l} v={intelVal(current.ai_summary[k])} />)}
+              </div>)}
+              {(current.ai_summary?.key_moments?.length || inter?.transcript_segments?.length) ? (<div>
+                <p className="mb-1 text-xs text-muted-foreground">{current.ai_summary?.key_moments?.length ? 'Key moments' : 'Live conversation'}</p>
+                <ol className="space-y-1.5 border-l pl-3 text-sm">
+                  {(current.ai_summary?.key_moments?.length
+                    ? current.ai_summary.key_moments.map((k: any) => ({ t: k.time, text: k.text }))
+                    : inter.transcript_segments.slice(-8).map((sg: any) => ({ t: mmss(sg.t), text: `${sg.speaker === 'ai' ? 'AI' : 'Customer'}: ${sg.text}` }))
+                  ).map((k: any, i: number) => <li key={i}><span className="mr-2 font-mono text-xs text-muted-foreground">{k.t}</span>{k.text}</li>)}
+                </ol></div>) : null}
               {inter?.transcript && (<div>
                 <Button size="sm" variant="outline" onClick={() => setShowTranscript(!showTranscript)}>{showTranscript ? 'Hide' : 'View'} Full Transcript</Button>
                 {showTranscript && <div className="mt-2 max-h-96 space-y-1 overflow-y-auto rounded border p-2 text-sm">

@@ -157,6 +157,7 @@ export type Database = {
           status: string
           summary: string | null
           transcript: string | null
+          transcript_segments: Json | null
         }
         Insert: {
           ai_model?: string | null
@@ -173,6 +174,7 @@ export type Database = {
           status?: string
           summary?: string | null
           transcript?: string | null
+          transcript_segments?: Json | null
         }
         Update: {
           ai_model?: string | null
@@ -189,6 +191,7 @@ export type Database = {
           status?: string
           summary?: string | null
           transcript?: string | null
+          transcript_segments?: Json | null
         }
         Relationships: [
           {
@@ -509,6 +512,7 @@ export type Database = {
       }
       campaign_call_attempts: {
         Row: {
+          ai_summary: Json | null
           call_sid: string | null
           campaign_id: string
           contact_id: string
@@ -518,12 +522,19 @@ export type Database = {
           id: string
           interaction_id: string | null
           outcome: string | null
+          recording_deleted_at: string | null
+          recording_expires_at: string | null
+          recording_saved: boolean
+          recording_saved_at: string | null
+          recording_saved_by: string | null
+          recording_sid: string | null
           recording_url: string | null
           started_at: string
           state: string
           summary: string | null
         }
         Insert: {
+          ai_summary?: Json | null
           call_sid?: string | null
           campaign_id: string
           contact_id: string
@@ -533,12 +544,19 @@ export type Database = {
           id?: string
           interaction_id?: string | null
           outcome?: string | null
+          recording_deleted_at?: string | null
+          recording_expires_at?: string | null
+          recording_saved?: boolean
+          recording_saved_at?: string | null
+          recording_saved_by?: string | null
+          recording_sid?: string | null
           recording_url?: string | null
           started_at?: string
           state?: string
           summary?: string | null
         }
         Update: {
+          ai_summary?: Json | null
           call_sid?: string | null
           campaign_id?: string
           contact_id?: string
@@ -548,6 +566,12 @@ export type Database = {
           id?: string
           interaction_id?: string | null
           outcome?: string | null
+          recording_deleted_at?: string | null
+          recording_expires_at?: string | null
+          recording_saved?: boolean
+          recording_saved_at?: string | null
+          recording_saved_by?: string | null
+          recording_sid?: string | null
           recording_url?: string | null
           started_at?: string
           state?: string

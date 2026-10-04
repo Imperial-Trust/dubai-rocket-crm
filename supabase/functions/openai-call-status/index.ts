@@ -27,6 +27,8 @@ Deno.serve(async (req) => {
   const update: Record<string, unknown> = {};
   const rec = params.get("RecordingUrl");
   if (rec) metadata.recording_url = rec;
+  const recSid = params.get("RecordingSid");
+  if (recSid) metadata.recording_sid = recSid;
 
   const cs = params.get("CallStatus");
   if (cs && STATUS[cs]) {
