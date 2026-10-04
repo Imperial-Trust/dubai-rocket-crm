@@ -1,5 +1,7 @@
 # AI Calling audit: current state vs. requested Media Streams design (inspection only)
 
+Decision: no changes for now. This audit is for information only; approving it builds nothing.
+
 Nothing was changed. Evidence comes from the current code: `process-campaign-calls/index.ts`, `openai-sip-webhook/index.ts`, `openai-call-status/index.ts`, `_shared/openai-realtime.ts` and `_shared/ai-calling-openai.ts`, plus the project's saved secret names.
 
 ## Audit table
