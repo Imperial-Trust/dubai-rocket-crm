@@ -381,6 +381,9 @@ export type Database = {
       }
       call_campaigns: {
         Row: {
+          backend_checked_at: string | null
+          backend_error: string | null
+          backend_error_at: string | null
           brief: Json
           completed_at: string | null
           concurrency: number
@@ -400,6 +403,9 @@ export type Database = {
           wrapup_seconds: number
         }
         Insert: {
+          backend_checked_at?: string | null
+          backend_error?: string | null
+          backend_error_at?: string | null
           brief?: Json
           completed_at?: string | null
           concurrency?: number
@@ -419,6 +425,9 @@ export type Database = {
           wrapup_seconds?: number
         }
         Update: {
+          backend_checked_at?: string | null
+          backend_error?: string | null
+          backend_error_at?: string | null
           brief?: Json
           completed_at?: string | null
           concurrency?: number
