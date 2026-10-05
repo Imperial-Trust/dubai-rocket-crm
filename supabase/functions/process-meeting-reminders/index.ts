@@ -84,34 +84,27 @@ serve(async (req: Request) => {
       const reminderText = `Reminder: Your meeting with ${meeting.agent_name} is ${reminder.interval_label === "24h" ? "tomorrow" : `in ${reminder.interval_label}`} (${formattedDate}).${meeting.zoom_link ? `\nJoin: ${meeting.zoom_link}` : ""}`;
 
       try {
-        // Send SMS
-        if (lead.phone && reminder.reminder_type === "sms") {
-          const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
-          const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-          const fromNumber = Deno.env.get("TWILIO_PHONE_NUMBER");
-
-          if (accountSid && authToken && fromNumber) {
-            const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
-            const smsResponse = await fetch(twilioUrl, {
-              method: "POST",
-              headers: {
-                Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
-                "Content-Type": "application/x-www-form-urlencoded",
-              },
-              body: new URLSearchParams({
-                To: lead.phone,
-                From: fromNumber,
-                Body: reminderText,
-              }),
-            });
-
-            if (!smsResponse.ok) {
-              console.error(`SMS failed for reminder ${reminder.id}:`, await smsResponse.text());
-              await supabaseAdmin.from("meeting_reminders").update({ status: "failed" }).eq("id", reminder.id);
-              failed++;
-              continue;
-            }
-          }
+        // Email only — SMS reminders are disabled (one attempt, never retried).
+        const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+        if (!lead.email || !RESEND_API_KEY) {
+          await supabaseAdmin.from("meeting_reminders").update({ status: "cancelled" }).eq("id", reminder.id);
+          continue;
+        }
+        const emailRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: "Imperial Trust <noreply@imperialtrust.ae>",
+            to: [lead.email],
+            subject: `Reminder: your meeting with ${meeting.agent_name}`,
+            text: reminderText,
+          }),
+        });
+        if (!emailRes.ok) {
+          console.error(`Email failed for reminder ${reminder.id}:`, await emailRes.text());
+          await supabaseAdmin.from("meeting_reminders").update({ status: "failed" }).eq("id", reminder.id);
+          failed++;
+          continue;
         }
 
         // Mark as sent
