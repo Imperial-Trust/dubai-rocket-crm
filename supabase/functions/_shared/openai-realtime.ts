@@ -3,7 +3,7 @@ import { MASTER_AGENT_PROMPT } from "./master-prompt.ts";
 // The key is read from the OPENAI_API_KEY secret and never returned or logged.
 
 export const OPENAI_REALTIME_MODEL = Deno.env.get("OPENAI_REALTIME_MODEL") || "gpt-realtime";
-export const OPENAI_REALTIME_VOICE = Deno.env.get("OPENAI_REALTIME_VOICE") || "marin";
+export const OPENAI_REALTIME_VOICE = Deno.env.get("OPENAI_REALTIME_VOICE") || "cedar";
 
 export function getOpenAIKey(): string {
   const key = Deno.env.get("OPENAI_API_KEY");
