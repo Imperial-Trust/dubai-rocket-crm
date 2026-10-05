@@ -114,7 +114,7 @@ serve(async (req: Request) => {
         if (remindAt > new Date()) {
           reminders.push({
             meeting_id: meeting.id,
-            reminder_type: "sms",
+            reminder_type: "email",
             remind_at: remindAt.toISOString(),
             interval_label: interval.label,
             status: "pending",
@@ -181,43 +181,7 @@ serve(async (req: Request) => {
       }
     }
 
-    // Send initial SMS via Twilio if lead has phone
-    if (lead.phone) {
-      try {
-        const accountSid = Deno.env.get("TWILIO_ACCOUNT_SID");
-        const authToken = Deno.env.get("TWILIO_AUTH_TOKEN");
-        const fromNumber = Deno.env.get("TWILIO_PHONE_NUMBER");
-
-        if (accountSid && authToken && fromNumber) {
-          const smsBody = body.zoomLink
-            ? `${body.message}\n\nMeeting Link: ${body.zoomLink}`
-            : body.message;
-
-          const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
-          const smsResponse = await fetch(twilioUrl, {
-            method: "POST",
-            headers: {
-              Authorization: `Basic ${btoa(`${accountSid}:${authToken}`)}`,
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-            body: new URLSearchParams({
-              To: lead.phone,
-              From: fromNumber,
-              Body: smsBody,
-            }),
-          });
-
-          if (!smsResponse.ok) {
-            const smsError = await smsResponse.text();
-            console.error("SMS send error:", smsError);
-          } else {
-            console.log("Initial SMS sent to", lead.phone);
-          }
-        }
-      } catch (smsError) {
-        console.error("Error sending initial SMS:", smsError);
-      }
-    }
+    // SMS disabled: meeting confirmations and reminders are email-only.
 
     // Log activity
     await supabaseAdmin.from("activities").insert({
