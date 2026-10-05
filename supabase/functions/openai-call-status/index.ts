@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
       headers: { Authorization: "Basic " + btoa(`${acc}:${tok}`), "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         From: Deno.env.get("TWILIO_PHONE_NUMBER") ?? "", To: sip,
-        Beep: "false", EndConferenceOnExit: "true", StartConferenceOnEnter: "true",
+        Beep: "false", EarlyMedia: "false", EndConferenceOnExit: "true", StartConferenceOnEnter: "true",
       }),
     });
     if (!r.ok) {
