@@ -1,3 +1,4 @@
+import WsClient from "npm:ws@8.18.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   buildInstructions, getOpenAIKey, OPENAI_REALTIME_MODEL, OPENAI_REALTIME_VOICE, submitCallResultTool,
@@ -96,9 +97,11 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
   await new Promise<void>((resolve) => {
     // The edge runtime's WebSocket ignores/rejects custom headers, so authenticate via
     // OpenAI's subprotocol auth. This runs server-side only; the key never reaches a browser.
-    const ws = new WebSocket(`wss://api.openai.com/v1/realtime?call_id=${callId}`,
-      ["realtime", `openai-insecure-api-key.${key}`]);
-    const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
+    // Deno's built-in WebSocket can't send an Authorization header and OpenAI rejects the
+    // subprotocol form for call sideband (400). The `ws` package supports real headers.
+    const ws: any = new WsClient(`wss://api.openai.com/v1/realtime?call_id=${callId}`,
+      { headers: { Authorization: `Bearer ${key}` } });
+    const send = (o: unknown) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
     let liveState = "";
     const setLive = (st: string) => {
@@ -122,9 +125,9 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     }, 2000);
 
     ws.onopen = () => { setLive("connected"); send({ type: "response.create" }); }; // Adam opens the call
-    ws.onerror = (e) => console.error("sideband error", (e as ErrorEvent).message ?? "");
+    ws.onerror = (e: any) => console.error("sideband error", e?.message ?? "");
     ws.onclose = () => { clearInterval(poll); resolve(); };
-    ws.onmessage = async (msg) => {
+    ws.onmessage = async (msg: any) => {
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
       if (!ending) {
         if (ev.type === "input_audio_buffer.speech_started") setLive("customer_speaking");
