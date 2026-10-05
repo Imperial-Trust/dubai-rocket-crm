@@ -59,7 +59,21 @@ serve(async (req: Request) => {
       }
 
       const lead = meeting.lead as any;
-      if (!lead) continue;
+      // Never retry: claim the reminder first so it can only ever be sent once.
+      const { data: claimed } = await supabaseAdmin
+        .from("meeting_reminders")
+        .update({ status: "processing" })
+        .eq("id", reminder.id)
+        .eq("status", "pending")
+        .select("id");
+      if (!claimed?.length) continue;
+
+      // Skip stale reminders (more than 1 hour overdue) or missing lead/meeting already passed
+      const overdueMs = Date.now() - new Date(reminder.remind_at).getTime();
+      if (!lead || overdueMs > 60 * 60 * 1000 || new Date(meeting.meeting_date).getTime() < Date.now()) {
+        await supabaseAdmin.from("meeting_reminders").update({ status: "cancelled" }).eq("id", reminder.id);
+        continue;
+      }
 
       const meetingDate = new Date(meeting.meeting_date);
       const formattedDate = new Intl.DateTimeFormat("en-US", {
@@ -93,6 +107,7 @@ serve(async (req: Request) => {
 
             if (!smsResponse.ok) {
               console.error(`SMS failed for reminder ${reminder.id}:`, await smsResponse.text());
+              await supabaseAdmin.from("meeting_reminders").update({ status: "failed" }).eq("id", reminder.id);
               failed++;
               continue;
             }
@@ -108,6 +123,7 @@ serve(async (req: Request) => {
         sent++;
       } catch (sendError) {
         console.error(`Error processing reminder ${reminder.id}:`, sendError);
+        await supabaseAdmin.from("meeting_reminders").update({ status: "failed" }).eq("id", reminder.id);
         failed++;
       }
     }
