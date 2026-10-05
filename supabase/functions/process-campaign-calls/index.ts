@@ -371,7 +371,7 @@ Deno.serve(async (req) => {
       // and combines it with Adam's Master Agent Prompt when accepting the call.
       const baseMeta = {
         to_number: to, lead_name: contact.full_name, campaign_id: camp.id, campaign_contact_id: contact.id,
-        provider: "openai-realtime", voice: camp.ai_voice ?? null, speaking_style: camp.speaking_style ?? "natural",
+        provider: "openai-realtime", voice: camp.ai_voice ?? null, speaking_style: camp.speaking_style ?? "energetic",
         campaign_brief: ctx.campaignBrief, contact_info: ctx.contactInfo, call_guidance: ctx.guidance,
       };
       const { data: inter } = await admin.from("ai_channel_interactions").insert({

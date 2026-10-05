@@ -66,7 +66,7 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
         <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
           <div><p className="text-muted-foreground">Campaign</p>{campaign}</div>
           <div><p className="text-muted-foreground">AI provider</p>{provider}</div>
-          <div><p className="text-muted-foreground">Voice</p><span className="capitalize">{m.voice || 'marin'}</span></div>
+          <div><p className="text-muted-foreground">Voice</p><span className="capitalize">{m.voice || 'cedar'}</span></div>
           <div><p className="text-muted-foreground">Call SID</p><span className="break-all font-mono">{m.twilio_call_sid || '—'}</span></div>
           <div><p className="text-muted-foreground">Current time</p>{new Date(now).toLocaleTimeString()}</div>
         </div>

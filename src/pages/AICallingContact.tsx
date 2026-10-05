@@ -130,7 +130,7 @@ export default function AICallingContact() {
             )}
             {!current ? <p className="text-sm text-muted-foreground">No calls yet.</p> : (<>
               <div>
-                <Field k="Provider" v={provider} /><Field k="Voice" v={<span className="capitalize">{inter?.metadata?.voice || 'marin'}</span>} />
+                <Field k="Provider" v={provider} /><Field k="Voice" v={<span className="capitalize">{inter?.metadata?.voice || 'cedar'}</span>} />
                 <Field k="Campaign" v={camp.name} /><Field k="Call status" v={inter ? liveStatusLabel(inter) : label(current.state)} />
                 <Field k="Duration" v={fmtDur(current.duration_seconds ?? inter?.call_duration_seconds ?? null)} />
                 <Field k="Date / time" v={format(new Date(current.started_at), 'dd MMM yyyy, HH:mm')} />
