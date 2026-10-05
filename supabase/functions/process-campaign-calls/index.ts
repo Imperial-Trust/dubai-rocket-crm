@@ -294,9 +294,9 @@ Deno.serve(async (req) => {
   const TW_FROM = Deno.env.get("TWILIO_PHONE_NUMBER")!;
   const OA_PROJECT = Deno.env.get("OPENAI_PROJECT_ID")!;
 
-  let campQ = admin.from("call_campaigns").select("*").eq("status", "running");
-  if (outsideHours) campQ = campQ.like("name", "[TEST]%");
-  const { data: campaigns } = await campQ;
+  // Testing phase: outside calling hours ONLY these numbers may be dialled (any campaign).
+  const AFTER_HOURS_TEST_NUMBERS = new Set(["+971585878897", "+971585889987", "+971585042995", "+971586279007"]);
+  const { data: campaigns } = await admin.from("call_campaigns").select("*").eq("status", "running");
 
   for (const camp of campaigns ?? []) {
     // Only OpenAI is wired for campaign calls so far. Never silently switch providers.
@@ -342,6 +342,7 @@ Deno.serve(async (req) => {
       .order("attempts", { ascending: true }).order("created_at", { ascending: true }).limit(5);
 
     for (const contact of candidates ?? []) {
+      if (outsideHours && !AFTER_HOURS_TEST_NUMBERS.has(toE164(contact.phone))) continue;
       // System-level opt-out checks (all campaigns + CRM leads)
       const { data: opt } = await admin.from("contact_opt_outs").select("id").eq("phone_normalized", contact.phone_normalized).maybeSingle();
       const tail = contact.phone_normalized.slice(-9);
