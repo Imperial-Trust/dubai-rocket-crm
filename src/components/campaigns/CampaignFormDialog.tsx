@@ -30,7 +30,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
   const [wait, setWait] = useState(60);
   const [wrap, setWrap] = useState(4);
   const [saving, setSaving] = useState(false);
-  const [voice, setVoice] = useState<VoiceConfig>({ provider: 'openai', model: 'gpt-realtime', voice: 'marin', voiceId: null, style: 'natural' });
+  const [voice, setVoice] = useState<VoiceConfig>({ provider: 'openai', model: 'gpt-realtime', voice: 'cedar', voiceId: null, style: 'energetic' });
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +41,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
     setConcurrency(campaign?.concurrency ?? 1);
     setWait(campaign?.wait_seconds ?? 60);
     setWrap(Math.round((campaign?.wrapup_seconds ?? 240) / 60));
-    setVoice({ provider: campaign?.ai_provider ?? 'openai', model: campaign?.ai_model ?? 'gpt-realtime', voice: campaign?.ai_voice ?? (campaign?.ai_provider === 'elevenlabs' ? null : 'marin'), voiceId: campaign?.ai_voice_id ?? null, style: campaign?.speaking_style ?? 'natural' });
+    setVoice({ provider: campaign?.ai_provider ?? 'openai', model: campaign?.ai_model ?? 'gpt-realtime', voice: campaign?.ai_voice ?? (campaign?.ai_provider === 'elevenlabs' ? null : 'cedar'), voiceId: campaign?.ai_voice_id ?? null, style: campaign?.speaking_style ?? 'energetic' });
   }, [open, campaign]);
 
   const save = async () => {

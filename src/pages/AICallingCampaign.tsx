@@ -164,7 +164,7 @@ export default function AICallingCampaign() {
         <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time. Opted-out and do-not-contact numbers are skipped automatically.</p>
 
         <VoiceSettingsPanel
-          value={{ provider: (camp as any).ai_provider ?? 'openai', model: (camp as any).ai_model ?? null, voice: (camp as any).ai_voice ?? null, voiceId: (camp as any).ai_voice_id ?? null, style: (camp as any).speaking_style ?? 'natural' }}
+          value={{ provider: (camp as any).ai_provider ?? 'openai', model: (camp as any).ai_model ?? null, voice: (camp as any).ai_voice ?? null, voiceId: (camp as any).ai_voice_id ?? null, style: (camp as any).speaking_style ?? 'energetic' }}
           onChange={async (v) => {
             const patch = { ai_provider: v.provider, ai_model: v.model, ai_voice: v.voice, ai_voice_id: v.voiceId, speaking_style: v.style };
             setCamp((c: any) => ({ ...c, ...patch }));
