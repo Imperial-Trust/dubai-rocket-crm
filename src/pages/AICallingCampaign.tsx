@@ -10,7 +10,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
-import { AlertTriangle, ArrowLeft, Loader2, Play, Pause, Square, Upload, UserPlus, Pencil } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Loader2, Play, Pause, Square, Upload, UserPlus, Pencil, PhoneOutgoing } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
 import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog';
 import { BRIEF_FIELDS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
@@ -35,6 +36,7 @@ export default function AICallingCampaign() {
   const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<LiveInteraction[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -102,6 +104,27 @@ export default function AICallingCampaign() {
     if (error) toast.error(error.message); else { toast.success(`Campaign ${status === 'completed' ? 'stopped' : status}`); load(); }
   };
 
+  // Re-queue chosen contacts: fresh attempt count, no retry wait, campaign switched back on.
+  const callAgain = async (ids: string[]) => {
+    if (!camp || !ids.length) return;
+    const eligible = contacts.filter((c) => ids.includes(c.id) && !c.do_not_contact && c.status !== 'do_not_call' && c.status !== 'calling');
+    if (!eligible.length) { toast.error('None of the selected numbers can be called (opted out or already on a call).'); return; }
+    setBusy('redial');
+    const { error } = await supabase.from('campaign_contacts').update({ status: 'pending', attempts: 0, last_attempt_at: null } as never).in('id', eligible.map((c) => c.id));
+    if (!error) {
+      const patch: Record<string, unknown> = { status: 'running', completed_at: null, backend_error: null, backend_error_at: null };
+      if (!(camp as any).started_at) patch.started_at = new Date().toISOString();
+      const r = await supabase.from('call_campaigns').update(patch as never).eq('id', camp.id);
+      if (r.error) { setBusy(null); toast.error(r.error.message); return; }
+    }
+    setBusy(null);
+    if (error) { toast.error(error.message); return; }
+    const skipped = ids.length - eligible.length;
+    toast.success(`${eligible.length} number${eligible.length > 1 ? 's' : ''} queued to call again${skipped ? ` (${skipped} skipped)` : ''}. Adam will dial within about a minute.`);
+    setSelected(new Set());
+    load();
+  };
+
   const addToLeads = async (c: CampaignContact) => {
     if (!camp || !user) return;
     setBusy(c.id);
@@ -161,7 +184,7 @@ export default function AICallingCampaign() {
               <p>This campaign says Running, but the calling system hasn't checked in for over 3 minutes. Calls may not be going out.</p>
             </div>) : null;
         })()}
-        <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time. Opted-out and do-not-contact numbers are skipped automatically.</p>
+        <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time (approved test numbers can be called anytime). Use "Call again" to redial any contact. Opted-out and do-not-contact numbers are skipped automatically.</p>
 
         <VoiceSettingsPanel
           value={{ provider: (camp as any).ai_provider ?? 'openai', model: (camp as any).ai_model ?? null, voice: (camp as any).ai_voice ?? null, voiceId: (camp as any).ai_voice_id ?? null, style: (camp as any).speaking_style ?? 'energetic' }}
@@ -192,13 +215,17 @@ export default function AICallingCampaign() {
           </TabsContent>
 
           <TabsContent value="contacts" className="space-y-3">
-            <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
+              <Button disabled={!selected.size || busy === 'redial'} onClick={() => callAgain([...selected])}><PhoneOutgoing className="mr-1 h-4 w-4" />Call selected again{selected.size ? ` (${selected.size})` : ''}</Button>
+            </div>
             <Card><div className="overflow-x-auto"><Table>
-              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Phone</TableHead><TableHead>Property</TableHead><TableHead>Status</TableHead><TableHead>Result</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead /></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead className="w-8"><Checkbox aria-label="Select all" checked={contacts.length > 0 && selected.size === contacts.length} onCheckedChange={(v) => setSelected(v ? new Set(contacts.map((c) => c.id)) : new Set())} /></TableHead><TableHead>Name</TableHead><TableHead>Phone</TableHead><TableHead>Property</TableHead><TableHead>Status</TableHead><TableHead>Result</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>
-                {contacts.length === 0 && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">No contacts yet. Upload a spreadsheet to begin.</TableCell></TableRow>}
+                {contacts.length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No contacts yet. Upload a spreadsheet to begin.</TableCell></TableRow>}
                 {contacts.map((c) => { const a = lastAttempt.get(c.id); return (
                   <TableRow key={c.id}>
+                    <TableCell><Checkbox aria-label={`Select ${c.full_name || c.phone}`} checked={selected.has(c.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); v ? n.add(c.id) : n.delete(c.id); return n; })} /></TableCell>
                     <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
                     <TableCell>{c.phone}</TableCell>
                     <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
@@ -206,7 +233,7 @@ export default function AICallingCampaign() {
                     <TableCell>{resultLabel(c.result)}</TableCell>
                     <TableCell>{fmtDur(a?.duration_seconds ?? null)}</TableCell>
                     <TableCell className="max-w-[260px] text-xs text-muted-foreground">{a?.summary || c.notes || '—'}</TableCell>
-                    <TableCell>{c.lead_id
+                    <TableCell className="flex gap-1">{c.status !== 'calling' && !c.do_not_contact && <Button size="sm" variant="outline" disabled={busy === 'redial'} onClick={() => callAgain([c.id])}><PhoneOutgoing className="mr-1 h-3 w-3" />Call again</Button>}{c.lead_id
                       ? <Button size="sm" variant="ghost" onClick={() => navigate(`/leads/${c.lead_id}`)}>View Lead</Button>
                       : <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => addToLeads(c)}><UserPlus className="mr-1 h-3 w-3" />Add to Leads</Button>}</TableCell>
                   </TableRow>); })}
