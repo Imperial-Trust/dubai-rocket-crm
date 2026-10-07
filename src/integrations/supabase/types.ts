@@ -288,6 +288,27 @@ export type Database = {
           },
         ]
       }
+      answered_numbers: {
+        Row: {
+          campaign_id: string | null
+          contact_id: string | null
+          first_answered_at: string
+          phone_normalized: string
+        }
+        Insert: {
+          campaign_id?: string | null
+          contact_id?: string | null
+          first_answered_at?: string
+          phone_normalized: string
+        }
+        Update: {
+          campaign_id?: string | null
+          contact_id?: string | null
+          first_answered_at?: string
+          phone_normalized?: string
+        }
+        Relationships: []
+      }
       calendar_event_reminders: {
         Row: {
           channel: string
@@ -601,6 +622,7 @@ export type Database = {
           campaign_id: string
           created_at: string
           do_not_contact: boolean
+          duplicate_approved: boolean
           extra: Json
           full_name: string | null
           id: string
@@ -621,6 +643,7 @@ export type Database = {
           campaign_id: string
           created_at?: string
           do_not_contact?: boolean
+          duplicate_approved?: boolean
           extra?: Json
           full_name?: string | null
           id?: string
@@ -641,6 +664,7 @@ export type Database = {
           campaign_id?: string
           created_at?: string
           do_not_contact?: boolean
+          duplicate_approved?: boolean
           extra?: Json
           full_name?: string | null
           id?: string

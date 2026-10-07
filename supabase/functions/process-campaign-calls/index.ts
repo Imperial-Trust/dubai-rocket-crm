@@ -228,6 +228,11 @@ Deno.serve(async (req) => {
       last_outcome: answered ? "answered" : outcome,
       notes: inter?.summary ?? undefined,
     }).eq("id", a.contact_id);
+    if (answered && c?.phone_normalized) {
+      await admin.from("answered_numbers").upsert(
+        { phone_normalized: c.phone_normalized, campaign_id: a.campaign_id, contact_id: a.contact_id },
+        { onConflict: "phone_normalized", ignoreDuplicates: true });
+    }
     summary.finalized++;
   }
 
@@ -354,9 +359,35 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      // Never call a number twice once it has answered (any campaign), unless explicitly approved.
+      const isTest = AFTER_HOURS_TEST_NUMBERS.has(toE164(contact.phone));
+      if (!isTest && !contact.duplicate_approved) {
+        const { data: ans } = await admin.from("answered_numbers").select("contact_id")
+          .eq("phone_normalized", contact.phone_normalized).maybeSingle();
+        if (ans) {
+          await admin.from("campaign_contacts").update({ status: "held_duplicate", last_outcome: "already_answered" }).eq("id", contact.id);
+          summary.skipped++;
+          continue;
+        }
+      }
+      // Not answered before: if any campaign tried this number in the last 24h, wait for another day.
+      if (!isTest) {
+        const { data: sameNum } = await admin.from("campaign_contacts").select("id")
+          .eq("phone_normalized", contact.phone_normalized).neq("id", contact.id);
+        const ids = (sameNum ?? []).map((x: any) => x.id);
+        if (ids.length) {
+          const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+          const { count: recent } = await admin.from("campaign_call_attempts")
+            .select("id", { count: "exact", head: true }).in("contact_id", ids)
+            .or(`state.eq.in_progress,started_at.gt.${dayAgo}`);
+          if ((recent ?? 0) > 0) continue;
+        }
+      }
+
+
       // Claim atomically so the contact is never dialled twice
       const { data: claimed } = await admin.from("campaign_contacts")
-        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString() })
+        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString(), duplicate_approved: false })
         .eq("id", contact.id).eq("status", "pending").select("id");
       if (!claimed?.length) continue;
 

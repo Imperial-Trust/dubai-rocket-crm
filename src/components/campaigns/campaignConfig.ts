@@ -96,6 +96,7 @@ export const CONTACT_STATUS: Record<string, string> = {
   unreachable: 'No answer (gave up)',
   do_not_call: 'Do not call',
   skipped: 'Skipped',
+  held_duplicate: 'Already spoke — needs approval',
 };
 
 export const RESULTS = [
