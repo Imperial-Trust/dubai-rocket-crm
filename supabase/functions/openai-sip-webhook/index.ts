@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
 
   const m = inter.metadata;
   const instructions = buildInstructions({
-    owner: { name: m.lead_name ?? null, phone: m.to_number ?? null },
+    owner: { name: m.lead_name ?? null, first_name: deriveFirstName(m.lead_name), phone: m.to_number ?? null },
     extra: {
       campaign_brief: m.campaign_brief ?? null,
       contact_info: m.contact_info ?? null,
