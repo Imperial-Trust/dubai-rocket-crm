@@ -387,7 +387,7 @@ Deno.serve(async (req) => {
 
       // Claim atomically so the contact is never dialled twice
       const { data: claimed } = await admin.from("campaign_contacts")
-        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString() })
+        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString(), duplicate_approved: false })
         .eq("id", contact.id).eq("status", "pending").select("id");
       if (!claimed?.length) continue;
 
