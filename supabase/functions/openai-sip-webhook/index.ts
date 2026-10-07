@@ -5,6 +5,7 @@ import {
 } from "../_shared/openai-realtime.ts";
 import { OPENAI_REALTIME_VOICES, styleInstruction } from "../_shared/voice-providers.ts";
 import { endCallTool, verifyOpenAIWebhook } from "../_shared/ai-calling-openai.ts";
+import { deriveFirstName } from "../_shared/first-name.ts";
 
 // OpenAI calls this when a Twilio-dialled AI Calling call reaches sip.api.openai.com
 // (event: realtime.call.incoming). We accept it with Adam's Master Agent Prompt + the
