@@ -1,0 +1,1 @@
+ALTER TABLE public.call_campaigns ADD COLUMN session_call_limit integer, ADD COLUMN session_calls_made integer NOT NULL DEFAULT 0;

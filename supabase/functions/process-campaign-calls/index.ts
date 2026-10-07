@@ -323,6 +323,11 @@ Deno.serve(async (req) => {
       summary.completedCampaigns++;
       continue;
     }
+    // Session limit: pause once the chosen number of calls for this session has started
+    if (camp.session_call_limit && (camp.session_calls_made ?? 0) >= camp.session_call_limit) {
+      if ((active ?? 0) === 0) await admin.from("call_campaigns").update({ status: "paused", session_call_limit: null, session_calls_made: 0 }).eq("id", camp.id);
+      continue;
+    }
     if ((active ?? 0) >= Math.max(1, camp.concurrency)) continue;
 
     // Wait between calls: measured from the last call that started or ended
@@ -467,6 +472,7 @@ Deno.serve(async (req) => {
       });
       await admin.from("call_campaigns").update({
         last_call_started_at: new Date().toISOString(), backend_error: null, backend_error_at: null,
+        session_calls_made: (camp.session_calls_made ?? 0) + 1,
       }).eq("id", camp.id);
       summary.started++;
       break; // one new call per campaign per run keeps the wait between calls honest
