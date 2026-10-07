@@ -107,10 +107,20 @@ export default function AICallingCampaign() {
   // Re-queue chosen contacts: fresh attempt count, no retry wait, campaign switched back on.
   const callAgain = async (ids: string[]) => {
     if (!camp || !ids.length) return;
-    const eligible = contacts.filter((c) => ids.includes(c.id) && !c.do_not_contact && c.status !== 'do_not_call' && c.status !== 'calling');
+    let eligible = contacts.filter((c) => ids.includes(c.id) && !c.do_not_contact && c.status !== 'do_not_call' && c.status !== 'calling');
     if (!eligible.length) { toast.error('None of the selected numbers can be called (opted out or already on a call).'); return; }
+    const { data: ans } = await supabase.from('answered_numbers' as never).select('phone_normalized').in('phone_normalized', eligible.map((c) => c.phone_normalized));
+    const spoke = new Set(((ans ?? []) as { phone_normalized: string }[]).map((r) => r.phone_normalized));
+    const already = eligible.filter((c) => spoke.has(c.phone_normalized));
+    let approve = false;
+    if (already.length) {
+      approve = window.confirm(`${already.length} of these number${already.length > 1 ? 's have' : ' has'} already spoken with Adam (in this or another campaign).\n\nPress OK to call ${already.length > 1 ? 'them' : 'it'} once more anyway, or Cancel to skip ${already.length > 1 ? 'them' : 'it'}.`);
+      if (!approve) eligible = eligible.filter((c) => !spoke.has(c.phone_normalized));
+      if (!eligible.length) return;
+    }
     setBusy('redial');
-    const { error } = await supabase.from('campaign_contacts').update({ status: 'pending', attempts: 0, last_attempt_at: null } as never).in('id', eligible.map((c) => c.id));
+    let { error } = await supabase.from('campaign_contacts').update({ status: 'pending', attempts: 0, last_attempt_at: null } as never).in('id', eligible.map((c) => c.id));
+    if (!error && approve) ({ error } = await supabase.from('campaign_contacts').update({ duplicate_approved: true } as never).in('id', already.map((c) => c.id)));
     if (!error) {
       const patch: Record<string, unknown> = { status: 'running', completed_at: null, backend_error: null, backend_error_at: null };
       if (!(camp as any).started_at) patch.started_at = new Date().toISOString();
@@ -215,6 +225,11 @@ export default function AICallingCampaign() {
           </TabsContent>
 
           <TabsContent value="contacts" className="space-y-3">
+            {(() => { const held = contacts.filter((c) => c.status === 'held_duplicate'); return held.length ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                <p><span className="font-medium">{held.length} number{held.length > 1 ? 's were' : ' was'} not called</span> because {held.length > 1 ? 'they have' : 'it has'} already spoken with Adam. They stay on hold until you decide.</p>
+                <Button size="sm" variant="outline" onClick={() => setSelected(new Set(held.map((c) => c.id)))}>Select these</Button>
+              </div>) : null; })()}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
               <Button disabled={!selected.size || busy === 'redial'} onClick={() => callAgain([...selected])}><PhoneOutgoing className="mr-1 h-4 w-4" />Call selected again{selected.size ? ` (${selected.size})` : ''}</Button>
@@ -229,7 +244,7 @@ export default function AICallingCampaign() {
                     <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
                     <TableCell>{c.phone}</TableCell>
                     <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
-                    <TableCell><Badge variant="outline" className="capitalize">{c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
+                    <TableCell><Badge variant={c.status === 'held_duplicate' ? 'destructive' : 'outline'} className="capitalize">{CONTACT_STATUS[c.status] ?? c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
                     <TableCell>{resultLabel(c.result)}</TableCell>
                     <TableCell>{fmtDur(a?.duration_seconds ?? null)}</TableCell>
                     <TableCell className="max-w-[260px] text-xs text-muted-foreground">{a?.summary || c.notes || '—'}</TableCell>
