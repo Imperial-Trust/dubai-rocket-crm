@@ -40,15 +40,14 @@ Deno.serve(async (req) => {
   }
 
   const m = inter.metadata;
-  const firstName = deriveFirstName(m.lead_name);
   const instructions = buildInstructions({
-    owner: { name: m.lead_name ?? null, first_name: firstName, phone: m.to_number ?? null },
+    owner: { name: m.lead_name ?? null, phone: m.to_number ?? null },
     extra: {
       campaign_brief: m.campaign_brief ?? null,
       contact_info: m.contact_info ?? null,
       call_guidance: m.call_guidance ?? null,
     },
-  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n${openingInstruction(firstName)}` + `\n\nWhen the conversation is finished: call submit_call_result, say goodbye, then call end_call.`;
+  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\nWhen the conversation is finished: call submit_call_result, say goodbye, then call end_call.`;
 
   const accept = await fetch(`${OA}/${callId}/accept`, {
     method: "POST", headers: auth,
