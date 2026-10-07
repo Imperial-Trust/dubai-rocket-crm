@@ -94,9 +94,17 @@ export default function AICallingCampaign() {
   const setStatus = async (status: string) => {
     if (!camp) return;
     if (status === 'running' && !contacts.some((c) => c.status === 'pending')) { toast.error('Upload contacts before starting.'); return; }
-    setBusy(status);
     const patch: Record<string, unknown> = { status };
-    if (status === 'running') { patch.backend_error = null; patch.backend_error_at = null; }
+    if (status === 'running') {
+      const ans = window.prompt('How many numbers should Adam call this session?\nThe campaign pauses by itself after that many calls, and Resume continues where it left off.\nLeave empty to call everyone left.', '');
+      if (ans === null) return;
+      const n = parseInt(ans, 10);
+      if (ans.trim() && (!n || n < 1)) { toast.error('Enter a number above 0, or leave it empty.'); return; }
+      patch.session_call_limit = n || null; patch.session_calls_made = 0;
+      patch.backend_error = null; patch.backend_error_at = null;
+    }
+    if (status === 'paused' || status === 'completed') { patch.session_call_limit = null; patch.session_calls_made = 0; }
+    setBusy(status);
     if (status === 'running' && !(camp as any).started_at) patch.started_at = new Date().toISOString();
     if (status === 'completed') patch.completed_at = new Date().toISOString();
     const { error } = await supabase.from('call_campaigns').update(patch as never).eq('id', camp.id);
@@ -194,6 +202,9 @@ export default function AICallingCampaign() {
               <p>This campaign says Running, but the calling system hasn't checked in for over 3 minutes. Calls may not be going out.</p>
             </div>) : null;
         })()}
+        {camp.status === 'running' && (camp as any).session_call_limit && (
+          <p className="text-sm font-medium">This session: {(camp as any).session_calls_made ?? 0} of {(camp as any).session_call_limit} calls made — pauses automatically after that.</p>
+        )}
         <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time (approved test numbers can be called anytime). Use "Call again" to redial any contact. Opted-out and do-not-contact numbers are skipped automatically.</p>
 
         <VoiceSettingsPanel
