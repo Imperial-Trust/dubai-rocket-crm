@@ -424,6 +424,8 @@ export type Database = {
           purpose: string
           purpose_custom: string | null
           retry_hours: number
+          session_call_limit: number | null
+          session_calls_made: number
           speaking_style: string
           started_at: string | null
           status: string
@@ -452,6 +454,8 @@ export type Database = {
           purpose?: string
           purpose_custom?: string | null
           retry_hours?: number
+          session_call_limit?: number | null
+          session_calls_made?: number
           speaking_style?: string
           started_at?: string | null
           status?: string
@@ -480,6 +484,8 @@ export type Database = {
           purpose?: string
           purpose_custom?: string | null
           retry_hours?: number
+          session_call_limit?: number | null
+          session_calls_made?: number
           speaking_style?: string
           started_at?: string | null
           status?: string
