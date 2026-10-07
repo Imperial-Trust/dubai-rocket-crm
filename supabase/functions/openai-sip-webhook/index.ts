@@ -52,7 +52,8 @@ Deno.serve(async (req) => {
 For an engaged seller who is open to an offer, before closing ask: "Just to confirm, would you like us to get back to you with an offer by reaching out on WhatsApp or via a call from one of our managers?"
 STOP and wait for their answer. Do not answer on their behalf or end the call while waiting. If they already clearly gave their preference, do not ask again. Record their actual preference in next_action and call_summary when calling submit_call_result. Do not invent an offer or promise WhatsApp delivery if it is not configured; the team must confirm availability.
 Then say: "Thank you [first name] for taking the time to answer my call today, have a good day!" Use only owner.first_name from verified context; omit the name if null. Speak the full farewell aloud, then call end_call. Never call end_call before speaking the farewell.
-If they decline further contact or clearly ask to end, do not ask the follow-up question; respect their request, briefly thank them and say goodbye, submit the result and end the call. The CRM-requested emergency ending overrides this normal closing sequence.`;
+If they decline further contact or clearly ask to end, do not ask the follow-up question; respect their request, then still say the exact farewell sentence above, submit the result and end the call.
+MANDATORY: Every call you end must finish with that exact farewell sentence spoken aloud, as your last words, before end_call. Never end silently. The CRM-requested emergency ending overrides this normal closing sequence.`;
 
   const accept = await fetch(`${OA}/${callId}/accept`, {
     method: "POST", headers: auth,
