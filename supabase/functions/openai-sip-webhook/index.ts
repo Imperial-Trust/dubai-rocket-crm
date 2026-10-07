@@ -52,7 +52,8 @@ Deno.serve(async (req) => {
 For an engaged seller who is open to an offer, before closing ask: "Just to confirm, would you like us to get back to you with an offer by reaching out on WhatsApp or via a call from one of our managers?"
 STOP and wait for their answer. Do not answer on their behalf or end the call while waiting. If they already clearly gave their preference, do not ask again. Record their actual preference in next_action and call_summary when calling submit_call_result. Do not invent an offer or promise WhatsApp delivery if it is not configured; the team must confirm availability.
 Then say: "Thank you [first name] for taking the time to answer my call today, have a good day!" Use only owner.first_name from verified context; omit the name if null. Speak the full farewell aloud, then call end_call. Never call end_call before speaking the farewell.
-If they decline further contact or clearly ask to end, do not ask the follow-up question; respect their request, briefly thank them and say goodbye, submit the result and end the call. The CRM-requested emergency ending overrides this normal closing sequence.`;
+If they decline further contact or clearly ask to end, do not ask the follow-up question; respect their request, then still say the exact farewell sentence above, submit the result and end the call.
+MANDATORY: Every call you end must finish with that exact farewell sentence spoken aloud, as your last words, before end_call. Never end silently. The CRM-requested emergency ending overrides this normal closing sequence.`;
 
   const accept = await fetch(`${OA}/${callId}/accept`, {
     method: "POST", headers: auth,
@@ -158,6 +159,34 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       // buffer to drain; keep a bounded fallback if its stopped event is missing.
       scheduleHangup(audioPlaying ? 20000 : 5000, why);
     };
+    // Mandatory farewell: Adam must always say this line before the line closes
+    // (except the CRM emergency "end now" request, which has its own wording).
+    const firstName = deriveFirstName(inter.metadata?.lead_name);
+    const farewellLine = firstName
+      ? `Thank you ${firstName} for taking the time to answer my call today, have a good day!`
+      : "Thank you for taking the time to answer my call today, have a good day!";
+    const isFarewell = (s: string) => /taking the time to answer my call/i.test(s);
+    let farewellSpoken = false;
+    let farewellQueued = false;   // waiting for the current response to finish
+    let farewellRequested = false;
+    let responseActive = false;
+    const speakFarewell = () => {
+      farewellQueued = false;
+      farewellRequested = true;
+      pendingHangup = "mandatory farewell";
+      send({ type: "response.create", response: {
+        instructions: `Say exactly this sentence aloud, warmly, and nothing else: "${farewellLine}"`,
+        tool_choice: "none",
+      } });
+      scheduleHangup(25000, "mandatory farewell safety net");
+    };
+    const requireFarewellThenHangup = (why: string) => {
+      if (ending || farewellSpoken) return finishAfterFarewell(why);
+      if (farewellRequested || farewellQueued) return;
+      if (goodbyeTimer) clearTimeout(goodbyeTimer);
+      pendingHangup = undefined;
+      if (responseActive) farewellQueued = true; else speakFarewell();
+    };
     const poll = setInterval(async () => {
       if (ending) return;
       const { data } = await admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle();
@@ -182,6 +211,11 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
         audioPlaying = false;
         if (pendingHangup) scheduleHangup(1000, pendingHangup);
       }
+      if (ev.type === "response.created") responseActive = true;
+      else if (ev.type === "response.done") {
+        responseActive = false;
+        if (farewellQueued) speakFarewell();
+      }
       if (!ending) {
         if (ev.type === "input_audio_buffer.speech_started") setLive("customer_speaking");
         else if (ev.type === "response.created") setLive("ai_speaking");
@@ -192,8 +226,9 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       } else if (ev.type === "response.output_audio_transcript.done" && ev.transcript) {
         const said = ev.transcript.trim();
         push("ai", said);
-        // Backup: if Adam's turn ends with a goodbye, close the line even if he forgets end_call.
-        if (/\b(good\s?bye|bye|have a good day)\b[\s.!]*$/i.test(said)) finishAfterFarewell("adam completed farewell");
+        if (isFarewell(said)) { farewellSpoken = true; finishAfterFarewell("adam completed farewell"); }
+        // Backup: if Adam says goodbye without the required farewell, make him say it, then close.
+        else if (/\b(good\s?bye|bye|have a good day)\b[\s.!]*$/i.test(said)) requireFarewellThenHangup("adam said goodbye");
       } else if (ev.type === "response.function_call_arguments.done") {
         let output = { ok: true };
         if (ev.name === "submit_call_result") {
@@ -203,7 +238,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
           send({ type: "response.create" });
         } else if (ev.name === "end_call") {
           send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: "{\"ok\":true}" } });
-          finishAfterFarewell("end_call tool");
+          requireFarewellThenHangup("end_call tool");
         }
       }
     };
