@@ -95,13 +95,40 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     await admin.from("ai_channel_interactions").update({ transcript: transcript.join("\n"), transcript_segments: segments }).eq("id", inter.id);
   };
 
+  // Hang up on both sides: OpenAI (SIP leg) and Twilio (the phone leg), so the line always closes.
+  let hungUp = false;
+  const hangupAll = async (why: string) => {
+    if (hungUp) return;
+    hungUp = true;
+    console.log("hanging up call", why);
+    await fetch(`https://api.openai.com/v1/realtime/calls/${callId}/hangup`, {
+      method: "POST", headers: { Authorization: `Bearer ${key}` },
+    }).catch(() => {});
+    const sid = inter.metadata?.twilio_call_sid;
+    const acc = Deno.env.get("TWILIO_ACCOUNT_SID"), tok = Deno.env.get("TWILIO_AUTH_TOKEN");
+    if (sid && acc && tok) {
+      await fetch(`https://api.twilio.com/2010-04-01/Accounts/${acc}/Calls/${sid}.json`, {
+        method: "POST",
+        headers: { Authorization: `Basic ${btoa(`${acc}:${tok}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
+        body: "Status=completed",
+      }).catch(() => {});
+    }
+  };
+  // twilio_call_sid may be written after this webhook starts; refresh it once.
+  const { data: fresh } = await admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle();
+  if (fresh?.metadata) inter = { ...inter, metadata: { ...inter.metadata, ...fresh.metadata } };
+
   await new Promise<void>((resolve) => {
-    // The edge runtime's WebSocket ignores/rejects custom headers, so authenticate via
-    // OpenAI's subprotocol auth. This runs server-side only; the key never reaches a browser.
-    // Deno's built-in WebSocket can't send an Authorization header and OpenAI rejects the
-    // subprotocol form for call sideband (400). The `ws` package supports real headers.
-    const ws: any = new WsClient(`wss://api.openai.com/v1/realtime?call_id=${callId}`,
-      { headers: { Authorization: `Bearer ${key}` } });
+    // Prefer Deno's native WebSocket (supports an Authorization header in Deno 2);
+    // fall back to the `ws` package. Server-side only; the key never reaches a browser.
+    const url = `wss://api.openai.com/v1/realtime?call_id=${callId}`;
+    let ws: any;
+    try {
+      ws = new (WebSocket as any)(url, { headers: { Authorization: `Bearer ${key}` } });
+    } catch (e) {
+      console.error("native sideband ctor failed, using ws", String((e as any)?.message ?? e));
+      ws = new WsClient(url, { headers: { Authorization: `Bearer ${key}` } });
+    }
     const send = (o: unknown) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
     let liveState = "";
@@ -114,6 +141,11 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     };
     // Watch for an "End Gracefully" request from the CRM.
     let ending = false;
+    let goodbyeTimer: number | undefined;
+    const scheduleHangup = (ms: number, why: string) => {
+      if (goodbyeTimer) clearTimeout(goodbyeTimer);
+      goodbyeTimer = setTimeout(() => hangupAll(why), ms);
+    };
     const poll = setInterval(async () => {
       if (ending) return;
       const { data } = await admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle();
@@ -123,11 +155,12 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text",
         text: "The CRM team has asked you to end this call now. Say exactly this, and nothing else: \"I'm sorry, I need to hang up now. One of our team members will be in touch with you. Goodbye.\" Then call submit_call_result and end_call." }] } });
       send({ type: "response.create" });
+      scheduleHangup(20000, "end_request safety net");
     }, 2000);
 
-    ws.onopen = () => { setLive("connected"); send({ type: "response.create" }); }; // Adam opens the call
-    ws.onerror = (e: any) => console.error("sideband error", e?.message ?? "");
-    ws.onclose = () => { clearInterval(poll); resolve(); };
+    ws.onopen = () => { console.log("sideband connected"); setLive("connected"); send({ type: "response.create" }); }; // Adam opens the call
+    ws.onerror = (e: any) => console.error("sideband error", e?.message ?? e?.error?.message ?? "");
+    ws.onclose = (e: any) => { console.log("sideband closed", e?.code ?? "", e?.reason ?? ""); clearInterval(poll); resolve(); };
     ws.onmessage = async (msg: any) => {
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
       if (!ending) {
@@ -138,7 +171,10 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       if (ev.type === "conversation.item.input_audio_transcription.completed" && ev.transcript) {
         push("customer", ev.transcript.trim());
       } else if (ev.type === "response.output_audio_transcript.done" && ev.transcript) {
-        push("ai", ev.transcript.trim());
+        const said = ev.transcript.trim();
+        push("ai", said);
+        // Backup: if Adam's turn ends with a goodbye, close the line even if he forgets end_call.
+        if (/\b(good\s?bye|bye)\b[\s.!]*$/i.test(said)) scheduleHangup(5000, "adam said goodbye");
       } else if (ev.type === "response.function_call_arguments.done") {
         let output = { ok: true };
         if (ev.name === "submit_call_result") {
@@ -148,11 +184,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
           send({ type: "response.create" });
         } else if (ev.name === "end_call") {
           send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: "{\"ok\":true}" } });
-          setTimeout(() => {
-            fetch(`https://api.openai.com/v1/realtime/calls/${callId}/hangup`, {
-              method: "POST", headers: { Authorization: `Bearer ${key}` },
-            }).catch(() => {});
-          }, 2500);
+          scheduleHangup(2500, "end_call tool");
         }
       }
     };
