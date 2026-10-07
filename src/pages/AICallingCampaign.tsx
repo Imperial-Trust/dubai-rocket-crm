@@ -14,7 +14,7 @@ import { AlertTriangle, ArrowLeft, Loader2, Play, Pause, Square, Upload, UserPlu
 import { Checkbox } from '@/components/ui/checkbox';
 import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
 import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog';
-import { BRIEF_FIELDS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
+import { BRIEF_FIELDS, CONTACT_STATUS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
 import { StatusBadge } from '@/components/campaigns/StatusBadge';
 import { LiveCallCard, LiveInteraction } from '@/components/campaigns/LiveCallCard';
 import { VoiceSettingsPanel } from '@/components/campaigns/VoiceSettingsPanel';
