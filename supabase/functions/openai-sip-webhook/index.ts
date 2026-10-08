@@ -48,7 +48,8 @@ Deno.serve(async (req) => {
       contact_info: m.contact_info ?? null,
       call_guidance: m.call_guidance ?? null,
     },
-  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### REQUIRED CALL CLOSING
+  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### PRICE GUIDANCE
+${m.campaign_brief?.price_guidance ? `Team-approved price guidance for this campaign: "${String(m.campaign_brief.price_guidance).slice(0, 600)}". Only mention it if the owner asks what similar properties sell for, after first trying to learn their own price. Quote it as guidance from recent sales, never as a valuation or offer, then ask the owner's asking price.` : `No price guidance is available. Never give any price figure or range. If asked, say a Sales Manager will send recent sales, then ask the owner's own price.`}` + `\n\n### REQUIRED CALL CLOSING
 For an engaged seller who is open to an offer, before closing ask: "Just to confirm, would you like us to get back to you with an offer by reaching out on WhatsApp or via a call from one of our managers?"
 STOP and wait for their answer. Do not answer on their behalf or end the call while waiting. If they already clearly gave their preference, do not ask again. Record their actual preference in next_action and call_summary when calling submit_call_result. Do not invent an offer or promise WhatsApp delivery if it is not configured; the team must confirm availability.
 Then say: "Thank you [first name] for taking the time to answer my call today, have a good day!" Use only owner.first_name from verified context; omit the name if null. Speak the full farewell aloud, then call end_call. Never call end_call before speaking the farewell.
