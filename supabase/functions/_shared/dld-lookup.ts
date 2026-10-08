@@ -38,7 +38,21 @@ async function fetchSales(key: string, filter: Record<string, string>) {
   return ((await r.json())?.data ?? []) as any[];
 }
 
-export async function lookupRecentSales(a: Args) {
+const CACHE_DAYS = 7;
+
+// Cached wrapper: identical searches within 7 days reuse the saved answer (no API call).
+export async function lookupRecentSales(a: Args, admin?: any) {
+  const cacheKey = [a.project, a.area, a.property_type, a.bedrooms].map((v) => String(v ?? "").trim().toUpperCase()).join("|");
+  if (admin) {
+    const { data } = await admin.from("dld_lookup_cache").select("result, created_at").eq("cache_key", cacheKey).maybeSingle();
+    if (data && Date.now() - new Date(data.created_at).getTime() < CACHE_DAYS * 864e5) return { ...data.result, cached: true };
+  }
+  const res: any = await fetchLookup(a);
+  if (admin && res.ok) await admin.from("dld_lookup_cache").upsert({ cache_key: cacheKey, result: res, created_at: new Date().toISOString() });
+  return res;
+}
+
+async function fetchLookup(a: Args) {
   const key = Deno.env.get("DLD_API_KEY");
   if (!key) return { ok: false, result: "insufficient_data", reason: "price data not configured" };
   const base: Record<string, string> = {};

@@ -239,7 +239,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
           send({ type: "response.create" });
         } else if (ev.name === "lookup_recent_sales") {
           let args = {}; try { args = JSON.parse(ev.arguments || "{}"); } catch { /* ignore */ }
-          const res = await lookupRecentSales(args);
+          const res = await lookupRecentSales(args, admin);
           console.log("dld lookup", JSON.stringify({ args, result: res.result, n: (res as any).sample_size ?? (res as any).matches }));
           send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(res) } });
           send({ type: "response.create" });
