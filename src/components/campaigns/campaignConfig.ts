@@ -54,6 +54,7 @@ type Field = { key: string; label: string; placeholder?: string; long?: boolean 
 
 const common: Field[] = [
   { key: 'objective', label: 'What are we looking for?', placeholder: 'e.g. A five-bedroom corner townhouse for a buyer', long: true },
+  { key: 'price_guidance', label: 'Price guidance (what similar homes sell for)', placeholder: 'e.g. Recent 5BR sales AED 3.6M–3.9M (DXBinteract, Sep 2026). Leave empty if unsure — Adam will not give a number.', long: true },
   { key: 'instructions', label: 'Additional instructions for Adam', placeholder: 'Anything Adam should know or avoid', long: true },
 ];
 
