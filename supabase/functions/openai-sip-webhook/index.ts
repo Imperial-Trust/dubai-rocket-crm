@@ -6,6 +6,7 @@ import {
 import { OPENAI_REALTIME_VOICES, styleInstruction } from "../_shared/voice-providers.ts";
 import { endCallTool, verifyOpenAIWebhook } from "../_shared/ai-calling-openai.ts";
 import { deriveFirstName } from "../_shared/first-name.ts";
+import { lookupRecentSales, lookupRecentSalesTool } from "../_shared/dld-lookup.ts";
 
 // OpenAI calls this when a Twilio-dialled AI Calling call reaches sip.api.openai.com
 // (event: realtime.call.incoming). We accept it with Adam's Master Agent Prompt + the
@@ -65,7 +66,7 @@ MANDATORY: Every call you end must finish with that exact farewell sentence spok
         input: { transcription: { model: "gpt-4o-transcribe" } },
         output: { voice: OPENAI_REALTIME_VOICES.includes(m.voice) ? m.voice : OPENAI_REALTIME_VOICE },
       },
-      tools: [submitCallResultTool, endCallTool],
+      tools: [submitCallResultTool, endCallTool, lookupRecentSalesTool],
       tool_choice: "auto",
     }),
   });
@@ -235,6 +236,12 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
           try { await saveResult(admin, callId, inter, JSON.parse(ev.arguments || "{}")); }
           catch (e) { console.error("saveResult failed", e instanceof Error ? e.message : ""); output = { ok: false }; }
           send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(output) } });
+          send({ type: "response.create" });
+        } else if (ev.name === "lookup_recent_sales") {
+          let args = {}; try { args = JSON.parse(ev.arguments || "{}"); } catch { /* ignore */ }
+          const res = await lookupRecentSales(args);
+          console.log("dld lookup", JSON.stringify({ args, result: res.result, n: (res as any).sample_size ?? (res as any).matches }));
+          send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(res) } });
           send({ type: "response.create" });
         } else if (ev.name === "end_call") {
           send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: "{\"ok\":true}" } });
