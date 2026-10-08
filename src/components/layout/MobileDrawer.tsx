@@ -13,7 +13,7 @@ import {
   X,
   Crown,
 } from 'lucide-react';
-import { PhoneCall } from 'lucide-react';
+import { PhoneCall, Megaphone, Sparkles, CalendarCheck, MessageSquareMore } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,8 +27,12 @@ import {
 
 const menuItems = [
   { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
+  { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
+  { name: 'AI Hub', href: '/ai', icon: Sparkles },
+  { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
   { name: 'Team', href: '/users', icon: Users },
   { name: 'Properties', href: '/properties', icon: Building2 },
+  { name: 'WhatsApp Bulk', href: '/whatsapp-bulk', icon: MessageSquareMore },
   { name: 'Brochures', href: '/brochures', icon: FileText },
   { name: 'Quick Messages', href: '/messages', icon: MessageSquare },
 ];
