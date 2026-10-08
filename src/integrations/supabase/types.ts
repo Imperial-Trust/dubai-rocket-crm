@@ -792,6 +792,24 @@ export type Database = {
         }
         Relationships: []
       }
+      dld_lookup_cache: {
+        Row: {
+          cache_key: string
+          created_at: string
+          result: Json
+        }
+        Insert: {
+          cache_key: string
+          created_at?: string
+          result: Json
+        }
+        Update: {
+          cache_key?: string
+          created_at?: string
+          result?: Json
+        }
+        Relationships: []
+      }
       email_campaigns: {
         Row: {
           body_html: string | null
