@@ -269,13 +269,14 @@ export default function AICallingCampaign() {
 
           <TabsContent value="results">
             <Card><div className="overflow-x-auto"><Table>
-              <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Contact</TableHead><TableHead>Outcome</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead>Recording</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Contact</TableHead><TableHead>Number called</TableHead><TableHead>Outcome</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead>Recording</TableHead></TableRow></TableHeader>
               <TableBody>
-                {attempts.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No calls yet.</TableCell></TableRow>}
+                {attempts.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">No calls yet.</TableCell></TableRow>}
                 {attempts.map((a) => { const c = contacts.find((x) => x.id === a.contact_id); return (
                   <TableRow key={a.id}>
                     <TableCell className="whitespace-nowrap text-xs">{format(new Date(a.started_at), 'dd MMM yyyy, HH:mm')}</TableCell>
                     <TableCell>{c ? <button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">{c?.phone_normalized || c?.phone || '—'}</TableCell>
                     <TableCell className="capitalize">{(a.outcome ?? 'in progress').replace(/_/g, ' ')}</TableCell>
                     <TableCell>{fmtDur(a.duration_seconds)}</TableCell>
                     <TableCell className="max-w-[320px] text-xs text-muted-foreground">{a.summary || '—'}</TableCell>
