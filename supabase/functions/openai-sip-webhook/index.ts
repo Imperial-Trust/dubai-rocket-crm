@@ -41,6 +41,14 @@ Deno.serve(async (req) => {
   }
 
   const m = inter.metadata;
+  // campaign_brief may be an object or the formatted text brief.
+  const brief = m.campaign_brief;
+  let priceGuidance: string | null = null;
+  if (brief && typeof brief === "object" && brief.price_guidance) priceGuidance = String(brief.price_guidance);
+  else if (typeof brief === "string") {
+    const match = brief.match(/price guidance[^:\n]*:\s*([\s\S]*?)(?=\n[A-Z][A-Z /]+:|$)/i);
+    if (match?.[1]?.trim()) priceGuidance = match[1].trim();
+  }
   const instructions = buildInstructions({
     owner: { name: m.lead_name ?? null, first_name: deriveFirstName(m.lead_name), phone: m.to_number ?? null },
     extra: {
@@ -48,8 +56,9 @@ Deno.serve(async (req) => {
       contact_info: m.contact_info ?? null,
       call_guidance: m.call_guidance ?? null,
     },
-  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### PRICE GUIDANCE
-${m.campaign_brief?.price_guidance ? `Team-approved price guidance for this campaign: "${String(m.campaign_brief.price_guidance).slice(0, 600)}". Only mention it if the owner asks what similar properties sell for, after first trying to learn their own price. Quote it as guidance from recent sales, never as a valuation or offer, then ask the owner's asking price.` : `No price guidance is available. Never give any price figure or range. If asked, say a Sales Manager will send recent sales, then ask the owner's own price.`}` + `\n\n### REQUIRED CALL CLOSING
+  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### ASKING THE OWNER'S PRICE (mandatory)
+Ask the owner for their asking price or a ballpark figure ONLY ONCE in the whole call. If they say they don't know, aren't sure, or ask you for the price instead, NEVER ask for their price again in any wording (no "ballpark", "what number", "what would make it worthwhile"). Accept it and move on. Likewise ask the follow-up channel question (WhatsApp or manager call) only once; if the answer is unclear, pick WhatsApp and close. Do not repeat any question the owner has already answered.` + `\n\n### PRICE GUIDANCE
+${priceGuidance ? `Team-approved price guidance for this campaign: "${priceGuidance.slice(0, 600)}". If the owner asks what the offer is, what properties sell for, or says they don't know the price, share this guidance right away, in your own words, as recent sales in the community (not a valuation and not a firm offer). Do not say "a manager will get back with the numbers" when you have this guidance. After sharing it, ask once whether that range would work for them.` : `No price guidance is available. Never give any price figure or range. If asked, say a Sales Manager will send recent sales.`}` + `\n\n### REQUIRED CALL CLOSING
 For an engaged seller who is open to an offer, before closing ask: "Just to confirm, would you like us to get back to you with an offer by reaching out on WhatsApp or via a call from one of our managers?"
 STOP and wait for their answer. Do not answer on their behalf or end the call while waiting. If they already clearly gave their preference, do not ask again. Record their actual preference in next_action and call_summary when calling submit_call_result. Do not invent an offer or promise WhatsApp delivery if it is not configured; the team must confirm availability.
 Then say: "Thank you [first name] for taking the time to answer my call today, have a good day!" Use only owner.first_name from verified context; omit the name if null. Speak the full farewell aloud, then call end_call. Never call end_call before speaking the farewell.
