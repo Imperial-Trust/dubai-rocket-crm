@@ -1,8 +1,7 @@
 # Roadmap
 
-## In progress
-- [ ] Retry schedule day 1 / day 2 / day 4 (migration done; worker edit + deploy next)
-- [ ] Make day-2 retries preempt fresh calls so contacts are re-called on schedule even when one pass takes more than a day (user raised 12:11 UTC)
+## Done
+- [x] Retries day 1 / day 2 / day 4, only after the full first pass of the list
 
 ## Open / blocked
 - [ ] Meta WhatsApp Business token — waiting on user
