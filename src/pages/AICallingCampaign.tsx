@@ -132,7 +132,9 @@ export default function AICallingCampaign() {
       if (!eligible.length) return;
     }
     setBusy('redial');
-    let { error } = await supabase.from('campaign_contacts').update({ status: 'pending', attempts: 0, last_attempt_at: null, redial_requested: true } as never).in('id', eligible.map((c) => c.id));
+    // A new Call again replaces any earlier selection that was never dialled.
+    let { error } = await supabase.from('campaign_contacts').update({ redial_requested: false } as never).eq('campaign_id', camp.id).eq('redial_requested' as never, true as never);
+    if (!error) ({ error } = await supabase.from('campaign_contacts').update({ status: 'pending', attempts: 0, last_attempt_at: null, redial_requested: true } as never).in('id', eligible.map((c) => c.id)));
     if (!error && approve) ({ error } = await supabase.from('campaign_contacts').update({ duplicate_approved: true } as never).in('id', already.map((c) => c.id)));
     if (!error) {
       // Only dial the chosen numbers, then pause — never continue into the rest of the list.
