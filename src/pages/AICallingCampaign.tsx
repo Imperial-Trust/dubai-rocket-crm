@@ -17,6 +17,7 @@ import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog'
 import { BRIEF_FIELDS, CONTACT_STATUS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
 import { StatusBadge } from '@/components/campaigns/StatusBadge';
 import { LiveCallCard, LiveInteraction } from '@/components/campaigns/LiveCallCard';
+import { CallReport } from '@/components/campaigns/CallReport';
 import { VoiceSettingsPanel } from '@/components/campaigns/VoiceSettingsPanel';
 
 interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string }
@@ -224,7 +225,9 @@ export default function AICallingCampaign() {
         </div>
 
         <Tabs defaultValue={live.length ? 'active' : 'contacts'}>
-          <TabsList><TabsTrigger value="active">Active Calls{live.length > 0 && <Badge className="ml-1.5 h-5 px-1.5">{live.length}</Badge>}</TabsTrigger><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
+          <TabsList><TabsTrigger value="active">Active Calls{live.length > 0 && <Badge className="ml-1.5 h-5 px-1.5">{live.length}</Badge>}</TabsTrigger><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
+
+          <TabsContent value="report"><CallReport contacts={contacts} campaignName={camp.name} /></TabsContent>
 
           <TabsContent value="active" className="space-y-3">
             {live.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No calls happening right now.</CardContent></Card>}
