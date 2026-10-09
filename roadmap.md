@@ -1,5 +1,8 @@
 # Roadmap
 
+## Current
+- [ ] Inline live call monitor above Contacts, with recent results and upcoming queue preview; verify without placing calls
+
 ## Done
 - [x] Retries day 1 / day 2 / day 4, only after the full first pass of the list
 
