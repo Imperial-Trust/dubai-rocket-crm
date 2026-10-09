@@ -158,7 +158,6 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     let goodbyeTimer: number | undefined;
     let audioPlaying = false;
     let pendingHangup: string | undefined;
-    let farewellSpoken = false;
     const scheduleHangup = (ms: number, why: string) => {
       if (goodbyeTimer) clearTimeout(goodbyeTimer);
       goodbyeTimer = setTimeout(() => hangupAll(why), ms);
@@ -203,7 +202,6 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       } else if (ev.type === "response.output_audio_transcript.done" && ev.transcript) {
         const said = ev.transcript.trim();
         push("ai", said);
-        if (/taking the time|have a good day|good\s?bye/i.test(said)) farewellSpoken = true;
         // Backup: if Adam's turn ends with a goodbye, close the line even if he forgets end_call.
         if (/\b(good\s?bye|bye|have a good day)\b[\s.!]*$/i.test(said)) finishAfterFarewell("adam completed farewell");
       } else if (ev.type === "response.function_call_arguments.done") {
@@ -215,15 +213,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
           send({ type: "response.create" });
         } else if (ev.name === "end_call") {
           send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: ev.call_id, output: "{\"ok\":true}" } });
-          if (!farewellSpoken && !ending) {
-            // He tried to hang up without the closing line: make him say it first.
-            farewellSpoken = true;
-            const fn = deriveFirstName(inter.metadata?.lead_name);
-            const line = fn ? `Thank you ${fn} for taking the time to answer my call today, have a good day!` : "Thank you for taking the time to answer my call today, have a good day!";
-            send({ type: "response.create", response: { tool_choice: "none", instructions: `Say exactly this and nothing else: "${line}"` } });
-            pendingHangup = "end_call after forced farewell";
-            scheduleHangup(20000, pendingHangup);
-          } else finishAfterFarewell("end_call tool");
+          finishAfterFarewell("end_call tool");
         }
       }
     };
@@ -256,10 +246,7 @@ async function saveResult(admin: any, callId: string, inter: any, r: any) {
     summary: r.call_summary ?? null, sentiment: r.sentiment ?? null,
   }).eq("id", inter.id);
 
-  // Internal test numbers are never put on the do-not-call list (owner's request).
-  const TEST_NUMBERS = new Set(["971585878897", "971585889987", "971585042995", "971586279007"]);
-  const isTest = TEST_NUMBERS.has(String(m.to_number ?? "").replace(/\D/g, ""));
-  if (r.do_not_contact && !isTest) {
+  if (r.do_not_contact) {
     const { data: c } = await admin.from("campaign_contacts").select("phone_normalized").eq("id", m.campaign_contact_id).maybeSingle();
     await admin.from("campaign_contacts").update({ do_not_contact: true }).eq("id", m.campaign_contact_id);
     if (c?.phone_normalized) {
