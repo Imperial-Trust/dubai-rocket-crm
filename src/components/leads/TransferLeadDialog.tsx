@@ -58,10 +58,7 @@ export function TransferLeadDialog({
     setLoading(true);
     try {
       // Fetch all profiles with their roles
-      const { data: profiles, error: profilesError } = await supabase
-        .from('profiles')
-        .select('id, full_name, email, department_id')
-        .eq('is_active', true);
+      const { data: profiles, error: profilesError } = await supabase.rpc('get_team_directory');
 
       if (profilesError) throw profilesError;
 
