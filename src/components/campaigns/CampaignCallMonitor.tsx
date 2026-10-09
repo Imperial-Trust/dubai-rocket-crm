@@ -39,12 +39,23 @@ export function CampaignCallMonitor({ campaign, contacts, attempts, live, update
   const lastTime = latest ? Math.max(new Date(latest.started_at).getTime(), latest.ended_at ? new Date(latest.ended_at).getTime() : 0) : 0;
   const wait = lastTime ? Math.max(0, Math.ceil((lastTime + campaign.wait_seconds * 1000 - now) / 1000)) : 0;
   const state = activeAttempts.length || active.length ? 'Calls in progress' : campaign.status === 'running' ? session.backend_error ? 'Attention needed' : wait > 0 ? 'Between calls' : 'Waiting for next call' : campaign.status === 'paused' ? 'Campaign paused' : campaign.status === 'completed' ? 'Campaign stopped' : 'Ready to start';
+  // Plain-language headline: who Adam is on the phone with right now, or who is next.
+  const first = activeAttempts[0];
+  const firstInter = first ? live.find(i => i.id === first.interaction_id) : active[0];
+  const firstName = first ? (contactMap.get(first.contact_id)?.full_name || first.phone_number || 'contact') : (firstInter?.metadata?.lead_name || 'contact');
+  const ts = String(firstInter?.metadata?.twilio_status || '');
+  const onCall = ['in-progress', 'answered', 'in_progress'].includes(ts) || firstInter?.status === 'completed';
+  const extra = Math.max(activeAttempts.length, active.length) - 1;
+  const nextName = queue[0]?.full_name || queue[0]?.phone;
+  const headline = first || firstInter
+    ? `${onCall ? 'On call with' : 'Calling'}: ${firstName}${extra > 0 ? ` +${extra} more` : ''}`
+    : campaign.status === 'running' && nextName ? `Next: ${nextName}${wait > 0 ? ` in ${wait}s` : ''}` : state;
 
   return <section aria-label="Live call monitor" className="border-y border-primary/25 bg-card">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><Activity className="h-5 w-5" /></div>
-        <div><h2 className="text-base font-semibold">Call monitor</h2><p className="flex items-center gap-2 text-xs text-muted-foreground"><span className={`h-1.5 w-1.5 rounded-full ${campaign.status === 'running' ? 'bg-success motion-safe:animate-pulse' : 'bg-muted-foreground'}`} />{state}</p></div>
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${first || firstInter ? 'bg-success/15 text-success' : 'bg-primary/10 text-primary'}`}>{first || firstInter ? <Phone className="h-5 w-5 motion-safe:animate-pulse" /> : <Activity className="h-5 w-5" />}</div>
+        <div className="min-w-0"><p className="text-xs font-medium uppercase text-muted-foreground">Call monitor</p><h2 className="truncate text-lg font-semibold">{headline}</h2><p className="flex items-center gap-2 text-xs text-muted-foreground"><span className={`h-1.5 w-1.5 rounded-full ${campaign.status === 'running' ? 'bg-success motion-safe:animate-pulse' : 'bg-muted-foreground'}`} />{state}{!(first || firstInter) && campaign.status !== 'running' && nextName ? ` · Next up: ${nextName}` : ''}</p></div>
       </div>
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>{updatedAt ? `Updated ${format(new Date(updatedAt), 'HH:mm:ss')}` : 'Updating…'}</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Refresh call monitor" title="Refresh call monitor" onClick={onRefresh}><RefreshCw className="h-4 w-4" /></Button></div>
     </div>
