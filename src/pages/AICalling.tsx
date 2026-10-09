@@ -10,6 +10,7 @@ import { Loader2, Plus, PhoneCall } from 'lucide-react';
 import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
 import { CallCampaign, purposeLabel } from '@/components/campaigns/campaignConfig';
 import { StatusBadge } from '@/components/campaigns/StatusBadge';
+import { CallbacksPanel } from '@/components/campaigns/CallbacksPanel';
 
 type Row = CallCampaign & { total: number; done: number };
 
@@ -46,6 +47,8 @@ export default function AICalling() {
           </div>
           <Button onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" />New Calling Campaign</Button>
         </div>
+
+        <CallbacksPanel />
 
         {loading ? (
           <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>

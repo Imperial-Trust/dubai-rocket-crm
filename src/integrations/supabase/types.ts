@@ -1070,6 +1070,51 @@ export type Database = {
           },
         ]
       }
+      inbound_calls: {
+        Row: {
+          call_sid: string
+          campaign_id: string | null
+          contact_id: string | null
+          contact_name: string | null
+          created_at: string
+          duration_seconds: number | null
+          from_normalized: string | null
+          from_number: string
+          handled: boolean
+          id: string
+          recording_url: string | null
+          status: string
+        }
+        Insert: {
+          call_sid: string
+          campaign_id?: string | null
+          contact_id?: string | null
+          contact_name?: string | null
+          created_at?: string
+          duration_seconds?: number | null
+          from_normalized?: string | null
+          from_number: string
+          handled?: boolean
+          id?: string
+          recording_url?: string | null
+          status?: string
+        }
+        Update: {
+          call_sid?: string
+          campaign_id?: string | null
+          contact_id?: string | null
+          contact_name?: string | null
+          created_at?: string
+          duration_seconds?: number | null
+          from_normalized?: string | null
+          from_number?: string
+          handled?: boolean
+          id?: string
+          recording_url?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       leads: {
         Row: {
           ai_enabled_override: boolean | null
