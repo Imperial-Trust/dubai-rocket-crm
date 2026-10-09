@@ -348,26 +348,24 @@ Deno.serve(async (req) => {
       ? camp.retry_schedule_hours : [camp.retry_hours || 24];
     const maxAttempts = Math.max(1, camp.max_attempts);
 
-    // Queue order: first contacts whose retry gap has elapsed (longest-waiting first), then
-    // people never called (file order). This keeps each contact on its day-1/day-2/day-4
-    // schedule even when one pass through the whole list takes more than a day.
+    // Queue order: everyone never called first (file order). Only once the whole first pass is
+    // done do retries start — "second-day campaign" — and each retry still waits its gap
+    // (24h after call 1, 48h after call 2 → day 1 / day 2 / day 4).
     const candidates: any[] = [];
-    for (let a = 1; a < maxAttempts && candidates.length < 5; a++) {
+    const { data: fresh } = await admin.from("campaign_contacts")
+      .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
+      .eq("call_priority", stage).eq("attempts", 0)
+      .order("upload_seq", { ascending: true }).limit(5);
+    candidates.push(...(fresh ?? []));
+    for (let a = 1; candidates.length === 0 && a < maxAttempts; a++) {
       const gap = schedule[Math.min(a - 1, schedule.length - 1)] || 24;
       const cutoff = new Date(Date.now() - gap * 3600 * 1000).toISOString();
       const { data: batch } = await admin.from("campaign_contacts")
         .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
         .eq("call_priority", stage).eq("attempts", a)
         .lt("last_attempt_at", cutoff)
-        .order("last_attempt_at", { ascending: true }).limit(5 - candidates.length);
+        .order("upload_seq", { ascending: true }).limit(5);
       candidates.push(...(batch ?? []));
-    }
-    if (candidates.length < 5) {
-      const { data: fresh } = await admin.from("campaign_contacts")
-        .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
-        .eq("call_priority", stage).eq("attempts", 0)
-        .order("upload_seq", { ascending: true }).limit(5 - candidates.length);
-      candidates.push(...(fresh ?? []));
     }
 
     for (const contact of candidates ?? []) {
