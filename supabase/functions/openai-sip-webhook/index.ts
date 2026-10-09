@@ -218,7 +218,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
           if (!farewellSpoken && !ending) {
             // He tried to hang up without the closing line: make him say it first.
             farewellSpoken = true;
-            const fn = deriveFirstName(m.lead_name);
+            const fn = deriveFirstName(inter.metadata?.lead_name);
             const line = fn ? `Thank you ${fn} for taking the time to answer my call today, have a good day!` : "Thank you for taking the time to answer my call today, have a good day!";
             send({ type: "response.create", response: { tool_choice: "none", instructions: `Say exactly this and nothing else: "${line}"` } });
             pendingHangup = "end_call after forced farewell";
