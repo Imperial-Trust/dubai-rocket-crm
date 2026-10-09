@@ -8,6 +8,13 @@
       "when": 1791441885263,
       "tag": "0000_dld_lookup_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1791533925661,
+      "tag": "0001_tighten_ai_email_storage_policies",
+      "breakpoints": true
     }
   ]
 }
