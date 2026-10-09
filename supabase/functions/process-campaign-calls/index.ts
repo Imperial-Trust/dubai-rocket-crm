@@ -343,13 +343,32 @@ Deno.serve(async (req) => {
       .eq("call_priority", 1).in("status", ["pending", "calling"]);
     const stage = (primaryLeft ?? 0) > 0 ? 1 : 2;
 
-    const retryCutoff = new Date(Date.now() - camp.retry_hours * 3600 * 1000).toISOString();
-    const { data: candidates } = await admin.from("campaign_contacts")
-      .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
-      .eq("call_priority", stage)
-      .lt("attempts", camp.max_attempts)
-      .or(`last_attempt_at.is.null,last_attempt_at.lt.${retryCutoff}`)
-      .order("attempts", { ascending: true }).order("upload_seq", { ascending: true }).limit(5);
+    // Retry schedule: gap in hours before each subsequent attempt (day 1, day 2, day 4, then stop).
+    const schedule: number[] = Array.isArray(camp.retry_schedule_hours) && camp.retry_schedule_hours.length
+      ? camp.retry_schedule_hours : [camp.retry_hours || 24];
+    const maxAttempts = Math.max(1, camp.max_attempts);
+
+    // Queue order: first contacts whose retry gap has elapsed (longest-waiting first), then
+    // people never called (file order). This keeps each contact on its day-1/day-2/day-4
+    // schedule even when one pass through the whole list takes more than a day.
+    const candidates: any[] = [];
+    for (let a = 1; a < maxAttempts && candidates.length < 5; a++) {
+      const gap = schedule[Math.min(a - 1, schedule.length - 1)] || 24;
+      const cutoff = new Date(Date.now() - gap * 3600 * 1000).toISOString();
+      const { data: batch } = await admin.from("campaign_contacts")
+        .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
+        .eq("call_priority", stage).eq("attempts", a)
+        .lt("last_attempt_at", cutoff)
+        .order("last_attempt_at", { ascending: true }).limit(5 - candidates.length);
+      candidates.push(...(batch ?? []));
+    }
+    if (candidates.length < 5) {
+      const { data: fresh } = await admin.from("campaign_contacts")
+        .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
+        .eq("call_priority", stage).eq("attempts", 0)
+        .order("upload_seq", { ascending: true }).limit(5 - candidates.length);
+      candidates.push(...(fresh ?? []));
+    }
 
     for (const contact of candidates ?? []) {
       if (outsideHours && !AFTER_HOURS_TEST_NUMBERS.has(toE164(contact.phone))) continue;

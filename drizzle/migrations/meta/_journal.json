@@ -36,6 +36,13 @@
       "when": 1791547355679,
       "tag": "0004_campaign_contacts_upload_order",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791547899150,
+      "tag": "0005_campaign_retry_schedule",
+      "breakpoints": true
     }
   ]
 }
