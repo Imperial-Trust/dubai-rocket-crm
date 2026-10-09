@@ -1,0 +1,1 @@
+alter table public.campaign_contacts add column if not exists redial_requested boolean not null default false;

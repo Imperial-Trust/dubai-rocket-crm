@@ -642,6 +642,7 @@ export type Database = {
           phone: string
           phone_normalized: string
           property: Json
+          redial_requested: boolean
           result: string | null
           status: string
           updated_at: string
@@ -664,6 +665,7 @@ export type Database = {
           phone: string
           phone_normalized: string
           property?: Json
+          redial_requested?: boolean
           result?: string | null
           status?: string
           updated_at?: string
@@ -686,6 +688,7 @@ export type Database = {
           phone?: string
           phone_normalized?: string
           property?: Json
+          redial_requested?: boolean
           result?: string | null
           status?: string
           updated_at?: string
