@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
   if (step === "incoming") {
     return xml(
       `<Say voice="Polly.Joanna">Thank you for calling Imperial Trust. Connecting you now.</Say>` +
-      `<Dial timeout="25" answerOnBridge="true" action="${BASE}?step=after-dial">${FORWARD_TO}</Dial>`,
+      `<Dial timeout="25" callerId="${Deno.env.get("TWILIO_PHONE_NUMBER")}" action="${BASE}?step=after-dial"><Number url="${BASE}?step=whisper">${FORWARD_TO}</Number></Dial>`,
     );
   }
 
@@ -31,6 +31,11 @@ Deno.serve(async (req) => {
       `<Say voice="Polly.Joanna">Sorry, we can't take your call right now. Please leave your name and message after the tone, and a Sales Manager from Imperial Trust will call you back.</Say>` +
       `<Record maxLength="120" playBeep="true" action="${BASE}?step=done" recordingStatusCallback="${BASE}?step=voicemail"/>`,
     );
+  }
+
+  if (step === "whisper") {
+    const from = (params.get("From") ?? "").replace(/\D/g, "").split("").join(" ");
+    return xml(`<Say voice="Polly.Joanna">Imperial Trust callback from ${from || "an unknown number"}.</Say>`);
   }
 
   if (step === "done") return xml(`<Say voice="Polly.Joanna">Thank you. Goodbye.</Say><Hangup/>`);
