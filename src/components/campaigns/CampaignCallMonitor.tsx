@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { LiveCallCard, type LiveInteraction } from './LiveCallCard';
 import { previewCallQueue, isLiveInteraction } from './callMonitorQueue';
 import type { CallCampaign, CampaignContact } from './campaignConfig';
+import { normalizePhone } from './campaignConfig';
 
 export interface MonitorAttempt {
   id: string; contact_id: string; state?: string; interaction_id?: string | null;
@@ -13,8 +14,10 @@ export interface MonitorAttempt {
   ended_at?: string | null; phone_number?: string | null; error?: string | null;
 }
 
-const phoneLabel = (value: string) => value && !value.startsWith('+') && /^\d{10,15}$/.test(value) ? `+${value}` : value;
+const phoneLabel = (value: string) => value && /^\+?[\d\s()-]+$/.test(value) ? `+${normalizePhone(value)}` : value;
 const duration = (s: number | null) => s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—';
+const connected = (a: MonitorAttempt) => a.outcome === 'answered' || (a.outcome === 'completed' && (a.duration_seconds ?? 0) > 0);
+const dubaiTime = (value: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 
 export function CampaignCallMonitor({ campaign, contacts, attempts, live, updatedAt, onRefresh, onOpen }: {
   campaign: CallCampaign; contacts: CampaignContact[]; attempts: MonitorAttempt[];
@@ -29,7 +32,7 @@ export function CampaignCallMonitor({ campaign, contacts, attempts, live, update
   const recent = attempts.filter(a => a.state !== 'in_progress').slice(0, 30);
   const queue = useMemo(() => previewCallQueue(contacts, campaign, now), [contacts, campaign, now]);
   const pending = contacts.filter(c => c.status === 'pending' && !c.do_not_contact).length;
-  const answered = attempts.filter(a => a.outcome === 'answered').length;
+  const answered = attempts.filter(connected).length;
   const session = campaign as CallCampaign & { session_call_limit?: number | null; session_calls_made?: number; backend_error?: string | null };
   const latest = attempts[0];
   const lastTime = latest ? Math.max(new Date(latest.started_at).getTime(), latest.ended_at ? new Date(latest.ended_at).getTime() : 0) : 0;
@@ -45,7 +48,7 @@ export function CampaignCallMonitor({ campaign, contacts, attempts, live, update
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>{updatedAt ? `Updated ${format(new Date(updatedAt), 'HH:mm:ss')}` : 'Updating…'}</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Refresh call monitor" title="Refresh call monitor" onClick={onRefresh}><RefreshCw className="h-4 w-4" /></Button></div>
     </div>
     <div className="grid grid-cols-2 divide-x border-b sm:grid-cols-4">
-      {[['On the line', activeAttempts.length || active.length], ['Waiting', pending], ['Answered', answered], ['Session', session.session_call_limit ? `${session.session_calls_made ?? 0} / ${session.session_call_limit}` : 'No limit']].map(([label, count]) => <div key={label} className="px-4 py-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{count}</p></div>)}
+      {[['On the line', activeAttempts.length || active.length], ['Waiting', pending], ['Connected calls', answered], ['Session', session.session_call_limit ? `${session.session_calls_made ?? 0} / ${session.session_call_limit}` : 'No limit']].map(([label, count]) => <div key={label} className="px-4 py-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{count}</p></div>)}
     </div>
     <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-3 p-4">
@@ -63,17 +66,17 @@ export function CampaignCallMonitor({ campaign, contacts, attempts, live, update
           {activeAttempts.filter(a => !a.interaction_id).map(a => <div key={a.id} className="border-l-2 border-warning bg-warning/5 p-3 text-sm"><p className="font-medium">{contactMap.get(a.contact_id)?.full_name || a.phone_number || 'Call initiated'}</p><p className="text-xs text-muted-foreground">Waiting for call status</p></div>)}
           {!active.length && !activeAttempts.length && <div className="flex min-h-24 items-center gap-3 bg-muted/30 px-4 py-5"><Phone className="h-5 w-5 text-muted-foreground" /><div><p className="text-sm font-medium">No active calls</p><p className="mt-1 text-xs text-muted-foreground">{campaign.status === 'running' && wait > 0 ? `Next call eligible in ${wait}s` : state}</p></div></div>}
         </div>
-        <div className="flex items-center justify-between border-t pt-3"><h3 className="text-xs font-semibold uppercase">Recent calls</h3><span className="text-xs text-muted-foreground">Newest first · {recent.length}</span></div>
+        <div className="flex items-center justify-between border-t pt-3"><h3 className="text-xs font-semibold uppercase">Recent calls</h3><span className="text-xs text-muted-foreground">Dubai time · {recent.length}</span></div>
         <div className="max-h-64 overflow-y-auto" aria-label="Recent call results">
           {!recent.length && <p className="py-4 text-sm text-muted-foreground">No completed calls yet.</p>}
           {recent.map(a => {
             const c = contactMap.get(a.contact_id);
-            const responded = a.outcome === 'answered';
-            const failed = ['failed', 'busy', 'canceled'].includes(a.outcome ?? a.state ?? '');
-            const outcome = a.outcome ? a.outcome.replace(/_/g, ' ') : a.state === 'completed' ? 'Ended · outcome pending' : 'Result pending';
+            const responded = connected(a);
+            const failed = ['failed', 'failed_to_start', 'busy', 'canceled'].includes(a.outcome ?? a.state ?? '');
+            const outcome = responded ? 'Connected' : a.outcome === 'unknown' ? 'Ended · result unknown' : a.outcome ? a.outcome.replace(/_/g, ' ') : a.state === 'completed' ? 'Ended · outcome pending' : 'Result pending';
             return <Button key={a.id} variant="ghost" className="h-auto w-full justify-start gap-3 rounded-none border-b px-1 py-3 text-left" onClick={() => onOpen(a.contact_id)}>
               {responded ? <CheckCircle2 className="h-4 w-4 shrink-0 text-success" /> : <PhoneMissed className={`h-4 w-4 shrink-0 ${failed ? 'text-destructive' : 'text-muted-foreground'}`} />}
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{c?.full_name || c?.phone || 'Unknown contact'}</span><span className="block truncate text-xs font-normal text-muted-foreground">{phoneLabel(a.phone_number || c?.phone || '—')} · {format(new Date(a.started_at), 'dd MMM, HH:mm')}</span>{a.error && <span className="block whitespace-normal break-words text-xs font-normal text-destructive">{a.error}</span>}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{c?.full_name || c?.phone || 'Unknown contact'}</span><span className="block truncate text-xs font-normal text-muted-foreground">{phoneLabel(a.phone_number || c?.phone || '—')} · {dubaiTime(a.started_at)}</span>{a.error && <span className="block whitespace-normal break-words text-xs font-normal text-destructive">{a.error}</span>}</span>
               <span className="max-w-[45%] shrink-0 text-right"><span className={`block whitespace-normal text-xs capitalize ${responded ? 'text-success' : failed ? 'text-destructive' : 'text-muted-foreground'}`}>{outcome}</span><span className="block text-xs font-normal text-muted-foreground">{duration(a.duration_seconds)}</span></span>
             </Button>;
           })}

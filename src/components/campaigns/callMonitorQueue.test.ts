@@ -3,7 +3,7 @@ import { previewCallQueue, isLiveInteraction } from './callMonitorQueue';
 import type { CallCampaign, CampaignContact } from './campaignConfig';
 
 const campaign = { max_attempts: 3, retry_hours: 24, retry_schedule_hours: [24, 48] } as unknown as CallCampaign;
-const contact = (id: string, overrides = {}) => ({ id, status: 'pending', attempts: 0, do_not_contact: false, call_priority: 1, upload_seq: Number(id), ...overrides }) as CampaignContact;
+const contact = (id: string, overrides = {}) => ({ id, status: 'pending', attempts: 0, do_not_contact: false, call_priority: 1, upload_seq: Number(id), ...overrides }) as unknown as CampaignContact;
 const now = Date.parse('2026-10-09T12:00:00Z');
 
 describe('call monitor queue preview', () => {
