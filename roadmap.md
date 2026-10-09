@@ -9,3 +9,5 @@
 - [ ] UAE Twilio caller number — needs UAE business registration
 - [ ] Property Monitor quote for live price data — waiting on user
 - [ ] Australia geo-permission decision (Twilio error 21215) — user leaning toward skipping non-permitted countries
+- [x] Clear stale 'Call again' marks; new Call again replaces old selection
+- [x] Monitor: show in-progress attempts even if call record already ended

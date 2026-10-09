@@ -28,7 +28,8 @@ export function CampaignCallMonitor({ campaign, contacts, attempts, live, update
   const contactMap = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts]);
   const active = live.filter(isLiveInteraction);
   const activeIds = new Set(active.map(i => i.id));
-  const activeAttempts = attempts.filter(a => a.state === 'in_progress' && (!a.interaction_id || activeIds.has(a.interaction_id)));
+  // Every attempt the engine still treats as open stays visible, even if the call record already ended.
+  const activeAttempts = attempts.filter(a => a.state === 'in_progress');
   const recent = attempts.filter(a => a.state !== 'in_progress').slice(0, 30);
   const queue = useMemo(() => previewCallQueue(contacts, campaign, now), [contacts, campaign, now]);
   const pending = contacts.filter(c => c.status === 'pending' && !c.do_not_contact).length;
@@ -63,7 +64,7 @@ export function CampaignCallMonitor({ campaign, contacts, attempts, live, update
               {stale && <p className="flex items-start gap-2 text-xs text-warning"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />Call still marked active after 3 minutes. Final status may be delayed; this does not confirm the line is still connected.</p>}
             </div>;
           })}
-          {activeAttempts.filter(a => !a.interaction_id).map(a => <div key={a.id} className="border-l-2 border-warning bg-warning/5 p-3 text-sm"><p className="font-medium">{contactMap.get(a.contact_id)?.full_name || a.phone_number || 'Call initiated'}</p><p className="text-xs text-muted-foreground">Waiting for call status</p></div>)}
+          {activeAttempts.filter(a => !a.interaction_id || !activeIds.has(a.interaction_id)).map(a => <div key={a.id} className="border-l-2 border-warning bg-warning/5 p-3 text-sm"><p className="font-medium">{contactMap.get(a.contact_id)?.full_name || a.phone_number || 'Call initiated'}</p><p className="text-xs text-muted-foreground">{a.interaction_id ? `Call ending · started ${format(new Date(a.started_at), 'HH:mm')} · saving result` : 'Waiting for call status'}</p></div>)}
           {!active.length && !activeAttempts.length && <div className="flex min-h-24 items-center gap-3 bg-muted/30 px-4 py-5"><Phone className="h-5 w-5 text-muted-foreground" /><div><p className="text-sm font-medium">No active calls</p><p className="mt-1 text-xs text-muted-foreground">{campaign.status === 'running' && wait > 0 ? `Next call eligible in ${wait}s` : state}</p></div></div>}
         </div>
         <div className="flex items-center justify-between border-t pt-3"><h3 className="text-xs font-semibold uppercase">Recent calls</h3><span className="text-xs text-muted-foreground">Dubai time · {recent.length}</span></div>
