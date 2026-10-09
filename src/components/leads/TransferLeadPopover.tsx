@@ -36,10 +36,7 @@ export function TransferLeadPopover({ lead, onTransfer }: TransferLeadPopoverPro
     setLoading(true);
     try {
       // Fetch all active profiles
-      const { data: profiles, error: profilesError } = await supabase
-        .from('profiles')
-        .select('id, full_name, email, department_id')
-        .eq('is_active', true);
+      const { data: profiles, error: profilesError } = await supabase.rpc('get_team_directory');
 
       if (profilesError) throw profilesError;
 
