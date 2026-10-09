@@ -95,3 +95,6 @@ verify_jwt = false
 
 [functions.ai-call-listen]
 verify_jwt = false
+
+[functions.twilio-inbound-voice]
+verify_jwt = false
