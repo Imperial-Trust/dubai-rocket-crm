@@ -33,7 +33,6 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
   const [confirmNow, setConfirmNow] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const m = inter.metadata ?? {};
-  const answeredAt = m.live_state_at && m.live_state ? null : null;
   const secs = Math.max(0, Math.floor((now - new Date(inter.created_at).getTime()) / 1000));
   const status = liveStatusLabel(inter);
 
@@ -48,19 +47,18 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
     toast.success(action === 'graceful' ? `Adam will wrap up now (call ends within ${data?.timeout_seconds ?? 30}s at the latest)` : 'Call ended');
     onChanged();
   };
-  void answeredAt;
 
   return (
     <Card className="border-primary/40">
       <CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <button className="text-left text-lg font-semibold hover:underline" onClick={onOpen}>{name}</button>
-            <p className="text-sm text-muted-foreground">{phone}{property && ` · ${property}`}</p>
+          <div className="min-w-0 flex-1">
+            {onOpen ? <Button variant="link" className="h-auto max-w-full justify-start whitespace-normal p-0 text-left text-lg font-semibold text-foreground" onClick={onOpen}>{name}</Button> : <p className="break-words text-lg font-semibold">{name}</p>}
+            <p className="break-words text-sm text-muted-foreground">{phone}{property && ` · ${property}`}</p>
           </div>
           <div className="text-right">
-            <Badge className="gap-1"><span className="h-2 w-2 animate-pulse rounded-full bg-primary-foreground" />{status}</Badge>
-            <p className="mt-1 font-mono text-xl">{fmt(secs)}</p>
+            <Badge className="gap-1"><span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-primary-foreground" />{status}</Badge>
+            <p className="mt-1 font-mono text-xl">{fmt(secs)}</p><p className="text-xs text-muted-foreground">Since dialed</p>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">

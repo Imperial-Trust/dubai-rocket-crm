@@ -16,11 +16,12 @@ import { CampaignFormDialog } from '@/components/campaigns/CampaignFormDialog';
 import { ContactImportDialog } from '@/components/campaigns/ContactImportDialog';
 import { BRIEF_FIELDS, CONTACT_STATUS, CallCampaign, CampaignContact, purposeLabel, RESULTS } from '@/components/campaigns/campaignConfig';
 import { StatusBadge } from '@/components/campaigns/StatusBadge';
-import { LiveCallCard, LiveInteraction } from '@/components/campaigns/LiveCallCard';
+import { LiveInteraction } from '@/components/campaigns/LiveCallCard';
+import { CampaignCallMonitor } from '@/components/campaigns/CampaignCallMonitor';
 import { CallReport } from '@/components/campaigns/CallReport';
 import { VoiceSettingsPanel } from '@/components/campaigns/VoiceSettingsPanel';
 
-interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string }
+interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string; ended_at?: string | null; phone_number?: string | null; error?: string | null }
 
 const resultLabel = (r: string | null) => RESULTS.find((x) => x.value === r)?.label ?? r ?? '—';
 const fmtDur = (s: number | null) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—');
@@ -38,6 +39,7 @@ export default function AICallingCampaign() {
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<LiveInteraction[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -55,7 +57,7 @@ export default function AICallingCampaign() {
     const [c, ct, at] = await Promise.all([
       supabase.from('call_campaigns').select('*').eq('id', id).maybeSingle(),
       fetchAll((f, t) => supabase.from('campaign_contacts').select('*').eq('campaign_id', id).order('upload_seq' as never).range(f, t)),
-      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('id, contact_id, state, interaction_id, outcome, duration_seconds, summary, recording_url, started_at').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
+      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('id, contact_id, state, interaction_id, outcome, duration_seconds, summary, recording_url, started_at, ended_at, phone_number, error').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
     ]);
     setCamp(c.data as unknown as CallCampaign);
     setContacts((ct.data ?? []) as unknown as CampaignContact[]);
@@ -66,10 +68,12 @@ export default function AICallingCampaign() {
       const { data: li } = await supabase.from('ai_channel_interactions').select('id, status, created_at, metadata').in('id', liveIds);
       setLive((li ?? []) as LiveInteraction[]);
     } else setLive([]);
+    if (!c.error && !ct.error && !at.error) setUpdatedAt(Date.now());
     setLoading(false);
   }, [id]);
 
-  useEffect(() => { load(); const t = setInterval(load, live.length ? 3000 : 15000); return () => clearInterval(t); }, [load, live.length]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { const t = setInterval(load, live.length || camp?.status === 'running' ? 3000 : 15000); return () => clearInterval(t); }, [load, live.length, camp?.status]);
 
   const lastAttempt = useMemo(() => {
     const m = new Map<string, Attempt>();
@@ -225,21 +229,13 @@ export default function AICallingCampaign() {
           ))}
         </div>
 
-        <Tabs defaultValue={live.length ? 'active' : 'contacts'}>
-          <TabsList><TabsTrigger value="active">Active Calls{live.length > 0 && <Badge className="ml-1.5 h-5 px-1.5">{live.length}</Badge>}</TabsTrigger><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
+        <Tabs defaultValue="contacts">
+          <TabsList className="h-auto max-w-full flex-wrap justify-start"><TabsTrigger value="contacts">Contacts</TabsTrigger><TabsTrigger value="results">Call History</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
 
           <TabsContent value="report"><CallReport contacts={contacts} campaignName={camp.name} /></TabsContent>
 
-          <TabsContent value="active" className="space-y-3">
-            {live.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No calls happening right now.</CardContent></Card>}
-            {live.map((i) => { const c = contacts.find((x) => x.id === i.metadata?.campaign_contact_id); return (
-              <LiveCallCard key={i.id} inter={i} name={c?.full_name || c?.phone || i.metadata?.lead_name || 'Unknown'} phone={c?.phone ?? i.metadata?.to_number ?? ''}
-                property={Object.values(c?.property ?? {}).filter(Boolean).join(' · ')} campaign={camp.name}
-                provider={camp.ai_provider === 'elevenlabs' ? 'ElevenLabs' : 'OpenAI'}
-                onOpen={c ? () => navigate(`/ai-calling/${camp.id}/contact/${c.id}`) : undefined} onChanged={load} />); })}
-          </TabsContent>
-
           <TabsContent value="contacts" className="space-y-3">
+            <CampaignCallMonitor campaign={camp} contacts={contacts} attempts={attempts} live={live} updatedAt={updatedAt} onRefresh={load} onOpen={(contactId) => navigate(`/ai-calling/${camp.id}/contact/${contactId}`)} />
             {(() => { const held = contacts.filter((c) => c.status === 'held_duplicate'); return held.length ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
                 <p><span className="font-medium">{held.length} number{held.length > 1 ? 's were' : ' was'} not called</span> because {held.length > 1 ? 'they have' : 'it has'} already spoken with Adam. They stay on hold until you decide.</p>
