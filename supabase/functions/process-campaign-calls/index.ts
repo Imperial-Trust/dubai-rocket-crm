@@ -349,7 +349,7 @@ Deno.serve(async (req) => {
       .eq("call_priority", stage)
       .lt("attempts", camp.max_attempts)
       .or(`last_attempt_at.is.null,last_attempt_at.lt.${retryCutoff}`)
-      .order("attempts", { ascending: true }).order("created_at", { ascending: true }).limit(5);
+      .order("attempts", { ascending: true }).order("upload_seq", { ascending: true }).limit(5);
 
     for (const contact of candidates ?? []) {
       if (outsideHours && !AFTER_HOURS_TEST_NUMBERS.has(toE164(contact.phone))) continue;

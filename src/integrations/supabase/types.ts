@@ -642,6 +642,7 @@ export type Database = {
           result: string | null
           status: string
           updated_at: string
+          upload_seq: number | null
         }
         Insert: {
           attempts?: number
@@ -663,6 +664,7 @@ export type Database = {
           result?: string | null
           status?: string
           updated_at?: string
+          upload_seq?: number | null
         }
         Update: {
           attempts?: number
@@ -684,6 +686,7 @@ export type Database = {
           result?: string | null
           status?: string
           updated_at?: string
+          upload_seq?: number | null
         }
         Relationships: [
           {
