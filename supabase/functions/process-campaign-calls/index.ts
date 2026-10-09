@@ -352,11 +352,18 @@ Deno.serve(async (req) => {
     // done do retries start — "second-day campaign" — and each retry still waits its gap
     // (24h after call 1, 48h after call 2 → day 1 / day 2 / day 4).
     const candidates: any[] = [];
-    const { data: fresh } = await admin.from("campaign_contacts")
+    // Manual "Call again" requests always go first, and only those are dialled for that session.
+    const { data: redials } = await admin.from("campaign_contacts")
       .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
-      .eq("call_priority", stage).eq("attempts", 0)
-      .order("upload_seq", { ascending: true }).limit(5);
-    candidates.push(...(fresh ?? []));
+      .eq("redial_requested", true).order("upload_seq", { ascending: true }).limit(5);
+    candidates.push(...(redials ?? []));
+    if (candidates.length === 0) {
+      const { data: fresh } = await admin.from("campaign_contacts")
+        .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
+        .eq("call_priority", stage).eq("attempts", 0)
+        .order("upload_seq", { ascending: true }).limit(5);
+      candidates.push(...(fresh ?? []));
+    }
     for (let a = 1; candidates.length === 0 && a < maxAttempts; a++) {
       const gap = schedule[Math.min(a - 1, schedule.length - 1)] || 24;
       const cutoff = new Date(Date.now() - gap * 3600 * 1000).toISOString();
@@ -409,7 +416,7 @@ Deno.serve(async (req) => {
 
       // Claim atomically so the contact is never dialled twice
       const { data: claimed } = await admin.from("campaign_contacts")
-        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString(), duplicate_approved: false })
+        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString(), duplicate_approved: false, redial_requested: false })
         .eq("id", contact.id).eq("status", "pending").select("id");
       if (!claimed?.length) continue;
 

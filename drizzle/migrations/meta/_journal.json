@@ -43,6 +43,13 @@
       "when": 1791547899150,
       "tag": "0005_campaign_retry_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791549864315,
+      "tag": "0006_migration",
+      "breakpoints": true
     }
   ]
 }
