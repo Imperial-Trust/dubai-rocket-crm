@@ -57,7 +57,7 @@ export default function AICallingCampaign() {
     const [c, ct, at] = await Promise.all([
       supabase.from('call_campaigns').select('*').eq('id', id).maybeSingle(),
       fetchAll((f, t) => supabase.from('campaign_contacts').select('*').eq('campaign_id', id).order('upload_seq' as never).range(f, t)),
-      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('id, contact_id, state, interaction_id, outcome, duration_seconds, summary, recording_url, started_at, ended_at, phone_number, error').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
+      fetchAll((f, t) => supabase.from('campaign_call_attempts').select('*').eq('campaign_id', id).order('started_at', { ascending: false }).order('id').range(f, t)),
     ]);
     setCamp(c.data as unknown as CallCampaign);
     setContacts((ct.data ?? []) as unknown as CampaignContact[]);
