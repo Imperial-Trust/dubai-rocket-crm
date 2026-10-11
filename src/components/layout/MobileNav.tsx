@@ -6,6 +6,7 @@ import {
   Mail,
   Handshake,
   Menu,
+  PhoneCall,
 } from 'lucide-react';
 
 const navItems = [
@@ -13,6 +14,7 @@ const navItems = [
   { name: 'Leads', href: '/leads', icon: Inbox, badge: 3 },
   { name: 'Mailbox', href: '/mailbox', icon: Mail },
   { name: 'Deals', href: '/deals', icon: Handshake },
+  { name: 'AI Calls', href: '/ai-calling', icon: PhoneCall },
 ];
 
 interface MobileNavProps {
@@ -26,7 +28,7 @@ export function MobileNav({ onMenuClick }: MobileNavProps) {
     <nav className="sticky top-14 z-40 bg-sidebar border-b border-sidebar-border">
       <div className="flex items-center justify-around py-1.5">
         {navItems.map((item) => {
-          const isActive = location.pathname === item.href;
+          const isActive = item.href === '/' ? location.pathname === '/' : location.pathname.startsWith(item.href);
           const Icon = item.icon;
           
           return (
@@ -34,7 +36,7 @@ export function MobileNav({ onMenuClick }: MobileNavProps) {
               key={item.name}
               to={item.href}
               className={cn(
-                'flex flex-col items-center gap-1 px-3 py-2 rounded-lg transition-colors min-w-[64px]',
+                'flex flex-col items-center gap-1 px-2 py-2 rounded-lg transition-colors min-w-[56px]',
                 isActive
                   ? 'text-sidebar-primary'
                   : 'text-sidebar-foreground/60 active:text-sidebar-foreground'
@@ -56,7 +58,7 @@ export function MobileNav({ onMenuClick }: MobileNavProps) {
         {/* Menu button */}
         <button
           onClick={onMenuClick}
-          className="flex flex-col items-center gap-1 px-3 py-2 rounded-lg text-sidebar-foreground/60 active:text-sidebar-foreground min-w-[64px]"
+          className="flex flex-col items-center gap-1 px-2 py-2 rounded-lg text-sidebar-foreground/60 active:text-sidebar-foreground min-w-[56px]"
         >
           <Menu className="h-5 w-5" />
           <span className="text-[10px] font-medium">More</span>
