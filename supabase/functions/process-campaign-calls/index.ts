@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
   const { data: ok } = await admin.rpc("verify_cron_secret", { _name: "campaign_call_cron", _secret: secret });
   if (!ok) return json({ error: "Unauthorized" }, 401);
 
-  const summary = { finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
+  const summary = { finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, skippedCountry: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
 
   // ---------- Phase A: finish calls in progress ----------
   const { data: open } = await admin
