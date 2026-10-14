@@ -39,6 +39,7 @@ export default function AICallingCampaign() {
   const [busy, setBusy] = useState<string | null>(null);
   const [live, setLive] = useState<LiveInteraction[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [nextCount, setNextCount] = useState(100);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
@@ -246,6 +247,17 @@ export default function AICallingCampaign() {
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
               <Button disabled={!selected.size || busy === 'redial'} onClick={() => callAgain([...selected])}><PhoneOutgoing className="mr-1 h-4 w-4" />Call selected again{selected.size ? ` (${selected.size})` : ''}</Button>
+              <div className="flex items-center gap-1 rounded-md border border-border px-2">
+                <span className="text-sm text-muted-foreground">Select next</span>
+                <input type="number" min={1} value={nextCount} onChange={(e) => setNextCount(Math.max(1, Number(e.target.value) || 1))} aria-label="How many contacts to select" className="h-8 w-16 rounded border border-input bg-background px-1 text-sm" />
+                <Button size="sm" variant="ghost" onClick={() => {
+                  const next = contacts.filter((c) => c.status === 'pending' && !c.do_not_contact && !lastAttempt.get(c.id)).slice(0, nextCount);
+                  if (!next.length) { toast.error('No uncalled contacts left.'); return; }
+                  setSelected(new Set(next.map((c) => c.id)));
+                  toast.success(`Selected the next ${next.length} uncalled contacts`);
+                }}>Select</Button>
+              </div>
+              {selected.size > 0 && <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>}
             </div>
             <Card><div className="overflow-x-auto"><Table>
               <TableHeader><TableRow><TableHead className="w-8"><Checkbox aria-label="Select all" checked={contacts.length > 0 && selected.size === contacts.length} onCheckedChange={(v) => setSelected(v ? new Set(contacts.map((c) => c.id)) : new Set())} /></TableHead><TableHead>Name</TableHead><TableHead>Phone</TableHead><TableHead>Property</TableHead><TableHead>Status</TableHead><TableHead>Result</TableHead><TableHead>Duration</TableHead><TableHead>Summary</TableHead><TableHead /></TableRow></TableHeader>
