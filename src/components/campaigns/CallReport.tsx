@@ -18,6 +18,7 @@ const GROUPS: Group[] = [
   { key: 'held', label: 'On hold — already spoke in another campaign', reason: 'Needs your approval before calling again', tone: 'stop' },
   { key: 'no_phone', label: 'Will not be called — no usable number', reason: 'Missing or invalid phone number / no country code', tone: 'stop' },
   { key: 'skipped', label: 'Will not be called — skipped', reason: 'Skipped by the system', tone: 'stop' },
+  { key: 'skipped_country', label: 'Will not be called — country not allowed', reason: 'Twilio has no calling permission for this country', tone: 'stop' },
 ];
 
 function classify(c: CampaignContact): { key: string; detail: string } {
@@ -28,6 +29,7 @@ function classify(c: CampaignContact): { key: string; detail: string } {
   if (c.status === 'do_not_call' || c.do_not_contact) return { key: 'dnc', detail: '' };
   if (c.status === 'held_duplicate') return { key: 'held', detail: '' };
   if (c.status === 'unreachable') return { key: 'gave_up', detail: outcome ? outcome.replace(/_/g, ' ') : '' };
+  if (c.status === 'skipped_country') return { key: 'skipped_country', detail: outcome ? outcome.replace(/_/g, ' ') : '' };
   if (c.status === 'skipped') return { key: phoneOk ? 'skipped' : 'no_phone', detail: outcome ? outcome.replace(/_/g, ' ') : '' };
   if (!phoneOk) return { key: 'no_phone', detail: '' };
   if (c.attempts > 0) return { key: 'retry', detail: outcome ? `Last: ${outcome.replace(/_/g, ' ')}` : '' };
