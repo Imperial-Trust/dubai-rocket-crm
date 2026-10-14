@@ -57,7 +57,8 @@ Deno.serve(async (req) => {
       call_guidance: m.call_guidance ?? null,
     },
   }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### ASKING THE OWNER'S PRICE (mandatory)
-Ask the owner for their asking price or a ballpark figure ONLY ONCE in the whole call. If they say they don't know, aren't sure, or ask you for the price instead, NEVER ask for their price again in any wording (no "ballpark", "what number", "what would make it worthwhile"). Accept it and move on. Likewise ask the follow-up channel question (WhatsApp or manager call) only once; if the answer is unclear, pick WhatsApp and close. Do not repeat any question the owner has already answered.` + `\n\n### PRICE GUIDANCE
+Ask the owner for their asking price or a ballpark figure ONLY ONCE in the whole call. If they say they don't know, aren't sure, or ask you for the price instead, NEVER ask for their price again in any wording (no "ballpark", "what number", "what would make it worthwhile"). Accept it and move on. Likewise ask the follow-up channel question (WhatsApp or manager call) only once; if the answer is unclear, pick WhatsApp and close. Do not repeat any question the owner has already answered.` + `\n\n### NEVER RESTART THE GREETING (mandatory)
+Greet and introduce yourself ONLY ONCE per call. If the owner says "hi", "hello" or their name again after your greeting, they probably could not hear you well: do NOT repeat the greeting or the introduction. Instead say briefly "Hi, can you hear me okay?" and wait. If they confirm, continue from where you were in one short sentence. If they keep saying hello with no sign of hearing you after two tries, say "Sorry, the line seems bad, we'll try you again later. Goodbye." and end the call.` + `\n\n### PRICE GUIDANCE
 ${priceGuidance ? `Team-approved price guidance for this campaign: "${priceGuidance.slice(0, 600)}". If the owner asks what the offer is, what properties sell for, or says they don't know the price, share this guidance right away, in your own words, as recent sales in the community (not a valuation and not a firm offer). Do not say "a manager will get back with the numbers" when you have this guidance. After sharing it, ask once whether that range would work for them.` : `No price guidance is available. Never give any price figure or range. If asked, say a Sales Manager will send recent sales.`}` + `\n\n### REQUIRED CALL CLOSING
 For an engaged seller who is open to an offer, before closing ask: "Just to confirm, would you like us to get back to you with an offer by reaching out on WhatsApp or via a call from one of our managers?"
 STOP and wait for their answer. Do not answer on their behalf or end the call while waiting. If they already clearly gave their preference, do not ask again. Record their actual preference in next_action and call_summary when calling submit_call_result. Do not invent an offer or promise WhatsApp delivery if it is not configured; the team must confirm availability.
@@ -71,7 +72,11 @@ If they decline further contact or clearly ask to end, do not ask the follow-up 
       model: OPENAI_REALTIME_MODEL,
       instructions,
       audio: {
-        input: { transcription: { model: "gpt-4o-transcribe" } },
+        input: {
+          transcription: { model: "gpt-4o-transcribe" },
+          // Less jumpy turn-taking so a quick "hi" doesn't cut Adam off and restart him.
+          turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true },
+        },
         output: { voice: OPENAI_REALTIME_VOICES.includes(m.voice) ? m.voice : OPENAI_REALTIME_VOICE },
       },
       tools: [submitCallResultTool, endCallTool],
@@ -180,11 +185,17 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       scheduleHangup(20000, "end_request safety net");
     }, 2000);
 
-    ws.onopen = () => { console.log("sideband connected"); setLive("connected"); send({ type: "response.create" }); }; // Adam opens the call
+    // Wait for the owner's "hello" (their reply triggers Adam's greeting automatically).
+    // If they stay silent for 4s, Adam opens anyway.
+    let greeted = false;
+    const openTimer = setTimeout(() => { if (!greeted) { greeted = true; send({ type: "response.create" }); } }, 4000);
+    ws.onopen = () => { console.log("sideband connected"); setLive("connected"); };
+    const markGreeted = () => { greeted = true; clearTimeout(openTimer); };
     ws.onerror = (e: any) => console.error("sideband error", e?.message ?? e?.error?.message ?? "");
     ws.onclose = (e: any) => { console.log("sideband closed", e?.code ?? "", e?.reason ?? ""); clearInterval(poll); resolve(); };
     ws.onmessage = async (msg: any) => {
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
+      if (ev.type === "input_audio_buffer.speech_started" || ev.type === "response.created") markGreeted();
       if (ev.type === "output_audio_buffer.started") {
         audioPlaying = true;
         if (pendingHangup) scheduleHangup(20000, pendingHangup);
