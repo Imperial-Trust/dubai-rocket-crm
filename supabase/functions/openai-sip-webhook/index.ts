@@ -180,7 +180,12 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       scheduleHangup(20000, "end_request safety net");
     }, 2000);
 
-    ws.onopen = () => { console.log("sideband connected"); setLive("connected"); send({ type: "response.create" }); }; // Adam opens the call
+    // Wait for the owner's "hello" (their reply triggers Adam's greeting automatically).
+    // If they stay silent for 4s, Adam opens anyway.
+    let greeted = false;
+    const openTimer = setTimeout(() => { if (!greeted) { greeted = true; send({ type: "response.create" }); } }, 4000);
+    ws.onopen = () => { console.log("sideband connected"); setLive("connected"); };
+    const markGreeted = () => { greeted = true; clearTimeout(openTimer); };
     ws.onerror = (e: any) => console.error("sideband error", e?.message ?? e?.error?.message ?? "");
     ws.onclose = (e: any) => { console.log("sideband closed", e?.code ?? "", e?.reason ?? ""); clearInterval(poll); resolve(); };
     ws.onmessage = async (msg: any) => {
