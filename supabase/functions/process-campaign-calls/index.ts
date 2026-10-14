@@ -486,16 +486,29 @@ Deno.serve(async (req) => {
           summary.skippedCountry++;
           continue;
         }
+        // Any other refusal of this specific number (Twilio 400: invalid/unreachable number etc.)
+        // → skip this contact and keep dialing. The campaign never pauses on its own.
+        const numberProblem = /Twilio error 400/i.test(errorMsg);
+        if (numberProblem) {
+          await admin.from("campaign_call_attempts").insert({
+            campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
+            state: "done", outcome: "could_not_dial", error: errorMsg, ended_at: new Date().toISOString(),
+          });
+          if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
+          await admin.from("campaign_contacts").update({ status: "skipped", last_outcome: "could_not_dial" }).eq("id", contact.id);
+          summary.failed++;
+          continue;
+        }
+        // Account-wide problem (no funds, inactive account, Twilio outage): don't burn the list and
+        // don't pause. Leave the contact waiting, show a warning, and retry on the next run.
         await admin.from("campaign_call_attempts").insert({
           campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
           state: "done", outcome: "failed_to_start", error: errorMsg, ended_at: new Date().toISOString(),
         });
         if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
         await admin.from("campaign_contacts").update({ status: "pending", last_outcome: "failed_to_start" }).eq("id", contact.id);
-        // A setup error will fail every call: pause the campaign instead of burning through the list.
         await admin.from("call_campaigns").update({
-          status: "paused",
-          backend_error: `The phone call could not be started, so the campaign was paused. ${errorMsg.slice(0, 300)}`,
+          backend_error: `Calls can't start right now (still running, will keep retrying). ${errorMsg.slice(0, 300)}`,
           backend_error_at: new Date().toISOString(),
         }).eq("id", camp.id);
         summary.failed++;
