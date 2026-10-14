@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
   const { data: ok } = await admin.rpc("verify_cron_secret", { _name: "campaign_call_cron", _secret: secret });
   if (!ok) return json({ error: "Unauthorized" }, 401);
 
-  const summary = { finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
+  const summary = { finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, skippedCountry: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
 
   // ---------- Phase A: finish calls in progress ----------
   const { data: open } = await admin
@@ -471,6 +471,21 @@ Deno.serve(async (req) => {
       }
 
       if (errorMsg) {
+        // Twilio refuses destinations it has no calling permission for (codes 21215-21219,
+        // e.g. 21216 "Account not allowed to call +86…"). One refused country must not
+        // pause the whole campaign: mark the contact skipped and move on to the next.
+        const geoBlocked = /Twilio error 400.*\b(2121[5-9]|2122[0-4])\b|not allowed to call|not authorized to call/i.test(errorMsg);
+        if (geoBlocked) {
+          await admin.from("campaign_call_attempts").insert({
+            campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
+            state: "done", outcome: "skipped_country", error: errorMsg, ended_at: new Date().toISOString(),
+          });
+          if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
+          await admin.from("campaign_contacts").update({ status: "skipped_country", last_outcome: "skipped_country" }).eq("id", contact.id);
+          await admin.from("call_campaigns").update({ backend_error: null, backend_error_at: null }).eq("id", camp.id);
+          summary.skippedCountry++;
+          continue;
+        }
         await admin.from("campaign_call_attempts").insert({
           campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
           state: "done", outcome: "failed_to_start", error: errorMsg, ended_at: new Date().toISOString(),
