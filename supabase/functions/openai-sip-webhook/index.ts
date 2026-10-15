@@ -143,7 +143,8 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     const url = `wss://api.openai.com/v1/realtime?call_id=${callId}`;
     let ws: any;
     try {
-      ws = new (WebSocket as any)(url, { headers: { Authorization: `Bearer ${key}` } });
+      // Server-side subprotocol auth (Deno's WebSocket rejects a headers object). Key stays in this function.
+      ws = new WebSocket(url, ["realtime", `openai-insecure-api-key.${key}`]);
     } catch (e) {
       console.error("native sideband ctor failed, using ws", String((e as any)?.message ?? e));
       ws = new WsClient(url, { headers: { Authorization: `Bearer ${key}` } });
