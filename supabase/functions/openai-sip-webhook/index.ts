@@ -186,16 +186,30 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     }, 2000);
 
     // Wait for the owner's "hello" (their reply triggers Adam's greeting automatically).
-    // If they stay silent for 4s, Adam opens anyway.
+    // Adam is only considered "greeted" once he actually starts a response. If the owner's
+    // hello (or line noise) doesn't trigger one, or they stay silent, Adam opens anyway.
     let greeted = false;
-    const openTimer = setTimeout(() => { if (!greeted) { greeted = true; send({ type: "response.create" }); } }, 4000);
+    let ownerSpeaking = false;
+    let openTimer: ReturnType<typeof setTimeout> | undefined;
+    const forceOpen = (reason: string) => {
+      if (greeted || ending) return;
+      if (ownerSpeaking) { armOpen(1200, reason); return; }
+      greeted = true; console.log("forcing greeting:", reason); send({ type: "response.create" });
+    };
+    const armOpen = (ms: number, reason: string) => { clearTimeout(openTimer); openTimer = setTimeout(() => forceOpen(reason), ms); };
+    armOpen(3000, "owner silent");
     ws.onopen = () => { console.log("sideband connected"); setLive("connected"); };
     const markGreeted = () => { greeted = true; clearTimeout(openTimer); };
     ws.onerror = (e: any) => console.error("sideband error", e?.message ?? e?.error?.message ?? "");
-    ws.onclose = (e: any) => { console.log("sideband closed", e?.code ?? "", e?.reason ?? ""); clearInterval(poll); resolve(); };
+    ws.onclose = (e: any) => { console.log("sideband closed", e?.code ?? "", e?.reason ?? ""); clearInterval(poll); clearTimeout(openTimer); resolve(); };
     ws.onmessage = async (msg: any) => {
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
-      if (ev.type === "input_audio_buffer.speech_started" || ev.type === "response.created") markGreeted();
+      if (ev.type === "response.created") markGreeted();
+      if (ev.type === "input_audio_buffer.speech_started") ownerSpeaking = true;
+      if (ev.type === "input_audio_buffer.speech_stopped") {
+        ownerSpeaking = false;
+        if (!greeted) armOpen(1500, "owner said hello, no reply triggered");
+      }
       if (ev.type === "output_audio_buffer.started") {
         audioPlaying = true;
         if (pendingHangup) scheduleHangup(20000, pendingHangup);
