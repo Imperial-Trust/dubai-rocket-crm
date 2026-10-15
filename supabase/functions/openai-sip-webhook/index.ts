@@ -138,15 +138,25 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
   if (fresh?.metadata) inter = { ...inter, metadata: { ...inter.metadata, ...fresh.metadata } };
 
   await new Promise<void>((resolve) => {
-    // Prefer Deno's native WebSocket (supports an Authorization header in Deno 2);
-    // fall back to the `ws` package. Server-side only; the key never reaches a browser.
+    // Deno's WebSocketStream sends a real Authorization header (server-side only).
+    // Wrapped to the same onopen/onmessage/send interface; falls back to the `ws` package.
     const url = `wss://api.openai.com/v1/realtime?call_id=${callId}`;
     let ws: any;
-    try {
-      // Server-side subprotocol auth (Deno's WebSocket rejects a headers object). Key stays in this function.
-      ws = new WebSocket(url, ["realtime", `openai-insecure-api-key.${key}`]);
-    } catch (e) {
-      console.error("native sideband ctor failed, using ws", String((e as any)?.message ?? e));
+    const WSS = (globalThis as any).WebSocketStream;
+    if (WSS) {
+      const a: any = { readyState: 0 };
+      let writer: any;
+      const stream = new WSS(url, { headers: { Authorization: `Bearer ${key}` } });
+      a.send = (s: string) => writer?.write(s).catch(() => {});
+      a.close = () => { try { stream.close(); } catch { /* ignore */ } };
+      stream.opened.then(async ({ readable, writable }: any) => {
+        writer = writable.getWriter(); a.readyState = 1; a.onopen?.();
+        const reader = readable.getReader();
+        for (;;) { const { value, done } = await reader.read(); if (done) break; a.onmessage?.({ data: value }); }
+      }).catch((e: any) => a.onerror?.(e)).finally(() => { a.readyState = 3; a.onclose?.({ code: "stream" }); });
+      ws = a;
+    } else {
+      console.error("WebSocketStream unavailable, using ws");
       ws = new WsClient(url, { headers: { Authorization: `Bearer ${key}` } });
     }
     const send = (o: unknown) => ws.readyState === 1 && ws.send(JSON.stringify(o));
