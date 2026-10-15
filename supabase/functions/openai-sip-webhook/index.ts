@@ -186,14 +186,23 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     }, 2000);
 
     // Adam always opens 1 second after pickup, whether or not the owner speaks.
+    // The timer only counts once the sideband is open; a greeting sent before that is lost.
     let greeted = false;
-    const openTimer = setTimeout(() => {
-      if (greeted || ending) return;
-      greeted = true; console.log("greeting at 1s");
+    let openTimer: number | undefined;
+    const greetNow = (why: string) => {
+      if (greeted || ending || ws.readyState !== 1) return;
+      greeted = true; console.log("greeting", why);
       send({ type: "response.cancel" });
       send({ type: "response.create" });
-    }, 1000);
-    ws.onopen = () => { console.log("sideband connected"); setLive("connected"); };
+    };
+    const startedAt = Date.now();
+    ws.onopen = () => {
+      console.log("sideband connected"); setLive("connected");
+      openTimer = setTimeout(() => greetNow("at 1s"), Math.max(0, 1000 - (Date.now() - startedAt)));
+      // Safety net: if no audio has started 4s in, ask again.
+      setTimeout(() => { if (!audioPlaying && !spoke) { greeted = false; greetNow("retry 4s"); } }, 4000);
+    };
+    let spoke = false;
     const markGreeted = () => { greeted = true; clearTimeout(openTimer); };
     ws.onerror = (e: any) => console.error("sideband error", e?.message ?? e?.error?.message ?? "");
     ws.onclose = (e: any) => { console.log("sideband closed", e?.code ?? "", e?.reason ?? ""); clearInterval(poll); clearTimeout(openTimer); resolve(); };
@@ -201,7 +210,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
       if (ev.type === "response.created") markGreeted();
       if (ev.type === "output_audio_buffer.started") {
-        audioPlaying = true;
+        audioPlaying = true; spoke = true;
         if (pendingHangup) scheduleHangup(20000, pendingHangup);
       } else if (ev.type === "output_audio_buffer.stopped") {
         audioPlaying = false;
