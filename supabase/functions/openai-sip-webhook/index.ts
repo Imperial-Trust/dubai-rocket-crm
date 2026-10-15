@@ -185,19 +185,14 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
       scheduleHangup(20000, "end_request safety net");
     }, 2000);
 
-    // Wait for the owner's "hello" (their reply triggers Adam's greeting automatically).
-    // Adam is only considered "greeted" once he actually starts a response. If the owner's
-    // hello (or line noise) doesn't trigger one, or they stay silent, Adam opens anyway.
+    // Adam always opens 1 second after pickup, whether or not the owner speaks.
     let greeted = false;
-    let ownerSpeaking = false;
-    let openTimer: ReturnType<typeof setTimeout> | undefined;
-    const forceOpen = (reason: string) => {
+    const openTimer = setTimeout(() => {
       if (greeted || ending) return;
-      if (ownerSpeaking) { armOpen(1200, reason); return; }
-      greeted = true; console.log("forcing greeting:", reason); send({ type: "response.create" });
-    };
-    const armOpen = (ms: number, reason: string) => { clearTimeout(openTimer); openTimer = setTimeout(() => forceOpen(reason), ms); };
-    armOpen(3000, "owner silent");
+      greeted = true; console.log("greeting at 1s");
+      send({ type: "response.cancel" });
+      send({ type: "response.create" });
+    }, 1000);
     ws.onopen = () => { console.log("sideband connected"); setLive("connected"); };
     const markGreeted = () => { greeted = true; clearTimeout(openTimer); };
     ws.onerror = (e: any) => console.error("sideband error", e?.message ?? e?.error?.message ?? "");
@@ -205,11 +200,6 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     ws.onmessage = async (msg: any) => {
       let ev: any; try { ev = JSON.parse(String(msg.data)); } catch { return; }
       if (ev.type === "response.created") markGreeted();
-      if (ev.type === "input_audio_buffer.speech_started") ownerSpeaking = true;
-      if (ev.type === "input_audio_buffer.speech_stopped") {
-        ownerSpeaking = false;
-        if (!greeted) armOpen(1500, "owner said hello, no reply triggered");
-      }
       if (ev.type === "output_audio_buffer.started") {
         audioPlaying = true;
         if (pendingHangup) scheduleHangup(20000, pendingHangup);
