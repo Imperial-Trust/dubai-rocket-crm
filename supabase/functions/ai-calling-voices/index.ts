@@ -8,7 +8,7 @@ const cors = {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const SAMPLE = "Hi, this is Adam from Imperial Trust. I was reaching out regarding your property in Dubai.";
+const SAMPLE = "Hi, this is Adam from Imperial Trust dot A E. I was reaching out regarding your property in Dubai.";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
