@@ -92,17 +92,18 @@ If they decline further contact or clearly ask to end, do not ask the follow-up 
     return new Response("accept failed", { status: 200 });
   }
 
-  await admin.from("ai_channel_interactions").update({
-    status: "in_progress", metadata: { ...m, openai_call_id: callId },
-  }).eq("id", inter.id);
-
+  // Open Adam's line right away; the CRM status write runs in parallel so it never delays the greeting.
   // Never let a sideband failure crash the webhook (a crash makes OpenAI retry and drop the call).
-  EdgeRuntime.waitUntil(Promise.resolve().then(() => runSideband(admin, key, callId, inter))
+  const statusWrite = admin.from("ai_channel_interactions").update({
+    status: "in_progress", metadata: { ...m, openai_call_id: callId },
+  }).eq("id", inter.id).then(() => {}, (e: any) => console.error("status update failed", String(e?.message ?? e)));
+  EdgeRuntime.waitUntil(statusWrite);
+  EdgeRuntime.waitUntil(Promise.resolve().then(() => runSideband(admin, key, callId, inter, statusWrite))
     .catch((e) => console.error("sideband failed", String(e?.message ?? e))));
   return new Response("accepted", { status: 200 });
 });
 
-async function runSideband(admin: any, key: string, callId: string, inter: any) {
+async function runSideband(admin: any, key: string, callId: string, inter: any, statusWrite: Promise<void> = Promise.resolve()) {
   // Transcript is accumulated in memory and written once when the call ends —
   // no per-line writes during the call.
   const transcript: string[] = [];
@@ -167,9 +168,9 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     const setLive = (st: string) => {
       if (st === liveState) return;
       liveState = st;
-      admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle().then(({ data }: any) => {
+      statusWrite.then(() => admin.from("ai_channel_interactions").select("metadata").eq("id", inter.id).maybeSingle().then(({ data }: any) => {
         admin.from("ai_channel_interactions").update({ metadata: { ...(data?.metadata ?? {}), live_state: st, live_state_at: new Date().toISOString() } }).eq("id", inter.id);
-      });
+      }));
     };
     // Watch for an "End Gracefully" request from the CRM.
     let ending = false;
@@ -210,8 +211,9 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     };
     const startedAt = Date.now();
     ws.onopen = () => {
-      console.log("sideband connected"); setLive("connected");
-      openTimer = setTimeout(() => greetNow("at 1s"), Math.max(0, 1000 - (Date.now() - startedAt)));
+      console.log("sideband connected", Date.now() - startedAt, "ms"); setLive("connected");
+      // Greet the moment Adam's line opens — no extra wait.
+      greetNow("on open");
       // Safety net: if no audio has started 4s in, ask again.
       setTimeout(() => { if (!audioPlaying && !spoke) { greeted = false; greetNow("retry 4s"); } }, 4000);
     };
