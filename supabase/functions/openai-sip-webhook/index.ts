@@ -92,13 +92,13 @@ If they decline further contact or clearly ask to end, do not ask the follow-up 
     return new Response("accept failed", { status: 200 });
   }
 
-  await admin.from("ai_channel_interactions").update({
-    status: "in_progress", metadata: { ...m, openai_call_id: callId },
-  }).eq("id", inter.id);
-
+  // Open Adam's line right away; the CRM status write runs in parallel so it never delays the greeting.
   // Never let a sideband failure crash the webhook (a crash makes OpenAI retry and drop the call).
   EdgeRuntime.waitUntil(Promise.resolve().then(() => runSideband(admin, key, callId, inter))
     .catch((e) => console.error("sideband failed", String(e?.message ?? e))));
+  EdgeRuntime.waitUntil(admin.from("ai_channel_interactions").update({
+    status: "in_progress", metadata: { ...m, openai_call_id: callId },
+  }).eq("id", inter.id).then(() => {}, (e: any) => console.error("status update failed", String(e?.message ?? e))));
   return new Response("accepted", { status: 200 });
 });
 
@@ -210,8 +210,9 @@ async function runSideband(admin: any, key: string, callId: string, inter: any) 
     };
     const startedAt = Date.now();
     ws.onopen = () => {
-      console.log("sideband connected"); setLive("connected");
-      openTimer = setTimeout(() => greetNow("at 1s"), Math.max(0, 1000 - (Date.now() - startedAt)));
+      console.log("sideband connected", Date.now() - startedAt, "ms"); setLive("connected");
+      // Greet the moment Adam's line opens — no extra wait.
+      greetNow("on open");
       // Safety net: if no audio has started 4s in, ask again.
       setTimeout(() => { if (!audioPlaying && !spoke) { greeted = false; greetNow("retry 4s"); } }, 4000);
     };
