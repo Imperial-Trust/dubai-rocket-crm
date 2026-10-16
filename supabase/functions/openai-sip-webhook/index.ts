@@ -74,6 +74,8 @@ If they decline further contact or clearly ask to end, do not ask the follow-up 
       audio: {
         input: {
           transcription: { model: "gpt-4o-transcribe" },
+          // Filter background noise before voice detection so it doesn't cut Adam off.
+          noise_reduction: { type: "near_field" },
           // Less jumpy turn-taking so a quick "hi" doesn't cut Adam off and restart him.
           turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true },
         },
