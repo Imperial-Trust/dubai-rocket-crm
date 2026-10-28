@@ -89,6 +89,13 @@ If they decline further contact or clearly ask to end, do not ask the follow-up 
       tool_choice: "auto",
     }),
   });
+  let accept = await doAccept();
+  for (let i = 0; i < 4 && accept.status === 404; i++) {
+    await accept.text().catch(() => "");
+    await new Promise((r) => setTimeout(r, 300));
+    accept = await doAccept();
+  }
+  console.log("openai accept", accept.status, `${Date.now() - t0}ms`, "webhook delay", event.created_at ? `${Math.round(Date.now() / 1000 - event.created_at)}s` : "?");
   if (!accept.ok) {
     const t = await accept.text();
     console.error("openai accept failed", accept.status, t.slice(0, 300));
