@@ -66,7 +66,10 @@ STOP and wait for their answer. Do not answer on their behalf or end the call wh
 Then say: "Thank you [first name] for taking the time to answer my call today, have a good day!" Use only owner.first_name from verified context; omit the name if null. Speak the full farewell aloud, then call end_call. Never call end_call before speaking the farewell.
 If they decline further contact or clearly ask to end, do not ask the follow-up question; respect their request, briefly thank them and say goodbye, submit the result and end the call. The CRM-requested emergency ending overrides this normal closing sequence.`;
 
-  const accept = await fetch(`${OA}/${callId}/accept`, {
+  // OpenAI sometimes answers "call_id_not_found" (404) for a call that is still ringing in;
+  // retry briefly instead of leaving the caller in silence.
+  const t0 = Date.now();
+  const doAccept = () => fetch(`${OA}/${callId}/accept`, {
     method: "POST", headers: auth,
     body: JSON.stringify({
       type: "realtime",
