@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Add manual campaign contact phone editing, preserve dialing state, and verify saving.
+
 - [ ] Diagnose crm.imperialtrust.ae not accessible (DNS/domain OK; check app/backend)
 - [ ] Database pressure check: cause, optimize vs resize, cost trade-off (skill:database-pressure)
 - [x] Website check: crm.imperialtrust.ae DNS/domain OK, HTTP 200, backend healthy — user-side cache likely

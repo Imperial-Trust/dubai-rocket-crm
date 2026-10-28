@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Pencil } from 'lucide-react';
+import { ContactPhoneDialog } from '@/components/campaigns/ContactPhoneDialog';
 import { CallCampaign, CampaignContact, RESULTS } from '@/components/campaigns/campaignConfig';
 import { LiveCallCard, liveStatusLabel } from '@/components/campaigns/LiveCallCard';
 import { CallRecording } from '@/components/campaigns/CallRecording';
@@ -35,6 +36,7 @@ export default function AICallingContact() {
   const [selected, setSelected] = useState<string | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [phoneOpen, setPhoneOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!id || !contactId) return;
@@ -108,7 +110,7 @@ export default function AICallingContact() {
         <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr_1fr]">
           <div className="space-y-4">
             <Card><CardHeader className="pb-2"><CardTitle className="text-base">Contact</CardTitle></CardHeader><CardContent>
-              <Field k="Name" v={contact.full_name} /><Field k="Phone" v={contact.phone} />
+              <Field k="Name" v={contact.full_name} /><Field k="Phone" v={<span className="inline-flex items-center gap-1"><span>{contact.phone}</span><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Edit phone number" title="Edit phone number" disabled={contact.status === 'calling' || hasLive} onClick={() => setPhoneOpen(true)}><Pencil className="h-3.5 w-3.5" /></Button></span>} />
               <Field k="Email" v={lead?.email ?? (contact.extra as any)?.email} /><Field k="Nationality" v={lead?.nationality} />
               <Field k="Language" v={lead?.language} /><Field k="CRM lead status" v={lead?.status ?? 'Not a lead yet'} />
               <Field k="Source" v={lead?.source ?? `AI Calling: ${camp.name}`} />
@@ -172,6 +174,7 @@ export default function AICallingContact() {
           </CardContent></Card>
         </div>
       </div>
+      {phoneOpen && <ContactPhoneDialog contact={contact} onClose={() => setPhoneOpen(false)} onSaved={load} />}
     </AppLayout>
   );
 }
