@@ -1,13 +1,6 @@
 # Roadmap
 
-## Done
-- [x] Inline live call monitor above Contacts, with recent results and upcoming queue preview; desktop/phone verified without placing calls
-- [x] Retries day 1 / day 2 / day 4, only after the full first pass of the list
-
-## Open / blocked
-- [ ] Meta WhatsApp Business token — waiting on user
-- [ ] UAE Twilio caller number — needs UAE business registration
-- [ ] Property Monitor quote for live price data — waiting on user
-- [ ] Australia geo-permission decision (Twilio error 21215) — user leaning toward skipping non-permitted countries
-- [x] Clear stale 'Call again' marks; new Call again replaces old selection
-- [x] Monitor: show in-progress attempts even if call record already ended
+- [ ] Diagnose crm.imperialtrust.ae not accessible (DNS/domain OK; check app/backend)
+- [ ] Database pressure check: cause, optimize vs resize, cost trade-off (skill:database-pressure)
+- [x] Website check: crm.imperialtrust.ae DNS/domain OK, HTTP 200, backend healthy — user-side cache likely
+- [x] DB pressure: not currently critical (mem 70%, disk 20%, conns 21/60); one DiskIO alert Oct 27; cause = unindexed polling on campaign_call_attempts/campaign_contacts; proposed indexes, await user decision before resize
