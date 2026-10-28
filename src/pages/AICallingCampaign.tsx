@@ -20,6 +20,7 @@ import { LiveInteraction } from '@/components/campaigns/LiveCallCard';
 import { CampaignCallMonitor } from '@/components/campaigns/CampaignCallMonitor';
 import { CallReport } from '@/components/campaigns/CallReport';
 import { VoiceSettingsPanel } from '@/components/campaigns/VoiceSettingsPanel';
+import { ContactPhoneDialog } from '@/components/campaigns/ContactPhoneDialog';
 
 interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string; ended_at?: string | null; phone_number?: string | null; error?: string | null }
 
@@ -41,6 +42,8 @@ export default function AICallingCampaign() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [nextCount, setNextCount] = useState(100);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [phoneContact, setPhoneContact] = useState<CampaignContact | null>(null);
+  const [dialedNumbers, setDialedNumbers] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -64,6 +67,16 @@ export default function AICallingCampaign() {
     setContacts((ct.data ?? []) as unknown as CampaignContact[]);
     const atList = (at.data ?? []) as Attempt[];
     setAttempts(atList);
+    const interactionIds = [...new Set(atList.flatMap((a) => a.interaction_id ? [a.interaction_id] : []))];
+    const numberMap: Record<string, string> = {};
+    for (let i = 0; i < interactionIds.length; i += 500) {
+      const { data } = await supabase.from('ai_channel_interactions').select('id, metadata').in('id', interactionIds.slice(i, i + 500));
+      for (const interaction of data ?? []) {
+        const meta = interaction.metadata as Record<string, unknown> | null;
+        if (typeof meta?.to_number === 'string') numberMap[interaction.id] = meta.to_number;
+      }
+    }
+    setDialedNumbers(numberMap);
     const liveIds = atList.filter((a) => a.state === 'in_progress' && a.interaction_id).map((a) => a.interaction_id as string);
     if (liveIds.length) {
       const { data: li } = await supabase.from('ai_channel_interactions').select('id, status, created_at, metadata').in('id', liveIds);
@@ -267,7 +280,7 @@ export default function AICallingCampaign() {
                   <TableRow key={c.id}>
                     <TableCell><Checkbox aria-label={`Select ${c.full_name || c.phone}`} checked={selected.has(c.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); v ? n.add(c.id) : n.delete(c.id); return n; })} /></TableCell>
                     <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
-                    <TableCell>{c.phone}</TableCell>
+                    <TableCell><div className="flex items-center gap-1"><span className="whitespace-nowrap">{c.phone || '—'}</span><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Edit phone for ${c.full_name || c.phone}`} title={c.status === 'calling' ? 'Wait until the call ends to edit' : 'Edit phone number'} disabled={c.status === 'calling'} onClick={() => setPhoneContact(c)}><Pencil className="h-3.5 w-3.5" /></Button></div></TableCell>
                     <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
                     <TableCell><Badge variant={c.status === 'held_duplicate' ? 'destructive' : 'outline'} className="capitalize">{CONTACT_STATUS[c.status] ?? c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
                     <TableCell>{resultLabel(c.result)}</TableCell>
@@ -290,7 +303,7 @@ export default function AICallingCampaign() {
                   <TableRow key={a.id}>
                     <TableCell className="whitespace-nowrap text-xs">{format(new Date(a.started_at), 'dd MMM yyyy, HH:mm')}</TableCell>
                     <TableCell>{c ? <button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap font-mono text-xs">{c?.phone_normalized || c?.phone || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">{a.phone_number || (a.interaction_id ? dialedNumbers[a.interaction_id] : null) || '—'}</TableCell>
                     <TableCell className="capitalize">{(a.outcome ?? 'in progress').replace(/_/g, ' ')}</TableCell>
                     <TableCell>{fmtDur(a.duration_seconds)}</TableCell>
                     <TableCell className="max-w-[320px] text-xs text-muted-foreground">{a.summary || '—'}</TableCell>
@@ -320,6 +333,7 @@ export default function AICallingCampaign() {
       </div>
       <ContactImportDialog open={importOpen} onOpenChange={setImportOpen} campaignId={camp.id} onDone={load} />
       <CampaignFormDialog open={editOpen} onOpenChange={setEditOpen} campaign={camp} onSaved={() => load()} />
+      {phoneContact && <ContactPhoneDialog contact={phoneContact} onClose={() => setPhoneContact(null)} onSaved={load} />}
     </AppLayout>
   );
 }
