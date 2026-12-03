@@ -11,7 +11,7 @@ Architecture rules live in `AGENTS.md`, read them before changing campaigns or c
 - `npm test` runs Vitest, `npm run lint` runs ESLint
 - `npx tsc -p tsconfig.app.json --noEmit` type-checks the app
 - `supabase start` runs a local backend (needs Docker); `supabase db reset` rebuilds it from the migrations
-- `deno check supabase/functions/<name>/index.ts` type-checks an edge function
+- `deno check --no-config supabase/functions/*/index.ts` type-checks the edge functions (as CI does)
 
 CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 
