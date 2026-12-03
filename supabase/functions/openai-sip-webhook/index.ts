@@ -105,9 +105,9 @@ If they decline further contact or clearly ask to end, do not ask the follow-up 
 
   // Open Adam's line right away; the CRM status write runs in parallel so it never delays the greeting.
   // Never let a sideband failure crash the webhook (a crash makes OpenAI retry and drop the call).
-  const statusWrite = admin.from("ai_channel_interactions").update({
+  const statusWrite = Promise.resolve(admin.from("ai_channel_interactions").update({
     status: "in_progress", metadata: { ...m, openai_call_id: callId },
-  }).eq("id", inter.id).then(() => {}, (e: any) => console.error("status update failed", String(e?.message ?? e)));
+  }).eq("id", inter.id).then(() => {}, (e: any) => console.error("status update failed", String(e?.message ?? e))));
   EdgeRuntime.waitUntil(statusWrite);
   EdgeRuntime.waitUntil(Promise.resolve().then(() => runSideband(admin, key, callId, inter, statusWrite))
     .catch((e) => console.error("sideband failed", String(e?.message ?? e))));
@@ -185,7 +185,7 @@ async function runSideband(admin: any, key: string, callId: string, inter: any, 
     };
     // Watch for an "End Gracefully" request from the CRM.
     let ending = false;
-    let goodbyeTimer: number | undefined;
+    let goodbyeTimer: ReturnType<typeof setTimeout> | undefined;
     let audioPlaying = false;
     let pendingHangup: string | undefined;
     const scheduleHangup = (ms: number, why: string) => {
