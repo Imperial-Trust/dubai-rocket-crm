@@ -31,12 +31,11 @@ jobs:
   functions:
     name: Edge functions (type check)
     runs-on: ubuntu-latest
-    # Reported but not yet required: the functions have never been type-checked,
-    # so existing errors are surfaced here until they are cleaned up.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/*/index.ts
+      # --no-config: the functions import their own dependencies (esm.sh, npm:),
+      # so Deno must not try to install the frontend's package.json.
+      - run: deno check --no-config supabase/functions/*/index.ts
