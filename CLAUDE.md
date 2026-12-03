@@ -18,7 +18,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 ## Rules
 
 - Work on a branch and merge through a pull request. Never push to `main` directly.
-- Every edge function runs with `verify_jwt = false`, so each one must authenticate
+- Edge functions run with `verify_jwt = false` (all but `twilio-stop-call` and `openai-realtime-session`), so each one must authenticate
   its caller itself: `requireUser` (`_shared/auth.ts`) for app calls, or a guard from
   `_shared/guards.ts` for webhooks and scheduled jobs. Never add an unauthenticated function.
 - Schema changes go in a new file in `supabase/migrations` (`supabase migration new <name>`), the only migration system.

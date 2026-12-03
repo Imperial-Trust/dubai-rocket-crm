@@ -53,7 +53,7 @@ supabase/
   migrations/       the database schema, the only migration system
   functions/        35 edge functions
   functions/_shared shared code: auth, webhook signatures, AI prompts, providers
-  config.toml       per-function settings (every function has verify_jwt = false)
+  config.toml       per-function settings (verify_jwt = false for 33 of 35)
 docs/               handover notes and deploy checklists
 ```
 
@@ -118,8 +118,11 @@ migration.
 
 ### Edge functions
 
-Every function runs with `verify_jwt = false`, so each one checks its caller
-itself:
+Webhooks and scheduled jobs can't send a Supabase user token, so functions run
+with `verify_jwt = false` and each one checks its caller itself. The two left
+out of `config.toml` (`twilio-stop-call`, `openai-realtime-session`) keep
+Supabase's default token check as well, which is fine because only the
+signed-in app calls them. Each function checks its caller with one of:
 
 - **Called by the app:** `requireUser` in `_shared/auth.ts` (signed-in user).
 - **Webhooks:** the provider's signature, checked in
