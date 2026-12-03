@@ -6,8 +6,14 @@ and `docs/security-hardening-deploy.md` before doing anything.
 
 ## Goal
 
-The owner and a colleague (Ahmed) will develop this CRM with Claude Code
-only, then switch Lovable off. Lovable is dismissed only after everything
+Two people will develop this CRM with Claude Code only, then switch Lovable
+off: the person running this session (called "the owner" below, as the one
+directing the project) and Ahmed. The GitHub repository belongs to Ahmed's
+account, `therealestateprinceofdubai-maker`, and the person running this
+session is a collaborator with write access. Repository settings (visibility,
+collaborators, branch protection, the Claude GitHub App) are therefore
+Ahmed's to change. It is not yet known whose account holds the Lovable
+project and its backend: ask. Lovable is dismissed only after everything
 needed has been exported from it and the app runs without it.
 
 ## Where things stand
@@ -15,7 +21,7 @@ needed has been exported from it and the app runs without it.
 - `main` is the code as Lovable left it. It is what production runs.
 - `claude/security-hardening` (4 commits plus this note) is pushed but
   **not merged and not deployed**. No pull request has been opened yet.
-- The repository is still **public**. The owner has been asked to make it private.
+- The repository is still **public**. Ahmed, as the repository owner, needs to make it private.
 
 ### What the branch contains
 
