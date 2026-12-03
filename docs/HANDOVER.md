@@ -81,8 +81,9 @@ the owner's approval each time.
    Cloudflare Pages) and confirm the app works there.
 5. Replace `https://dubai-rocket-crm.lovable.app` in
    `supabase/functions/receive-meta-lead/index.ts` (Telegram lead links).
-6. `drizzle.config.ts` reads `LOVABLE_DB_MIGRATION_URL`. Settle on one
-   migration system (there are Supabase migrations and Drizzle ones).
+6. Done: Supabase migrations are the only migration system. The seven
+   Drizzle migrations now live in `supabase/migrations`, dated from the
+   Drizzle journal, and Drizzle is removed.
 7. Remove `bun.lock`, `bun.lockb` and `.lovable/` once Lovable is off.
    They were kept so Lovable keeps building in the meantime.
 8. Only then disconnect GitHub in Lovable and cancel the plan.

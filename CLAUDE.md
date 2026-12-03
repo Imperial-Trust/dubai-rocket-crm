@@ -10,6 +10,8 @@ Architecture rules live in `AGENTS.md`, read them before changing campaigns or c
 - `npm run dev` starts the app, `npm run build` builds it
 - `npm test` runs Vitest, `npm run lint` runs ESLint
 - `npx tsc -p tsconfig.app.json --noEmit` type-checks the app
+- `supabase start` runs a local backend (needs Docker); `supabase db reset` rebuilds it from the migrations
+- `deno check supabase/functions/<name>/index.ts` type-checks an edge function
 
 CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 
@@ -19,6 +21,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - Every edge function runs with `verify_jwt = false`, so each one must authenticate
   its caller itself: `requireUser` (`_shared/auth.ts`) for app calls, or a guard from
   `_shared/guards.ts` for webhooks and scheduled jobs. Never add an unauthenticated function.
+- Schema changes go in a new file in `supabase/migrations` (`supabase migration new <name>`), the only migration system.
 - Every new table needs row-level security policies in the same migration.
 - Never commit secrets. Backend secrets live in the edge function secrets, not in the repo.
 - Sanitize any user-authored HTML with `sanitizeHtml` (`src/lib/sanitizeHtml.ts`) before rendering it.
