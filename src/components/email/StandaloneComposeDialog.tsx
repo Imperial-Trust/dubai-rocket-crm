@@ -21,6 +21,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import * as XLSX from 'xlsx';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 interface StandaloneComposeDialogProps {
   open: boolean;
@@ -442,7 +443,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
         {emailSignature && (
           <div className="px-4 py-2 border-b">
             <div className="text-xs text-muted-foreground border-t pt-2">
-              <div className="prose prose-xs max-w-none opacity-60" dangerouslySetInnerHTML={{ __html: emailSignature }} />
+              <div className="prose prose-xs max-w-none opacity-60" dangerouslySetInnerHTML={{ __html: sanitizeHtml(emailSignature) }} />
             </div>
           </div>
         )}
