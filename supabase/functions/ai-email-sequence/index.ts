@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
+import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,11 +39,7 @@ async function generateEmailContent(
   sequenceType: string,
   stepNumber: number
 ): Promise<{ subject: string; html: string }> {
-  const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-  
-  if (!LOVABLE_API_KEY) {
-    throw new Error('LOVABLE_API_KEY not configured');
-  }
+  const OPENAI_API_KEY = openaiApiKey();
 
   const prompts: Record<string, string> = {
     welcome_1: `Write a warm welcome email for a new real estate lead named ${lead.full_name}. 
@@ -86,14 +83,15 @@ async function generateEmailContent(
   const promptKey = `${sequenceType}_${stepNumber}`;
   const prompt = prompts[promptKey] || prompts[`${sequenceType}_1`];
 
-  const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+  const response = await fetch(`${OPENAI_API}/chat/completions`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+      'Authorization': `Bearer ${OPENAI_API_KEY}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'google/gemini-3-flash-preview',
+      model: OPENAI_FAST_MODEL,
+      ...FAST_MODEL_OPTIONS,
       messages: [
         { 
           role: 'system', 
@@ -278,7 +276,7 @@ const handler = async (req: Request): Promise<Response> => {
       channel: 'email',
       direction: 'outbound',
       status: 'completed',
-      ai_model: 'google/gemini-3-flash-preview',
+      ai_model: OPENAI_FAST_MODEL,
       transcript: emailContent.html,
       metadata: {
         subject: emailContent.subject,
