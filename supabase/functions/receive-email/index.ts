@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isResendRequest } from "../_shared/guards.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,7 +18,12 @@ serve(async (req: Request) => {
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
 
-    const body = await req.json();
+    // Only Resend may post here: the body must carry a valid Svix signature.
+    const rawBody = await req.text();
+    if (!(await isResendRequest(req, rawBody, ["RESEND_INBOUND_WEBHOOK_SECRET", "RESEND_WEBHOOK_SECRET"]))) {
+      return new Response("Unauthorized", { status: 401, headers: corsHeaders });
+    }
+    const body = JSON.parse(rawBody);
     console.log("Inbound email received:", JSON.stringify(body).substring(0, 500));
 
     const payload = body.data || body;

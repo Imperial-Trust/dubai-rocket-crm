@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isTwilioRequest } from "../_shared/guards.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,7 +21,10 @@ serve(async (req) => {
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // Twilio sends form data for recording webhooks
-    const formData = await req.formData();
+    const formData = new URLSearchParams(await req.text());
+    if (!(await isTwilioRequest(req, 'twilio-recording-webhook', formData))) {
+      return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+    }
     const callSid = formData.get('CallSid') as string;
     const recordingSid = formData.get('RecordingSid') as string;
     const recordingUrl = formData.get('RecordingUrl') as string;

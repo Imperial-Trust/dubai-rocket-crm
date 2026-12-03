@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { Webhook } from "https://esm.sh/svix@1.24.0";
+import { verifySvixSignature } from "../_shared/webhook-signatures.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,27 +17,19 @@ serve(async (req: Request) => {
     const webhookSecret = Deno.env.get("RESEND_WEBHOOK_SECRET");
     const rawBody = await req.text();
     
-    if (webhookSecret) {
-      const svixId = req.headers.get("svix-id");
-      const svixTimestamp = req.headers.get("svix-timestamp");
-      const svixSignature = req.headers.get("svix-signature");
-
-      if (!svixId || !svixTimestamp || !svixSignature) {
-        console.error("Missing svix headers");
-        return new Response("Missing svix headers", { status: 400, headers: corsHeaders });
-      }
-
-      const wh = new Webhook(webhookSecret);
-      try {
-        wh.verify(rawBody, {
-          "svix-id": svixId,
-          "svix-timestamp": svixTimestamp,
-          "svix-signature": svixSignature,
-        });
-      } catch (err) {
-        console.error("Webhook signature verification failed:", err);
-        return new Response("Invalid signature", { status: 401, headers: corsHeaders });
-      }
+    // Fail closed: without a signing secret or a valid signature the event is rejected.
+    const verified = await verifySvixSignature(
+      [webhookSecret],
+      {
+        id: req.headers.get("svix-id"),
+        timestamp: req.headers.get("svix-timestamp"),
+        signature: req.headers.get("svix-signature"),
+      },
+      rawBody,
+    );
+    if (!verified) {
+      console.error("Resend webhook signature verification failed");
+      return new Response("Invalid signature", { status: 401, headers: corsHeaders });
     }
 
     const supabaseAdmin = createClient(
