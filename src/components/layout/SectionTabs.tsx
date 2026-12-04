@@ -1,7 +1,8 @@
 import { NavLink } from "react-router-dom";
-import { Bell, Building2, FileText, PhoneCall, HelpCircle, Link as LinkIcon, Mail, MessageCircle, Phone, User, Users } from "lucide-react";
+import { Activity, Bell, Building2, FileText, PhoneCall, HelpCircle, Link as LinkIcon, Mail, MessageCircle, Phone, User, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
+import { useCriticalAlertCount } from "@/hooks/useSystemHealth";
 import { useI18n } from "@/i18n";
 
 const tabCls = ({ isActive }: { isActive: boolean }) =>
@@ -36,13 +37,19 @@ export function CampaignsTabs() {
 
 /** Settings sections. Team and Integrations are for admins. */
 export function SettingsTabs() {
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const { isAdmin, isManager } = useAuth();
-  const items = [
+  const criticalAlerts = useCriticalAlertCount();
+  const items: { to: string; label: string; icon: typeof User; end?: boolean; alert?: boolean }[] = [
     { to: "/settings", label: t("settings.general"), icon: User, end: true },
     { to: "/settings/notifications", label: t("settings.notifications"), icon: Bell },
     { to: "/settings/templates", label: t("settings.templates"), icon: FileText },
-    ...(isAdmin || isManager ? [{ to: "/settings/calling-policy", label: t("settings.callingPolicy"), icon: PhoneCall }] : []),
+    ...(isAdmin || isManager
+      ? [
+          { to: "/settings/calling-policy", label: t("settings.callingPolicy"), icon: PhoneCall },
+          { to: "/settings/system-health", label: t("settings.systemHealth"), icon: Activity, alert: criticalAlerts > 0 },
+        ]
+      : []),
     ...(isAdmin
       ? [
           { to: "/settings/company", label: t("settings.company"), icon: Building2 },
@@ -60,6 +67,9 @@ export function SettingsTabs() {
           <NavLink key={i.to} to={i.to} end={i.end} className={tabCls}>
             <i.icon className="h-4 w-4" aria-hidden="true" />
             {i.label}
+            {i.alert && (
+              <span className="h-2 w-2 rounded-full bg-[#E5484D]" role="img" aria-label={tn("nav.criticalAlerts", criticalAlerts)} />
+            )}
           </NavLink>
         ))}
       </nav>

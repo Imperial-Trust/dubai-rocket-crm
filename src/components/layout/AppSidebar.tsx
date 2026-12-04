@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { useInboxCount } from "@/hooks/useInboxCount";
+import { useCriticalAlertCount } from "@/hooks/useSystemHealth";
 import { useI18n } from "@/i18n";
 import { getInitials } from "@/lib/format";
 import { visibleNavItems, isActive } from "./navigation";
@@ -27,6 +28,7 @@ export function AppSidebar() {
   const { user, roles } = useAuth();
   const { t, tn, formatNumber } = useI18n();
   const inboxCount = useInboxCount();
+  const criticalAlerts = useCriticalAlertCount();
   const name = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "";
   const role = roles.includes("admin") ? "admin" : roles.includes("manager") ? "manager" : "agent";
 
@@ -65,7 +67,8 @@ export function AppSidebar() {
         {visibleNavItems(roles).map((item) => {
           const active = isActive(item, pathname);
           const Icon = item.icon;
-          const count = item.key === "inbox" ? inboxCount : 0;
+          const count = item.key === "inbox" ? inboxCount : item.key === "settings" ? criticalAlerts : 0;
+          const countLabel = item.key === "settings" ? tn("nav.criticalAlerts", count) : tn("nav.unread", count);
           const link = (
             <Link
               to={item.href}
@@ -86,11 +89,11 @@ export function AppSidebar() {
               )}
               {count > 0 &&
                 (collapsed ? (
-                  <span className="absolute end-2 top-2 h-2 w-2 rounded-full bg-[#E5484D]" aria-label={tn("nav.unread", count)} />
+                  <span className="absolute end-2 top-2 h-2 w-2 rounded-full bg-[#E5484D]" aria-label={countLabel} />
                 ) : (
                   <span
                     className="num flex h-5 min-w-[22px] items-center justify-center rounded-full bg-[#E5484D] px-1.5 text-2xs font-semibold text-white"
-                    aria-label={tn("nav.unread", count)}
+                    aria-label={countLabel}
                   >
                     {count > 99 ? "99+" : formatNumber(count)}
                   </span>
