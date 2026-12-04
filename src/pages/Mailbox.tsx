@@ -1,4 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRealtimeTable } from '@/hooks/useRealtimeTable';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
+import { applyRowChange, applyRowChanges, asUpdates, incompleteIds, type RowChange } from '@/lib/realtimeMerge';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -72,6 +75,10 @@ interface EmailWithLead extends EmailRow {
 
 type Folder = 'inbox' | 'sent' | 'all';
 
+/** The mailbox shows the newest emails, up to this many. */
+const MAILBOX_LIMIT = 500;
+const newestFirst = (a: EmailWithLead, b: EmailWithLead) => b.created_at.localeCompare(a.created_at);
+
 function formatEmailDate(dateStr: string) {
   const d = new Date(dateStr);
   if (isToday(d)) return format(d, 'h:mm a');
@@ -142,38 +149,66 @@ export default function Mailbox() {
       });
   }, [user]);
 
-  const fetchEmails = useCallback(async () => {
+  // Lead names already read, so a new email only reads the name of a lead not seen yet.
+  const leadNames = useRef(new Map<string, string>());
+
+  const loadEmails = useCallback(async (quiet: boolean) => {
     if (!user) return;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     const { data, error } = await supabase
       .from('emails')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(500);
+      .limit(MAILBOX_LIMIT);
 
     if (!error && data) {
       const leadIds = [...new Set((data as any[]).map((e) => e.lead_id).filter(Boolean))];
-      let leadMap = new Map<string, string>();
       if (leadIds.length > 0) {
         const { data: leads } = await supabase.from('leads').select('id, full_name').in('id', leadIds);
-        leadMap = new Map(leads?.map((l: any) => [l.id, l.full_name]) || []);
+        leads?.forEach((l: any) => leadNames.current.set(l.id, l.full_name));
       }
       const enriched: EmailWithLead[] = (data as any[]).map((e) => ({
         ...e,
-        lead_name: leadMap.get(e.lead_id) || undefined,
+        lead_name: leadNames.current.get(e.lead_id) || undefined,
       }));
       setEmails(enriched);
     }
     setLoading(false);
   }, [user]);
+  const fetchEmails = useCallback(() => loadEmails(false), [loadEmails]);
+  const reloadQuietly = useCallback(() => loadEmails(true), [loadEmails]);
 
-  useEffect(() => {
-    fetchEmails();
-    const channel = supabase.channel('mailbox-emails')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'emails' }, () => fetchEmails())
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [fetchEmails]);
+  useEffect(() => { fetchEmails(); }, [fetchEmails]);
+
+  // Patch the emails that changed instead of reloading the newest 500 on every change.
+  const applyEmailChanges = useCallback((changes: RowChange<EmailWithLead>[]) => {
+    const withNames = changes.map((c) => (c.type === 'DELETE' || !c.new.lead_id ? c : { ...c, new: { ...c.new, lead_name: leadNames.current.get(c.new.lead_id) } }));
+    setEmails((prev) => applyRowChanges(prev, withNames, { sort: newestFirst, limit: MAILBOX_LIMIT }));
+    setSelectedEmail((prev) => (prev ? applyRowChange(prev, withNames) : prev));
+  }, []);
+  useRealtimeTable<EmailWithLead>({
+    table: 'emails', enabled: !!user, onResync: reloadQuietly,
+    onChanges: async (ch) => {
+      applyEmailChanges(ch);
+      // Realtime leaves out large values (email bodies) once a change is too big: read those rows.
+      const ids = incompleteIds(ch);
+      const missingLeads = [...new Set(ch.flatMap((c) => (c.type !== 'DELETE' && c.new.lead_id && !leadNames.current.has(c.new.lead_id) ? [c.new.lead_id] : [])))];
+      const [rows, leads] = await Promise.all([
+        ids.length ? supabase.from('emails').select('*').in('id', ids) : Promise.resolve({ data: [] as unknown[] }),
+        missingLeads.length ? supabase.from('leads').select('id, full_name').in('id', missingLeads) : Promise.resolve({ data: [] as unknown[] }),
+      ]);
+      (leads.data as { id: string; full_name: string }[] | null)?.forEach((l) => leadNames.current.set(l.id, l.full_name));
+      if (rows.data?.length) applyEmailChanges(asUpdates(rows.data as EmailWithLead[]));
+      if (missingLeads.length) {
+        // Show the lead names that were just read.
+        const name = (e: EmailWithLead) => (e.lead_id && !e.lead_name && leadNames.current.has(e.lead_id) ? { ...e, lead_name: leadNames.current.get(e.lead_id) } : e);
+        setEmails((prev) => prev.map(name));
+        setSelectedEmail((prev) => (prev ? name(prev) : prev));
+      }
+    },
+  });
+  // Safety net, because Realtime can drop events: a quiet reload while the tab is visible.
+  useVisibleInterval(reloadQuietly, user ? 120_000 : null);
 
   const markAsRead = async (email: EmailWithLead) => {
     if (email.direction === 'inbound' && !email.read_at) {
