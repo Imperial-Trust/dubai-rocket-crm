@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { requireUser } from "../_shared/auth.ts";
+import { checkLeadAccess, requireUser } from "../_shared/auth.ts";
+import { findBlockedAddresses, listUnsubscribeHeaders, NOREPLY_SENDER } from "../_shared/email-optout.ts";
 import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
 
 const corsHeaders = {
@@ -198,6 +199,10 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
+    // Only someone who can work this lead (or an internal job) may email it.
+    const leadDenied = await checkLeadAccess(auth, leadId, corsHeaders);
+    if (leadDenied) return leadDenied;
+
     // Fetch lead
     const { data: lead, error: leadError } = await supabase
       .from('leads')
@@ -222,6 +227,15 @@ const handler = async (req: Request): Promise<Response> => {
     if (lead.do_not_contact) {
       return new Response(
         JSON.stringify({ error: 'Lead has opted out of contact' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Never email an address that unsubscribed, bounced or complained.
+    const blocked = await findBlockedAddresses(supabase, [lead.email]);
+    if (blocked.size > 0) {
+      return new Response(
+        JSON.stringify({ error: 'Lead has unsubscribed from email', code: 'RECIPIENT_OPTED_OUT' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -261,14 +275,24 @@ const handler = async (req: Request): Promise<Response> => {
     // Generate and send email
     const emailContent = await generateEmailContent(lead, sequenceType, sequence.current_step);
 
-    const emailResponse = await resend.emails.send({
-      from: 'Dubai Properties <onboarding@resend.dev>', // Use verified domain in production
+    // The Resend SDK returns { data, error } and does not throw on API errors.
+    const { data: sendData, error: sendError } = await resend.emails.send({
+      from: 'Imperial Trust <noreply@imperialtrust.ae>',
       to: [lead.email],
       subject: emailContent.subject,
       html: emailContent.html,
+      headers: listUnsubscribeHeaders(NOREPLY_SENDER),
     });
 
-    console.log('Email sent:', emailResponse);
+    if (sendError || !sendData?.id) {
+      console.error('AI sequence email failed:', { leadId, sequenceId: sequence.id, error: sendError?.name ?? 'no_id' });
+      return new Response(
+        JSON.stringify({ error: 'Email could not be sent', details: sendError?.message ?? 'No message id returned' }),
+        { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    const emailResponse = { data: sendData };
+    console.log('AI sequence email sent:', { leadId, sequenceId: sequence.id, resendId: sendData.id });
 
     // Log interaction
     await supabase.from('ai_channel_interactions').insert({
@@ -337,7 +361,7 @@ const handler = async (req: Request): Promise<Response> => {
     );
 
   } catch (error: unknown) {
-    console.error('Error in ai-email-sequence function:', error);
+    console.error('Error in ai-email-sequence function:', error instanceof Error ? error.message : 'unknown error');
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return new Response(
       JSON.stringify({ error: 'Internal server error', details: errorMessage }),

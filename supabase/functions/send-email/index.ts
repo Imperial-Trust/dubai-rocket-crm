@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkLeadAccess } from "../_shared/auth.ts";
+import { findBlockedAddresses, findDoNotContactLeads, normalizeEmail } from "../_shared/email-optout.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -70,8 +71,7 @@ const getEmailTemplate = (templateType: string, data: Record<string, any>) => {
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h2 style="color: #1a1a2e;">👋 Welcome!</h2>
             <p>Your account has been created successfully.</p>
-            <p>Your temporary password is: <strong>${data.tempPassword}</strong></p>
-            <p>Please log in and change your password immediately.</p>
+            <p>Use the password-set link you received separately to choose your password.</p>
           </div>
         `,
       };
@@ -109,7 +109,7 @@ const handler = async (req: Request): Promise<Response> => {
     } = await supabaseClient.auth.getUser();
 
     if (authError || !user) {
-      console.error("Auth error:", authError);
+      console.error("Auth error:", authError?.message ?? "no user");
       return new Response(
         JSON.stringify({ error: "Unauthorized" }),
         {
@@ -120,7 +120,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const body: EmailRequest = await req.json();
-    console.log("Email request:", { to: body.to, subject: body.subject, templateType: body.templateType });
+    console.log("Email request:", { userId: user.id, leadId: body.leadId ?? null, templateType: body.templateType ?? null });
 
     let emailContent = {
       subject: body.subject,
@@ -156,9 +156,34 @@ const handler = async (req: Request): Promise<Response> => {
       ? `${senderName} <${senderEmail}>`
       : `${senderName} <noreply@imperialtrust.ae>`;
 
+    // Never email suppressed addresses (unsubscribe, bounce, complaint) or opted-out leads.
+    const requested = (Array.isArray(body.to) ? body.to : [body.to]).filter(
+      (addr): addr is string => typeof addr === "string" && addr.trim().length > 0,
+    );
+    if (requested.length === 0) {
+      return new Response(JSON.stringify({ error: "No recipient", code: "NO_RECIPIENT" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+    if (body.leadId && (await findDoNotContactLeads(supabaseAdmin, [body.leadId])).has(body.leadId)) {
+      return new Response(JSON.stringify({ error: "This lead has opted out of contact.", code: "RECIPIENT_OPTED_OUT" }), {
+        status: 422,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+    const blocked = await findBlockedAddresses(supabaseAdmin, requested);
+    const recipients = requested.filter((addr) => !blocked.has(normalizeEmail(addr)));
+    if (recipients.length === 0) {
+      return new Response(JSON.stringify({ error: "The recipient has unsubscribed or cannot receive email.", code: "RECIPIENT_OPTED_OUT" }), {
+        status: 422,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+
     const emailPayload: Record<string, any> = {
       from: fromAddress,
-      to: Array.isArray(body.to) ? body.to : [body.to],
+      to: recipients,
       subject: emailContent.subject || "No Subject",
       reply_to: senderEmail || undefined,
     };
@@ -182,12 +207,19 @@ const handler = async (req: Request): Promise<Response> => {
       };
     }
 
-    const emailResponse = await resend.emails.send(emailPayload as any);
-    console.log("Email sent successfully:", emailResponse);
+    // The Resend SDK returns { data, error } and does not throw on API errors.
+    const { data: sendData, error: sendError } = await resend.emails.send(emailPayload as any);
+    const sendFailed = Boolean(sendError) || !sendData?.id;
+    const sendErrorMessage = sendFailed ? (sendError?.message || "Email provider returned no message id") : null;
+    if (sendFailed) {
+      console.error("Email send failed:", { userId: user.id, leadId: body.leadId ?? null, error: sendError?.name ?? "no_id" });
+    } else {
+      console.log("Email sent:", { resendId: sendData!.id, leadId: body.leadId ?? null });
+    }
 
     // Always store email in the emails table
     {
-      const toAddress = Array.isArray(body.to) ? body.to[0] : body.to;
+      const toAddress = recipients[0];
       const fromStr = emailPayload.from as string;
       
       // Parse from address
@@ -195,7 +227,7 @@ const handler = async (req: Request): Promise<Response> => {
       const parsedFromAddress = fromMatch2 ? fromMatch2[1] : fromStr;
       const parsedFromName = fromStr.replace(/<.+>/, '').trim();
 
-      const resendId = (emailResponse as any)?.data?.id || (emailResponse as any)?.id || null;
+      const resendId = sendData?.id ?? null;
       const threadId = body.threadId || resendId;
       const attachmentMeta = Array.isArray(body.attachments)
         ? body.attachments
@@ -217,7 +249,8 @@ const handler = async (req: Request): Promise<Response> => {
         body_html: emailContent.html || null,
         body_text: emailContent.text || null,
         direction: "outbound",
-        status: "sent",
+        status: sendFailed ? "failed" : "sent",
+        error_message: sendErrorMessage,
         resend_message_id: resendId,
         in_reply_to: body.inReplyTo || null,
         thread_id: threadId,
@@ -226,7 +259,7 @@ const handler = async (req: Request): Promise<Response> => {
       });
 
       // Log activity if lead is associated
-      if (body.leadId) {
+      if (body.leadId && !sendFailed) {
         await supabaseAdmin.from("activities").insert({
           lead_id: body.leadId,
           type: "email",
@@ -238,12 +271,23 @@ const handler = async (req: Request): Promise<Response> => {
       }
     }
 
-    return new Response(JSON.stringify({ success: true, data: emailResponse }), {
+    if (sendFailed) {
+      return new Response(JSON.stringify({ error: sendErrorMessage, code: "SEND_FAILED" }), {
+        status: 502,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+
+    return new Response(JSON.stringify({
+      success: true,
+      data: { id: sendData!.id },
+      skipped_recipients: requested.length - recipients.length,
+    }), {
       status: 200,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     });
   } catch (error: any) {
-    console.error("Error sending email:", error);
+    console.error("Error sending email:", error?.message ?? "unknown error");
     return new Response(
       JSON.stringify({ error: error.message }),
       {

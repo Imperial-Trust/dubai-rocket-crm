@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isResendRequest } from "../_shared/guards.ts";
+import { addSuppression, isUnsubscribeRequest } from "../_shared/email-optout.ts";
+import { appUrl as configuredAppUrl } from "../_shared/leads-routing.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -24,10 +26,9 @@ serve(async (req: Request) => {
       return new Response("Unauthorized", { status: 401, headers: corsHeaders });
     }
     const body = JSON.parse(rawBody);
-    console.log("Inbound email received:", JSON.stringify(body).substring(0, 500));
-
     const payload = body.data || body;
     const { from, to, subject, html, text, message_id, in_reply_to, email_id, attachments: webhookAttachments } = payload;
+    console.log("Inbound email received:", { emailId: email_id ?? null });
 
     // Fetch email content and enrich attachment metadata from Resend APIs
     let emailHtml = html || null;
@@ -79,7 +80,8 @@ serve(async (req: Request) => {
             await res.text();
             continue;
           } else {
-            console.error("Failed to fetch email content:", res.status, await res.text());
+            await res.text();
+            console.error("Failed to fetch email content:", res.status);
           }
         } catch (fetchErr) {
           console.error("Error fetching email content:", fetchErr);
@@ -123,7 +125,8 @@ serve(async (req: Request) => {
 
           console.log(`Resolved attachment download URLs: ${attachmentDownloadUrlsById.size}`);
         } else {
-          console.error("Failed to list received attachments:", listRes.status, await listRes.text());
+          await listRes.text();
+          console.error("Failed to list received attachments:", listRes.status);
         }
       } catch (listErr) {
         console.error("Error listing received attachments:", listErr);
@@ -134,7 +137,7 @@ serve(async (req: Request) => {
     const attachmentMeta: { name: string; url: string; size: number; content_type: string }[] = [];
     if (fetchedAttachments && fetchedAttachments.length > 0) {
       console.log(`Processing ${fetchedAttachments.length} attachment(s)...`);
-      for (const att of fetchedAttachments) {
+      for (const [attIndex, att] of fetchedAttachments.entries()) {
         try {
           const fileName = String(att.filename || att.name || "attachment");
           const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -169,13 +172,14 @@ serve(async (req: Request) => {
               if (dlRes.ok) {
                 fileData = new Uint8Array(await dlRes.arrayBuffer());
               } else {
-                console.error(`Failed to download attachment ${fileName}:`, dlRes.status, await dlRes.text());
+                await dlRes.text();
+                console.error(`Failed to download attachment #${attIndex}:`, dlRes.status);
               }
             }
           }
 
           if (!fileData) {
-            console.warn(`No downloadable content for attachment: ${fileName}`);
+            console.warn(`No downloadable content for attachment #${attIndex}`);
             continue;
           }
 
@@ -199,7 +203,7 @@ serve(async (req: Request) => {
             size: fileData.length,
             content_type: contentType,
           });
-          console.log(`Uploaded attachment: ${fileName} (${fileData.length} bytes)`);
+          console.log(`Uploaded attachment #${attIndex} (${fileData.length} bytes)`);
         } catch (attErr) {
           console.error("Error processing attachment:", attErr);
         }
@@ -227,7 +231,7 @@ serve(async (req: Request) => {
     const teamMember = isTeamMember ? senderProfile[0] : null;
 
     if (isTeamMember) {
-      console.log(`Hybrid routing: email from team member ${teamMember!.full_name}`);
+      console.log(`Hybrid routing: email from team member ${teamMember!.id}`);
     }
 
     const leadLookupEmail = isTeamMember ? cleanTo : cleanFrom;
@@ -238,7 +242,15 @@ serve(async (req: Request) => {
       .limit(1);
 
     const lead = leads && leads.length > 0 ? leads[0] : null;
-    if (!lead) console.log("No lead found for:", leadLookupEmail);
+    if (!lead) console.log("No lead found for inbound email", { emailId: email_id ?? null });
+
+    // A reply whose subject or first line is UNSUBSCRIBE / STOP / إلغاء الاشتراك is an opt-out:
+    // the sender goes on the suppression list and is skipped by every outbound path.
+    const isOptOut = !isTeamMember && isUnsubscribeRequest(subject, emailText);
+    if (isOptOut) {
+      const stored = await addSuppression(supabaseAdmin, cleanFrom, "unsubscribe", "receive-email");
+      console.log("Unsubscribe request received", { leadId: lead?.id ?? null, stored });
+    }
 
     // Thread lookup
     let threadId: string | null = null;
@@ -287,7 +299,9 @@ serve(async (req: Request) => {
     if (lead) {
       const activityTitle = isTeamMember
         ? `Email sent (via Outlook): ${subject || "(No Subject)"}`
-        : `Email received: ${subject || "(No Subject)"}`;
+        : isOptOut
+          ? "Unsubscribed from email (replied with an opt-out)"
+          : `Email received: ${subject || "(No Subject)"}`;
 
       await supabaseAdmin.from("activities").insert({
         lead_id: lead.id,
@@ -303,7 +317,7 @@ serve(async (req: Request) => {
     console.log(`Email stored as ${direction}`, lead ? `for lead: ${lead.id}` : "unlinked", `attachments: ${attachmentMeta.length}`);
 
     // Build deep link URL for Telegram
-    const appUrl = "https://dubai-rocket-crm.lovable.app";
+    const appUrl = configuredAppUrl();
     const mailboxLink = `${appUrl}/mailbox`;
     const leadLink = lead ? `${appUrl}/leads/${lead.id}` : null;
 
@@ -332,7 +346,7 @@ serve(async (req: Request) => {
               .single();
             const cid = profile?.telegram_chat_id?.trim();
             if (cid && /^-?\d+$/.test(cid)) chatIds.add(cid);
-            else if (cid) console.warn(`Skipping non-numeric telegram_chat_id for assigned user: "${cid}"`);
+            else if (cid) console.warn("Skipping non-numeric telegram_chat_id for assigned user");
           }
 
           const { data: adminRoles } = await supabaseAdmin
@@ -351,7 +365,7 @@ serve(async (req: Request) => {
               adminProfiles?.forEach((profile) => {
                 const cid = profile.telegram_chat_id?.trim();
                 if (cid && /^-?\d+$/.test(cid)) chatIds.add(cid);
-                else if (cid) console.warn(`Skipping non-numeric telegram_chat_id for admin: "${cid}"`);
+                else if (cid) console.warn("Skipping non-numeric telegram_chat_id for an admin");
               });
             }
           }
@@ -405,7 +419,7 @@ serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error: any) {
-    console.error("Error processing inbound email:", error);
+    console.error("Error processing inbound email:", error?.message ?? "unknown error");
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

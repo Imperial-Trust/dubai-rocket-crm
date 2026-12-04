@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifySvixSignature } from "../_shared/webhook-signatures.ts";
+import { addSuppression } from "../_shared/email-optout.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -38,9 +39,25 @@ serve(async (req: Request) => {
     );
 
     const body = JSON.parse(rawBody);
-    console.log("Resend webhook received:", JSON.stringify(body).substring(0, 500));
-
     const { type, data } = body;
+    console.log("Resend webhook received:", { type, emailId: data?.email_id ?? null });
+
+    // Hard bounces and spam complaints put the recipient on the suppression list, whether
+    // or not we stored the original email. Resend sends email.bounced for permanent
+    // failures; a bounce explicitly marked transient/soft is not suppressed.
+    if (type === "email.bounced" || type === "email.complained") {
+      const bounceType = String(data?.bounce?.type ?? data?.bounce_type ?? "").toLowerCase();
+      const isSoftBounce = type === "email.bounced" && /transient|soft|temporary/.test(bounceType);
+      if (!isSoftBounce) {
+        const recipients: unknown[] = Array.isArray(data?.to) ? data.to : data?.to ? [data.to] : [];
+        const reason = type === "email.bounced" ? "bounce" : "complaint";
+        let stored = 0;
+        for (const recipient of recipients) {
+          if (await addSuppression(supabaseAdmin, recipient, reason, "resend-webhook")) stored++;
+        }
+        console.log(`Suppression from ${type}:`, { emailId: data?.email_id ?? null, stored });
+      }
+    }
 
     // Map Resend event types to our event types
     const eventTypeMap: Record<string, string> = {
@@ -135,7 +152,7 @@ serve(async (req: Request) => {
       headers: { "Content-Type": "application/json", ...corsHeaders },
     });
   } catch (error: any) {
-    console.error("Webhook error:", error);
+    console.error("Webhook error:", error?.message ?? "unknown error");
     return new Response(JSON.stringify({ error: error.message }), {
       status: 500,
       headers: { "Content-Type": "application/json", ...corsHeaders },
