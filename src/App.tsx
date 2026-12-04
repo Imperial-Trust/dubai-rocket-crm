@@ -23,6 +23,9 @@ const AICallingContact = lazy(() => import("./pages/AICallingContact"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Help = lazy(() => import("./pages/Help"));
 const Reports = lazy(() => import("./pages/Reports"));
+const Templates = lazy(() => import("./pages/settings/Templates"));
+const Company = lazy(() => import("./pages/settings/Company"));
+const Notifications = lazy(() => import("./pages/settings/Notifications"));
 const WhatsAppBulk = lazy(() => import("./pages/WhatsAppBulk"));
 
 /** Keeps old bookmarks working: /ai-calling/x/contact/y becomes /campaigns/calls/x/contact/y. */
@@ -65,13 +68,16 @@ const App = () => (
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="/properties" element={<Navigate to="/leads" replace />} />
             <Route path="/brochures" element={<Navigate to="/leads" replace />} />
-            <Route path="/messages" element={<Navigate to="/leads" replace />} />
+            <Route path="/messages" element={<Navigate to="/settings/templates" replace />} />
             <Route path="/integrations" element={<Navigate to="/settings/integrations" replace />} />
             <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="/settings/team" element={<ProtectedRoute roles={["admin"]}><AdminUsers /></ProtectedRoute>} />
             <Route path="/settings/integrations" element={<ProtectedRoute roles={["admin"]}><Integrations /></ProtectedRoute>} />
             <Route path="/settings/help" element={<ProtectedRoute><Help /></ProtectedRoute>} />
+            <Route path="/settings/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
+            <Route path="/settings/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
+            <Route path="/settings/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
             <Route path="/admin/users" element={<Navigate to="/settings/team" replace />} />
             <Route path="/ai" element={<Navigate to="/campaigns/calls" replace />} />
             <Route path="/mailbox" element={<ProtectedRoute><Mailbox /></ProtectedRoute>} />

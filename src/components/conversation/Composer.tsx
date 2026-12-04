@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { Loader2, Mail, MessageCircle, Send, StickyNote } from "lucide-react";
+import { FileText, Loader2, Mail, MessageCircle, Send, StickyNote } from "lucide-react";
+import { Link } from "react-router-dom";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { renderTemplate, useCompanySetting, useTemplates } from "@/hooks/useCrmTables";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,6 +45,19 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
   const [mode, setMode] = useState<Mode>(canMessage && !doNotContact ? "whatsapp" : "note");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
+  const templates = useTemplates();
+  const company = useCompanySetting<{ name?: string }>("company");
+  const usable = (templates.data ?? []).filter((x) => (mode === "whatsapp" ? x.channel === "whatsapp" || x.channel === "snippet" : x.channel === "snippet"));
+  const insertTemplate = (body: string) => {
+    const filled = renderTemplate(body, {
+      first_name: leadName.split(/\s+/)[0],
+      full_name: leadName,
+      agent_name: (user?.user_metadata?.full_name as string | undefined) ?? undefined,
+      company: company.data?.name,
+    });
+    setText((cur) => (cur.trim() ? `${cur}\n${filled}` : filled));
+  };
 
   useEffect(() => setText(""), [leadId]);
 
@@ -158,6 +174,11 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key === "/" && !text) {
+                e.preventDefault();
+                setTplOpen(true);
+                return;
+              }
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 void submit();
@@ -168,6 +189,30 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
             className="min-h-[44px] flex-1 resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
             disabled={mode === "whatsapp" && status.isLoading}
           />
+          <DropdownMenu open={tplOpen} onOpenChange={setTplOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label={t("tpl.insert")}>
+                <FileText className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-80 w-72 overflow-y-auto">
+              <DropdownMenuLabel>{t("tpl.insert")}</DropdownMenuLabel>
+              {usable.length === 0 ? (
+                <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("tpl.none")}</p>
+              ) : (
+                usable.map((x) => (
+                  <DropdownMenuItem key={x.id} onClick={() => insertTemplate(x.body)} className="flex flex-col items-start gap-0.5">
+                    <span className="font-medium">{x.name}</span>
+                    <span dir="auto" className="line-clamp-1 text-xs text-muted-foreground">{x.body}</span>
+                  </DropdownMenuItem>
+                ))
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to="/settings/templates">{t("tpl.manage")}</Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button type="submit" disabled={!text.trim() || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
             {mode === "note" ? t("composer.saveNote") : t("composer.send")}

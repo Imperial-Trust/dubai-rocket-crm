@@ -8,8 +8,8 @@ export const features = {
   deals: false,
   /** Needs `properties`, `projects` and `brochures` tables and a storage bucket. */
   listings: false,
-  /** Needs a `templates` table (replaces the old Quick Messages page). */
-  templates: false,
+  /** Message templates (Settings › Templates and the reply box). */
+  templates: true,
   /** Reports on real data. */
   reports: true,
 } as const;

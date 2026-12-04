@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Bot, HelpCircle, Link as LinkIcon, Mail, MessageCircle, Phone, Shield, User, Users } from "lucide-react";
+import { Bell, Building2, FileText, HelpCircle, Link as LinkIcon, Mail, MessageCircle, Phone, User, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/i18n";
@@ -40,8 +40,11 @@ export function SettingsTabs() {
   const { isAdmin } = useAuth();
   const items = [
     { to: "/settings", label: t("settings.general"), icon: User, end: true },
+    { to: "/settings/notifications", label: t("settings.notifications"), icon: Bell },
+    { to: "/settings/templates", label: t("settings.templates"), icon: FileText },
     ...(isAdmin
       ? [
+          { to: "/settings/company", label: t("settings.company"), icon: Building2 },
           { to: "/settings/team", label: t("settings.team"), icon: Users },
           { to: "/settings/integrations", label: t("settings.integrations"), icon: LinkIcon },
         ]
@@ -63,4 +66,3 @@ export function SettingsTabs() {
   );
 }
 
-export const settingsIcons = { Bot, Shield };
