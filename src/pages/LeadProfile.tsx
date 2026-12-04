@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRightLeft, Bot, CalendarClock, Check, ChevronDown, Mail, MessageCircle, MoreHorizontal, Pencil, Phone, StickyNote, UserX } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Bot, Handshake, CalendarClock, Check, ChevronDown, Mail, MessageCircle, MoreHorizontal, Pencil, Phone, StickyNote, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -14,6 +14,8 @@ import { AIEngagementPanel } from '@/components/leads/AIEngagementPanel';
 import { AIVoiceCallDialog } from '@/components/leads/AIVoiceCallDialog';
 import { AICallStatusPanel } from '@/components/leads/AICallStatusPanel';
 import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
+import { DealDialog } from '@/components/deals/DealDialog';
+import { useDeals, type Deal } from '@/hooks/useCrmTables';
 import { ConversationThread } from '@/components/conversation/ConversationThread';
 import { LeadConversationPanel } from '@/components/conversation/LeadConversationPanel';
 import { StatusPill } from '@/components/crm/StatusPill';
@@ -107,6 +109,9 @@ const LeadProfile = () => {
   const { t, formatDate, formatRelative, formatAED } = useI18n();
   const isMobile = useIsMobile();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [dealOpen, setDealOpen] = useState(false);
+  const [dealEditing, setDealEditing] = useState<Deal | null>(null);
+  const leadDeals = useDeals(id);
   const conversation = useLeadConversation(id);
 
   // Transform DB activities to the format expected by LeadTimeline
@@ -594,6 +599,30 @@ const LeadProfile = () => {
           </ul>
         )}
       </section>
+      <section className="p-5" aria-labelledby="deals-h">
+        <div className="mb-2.5 flex items-center">
+          <h2 id="deals-h" className="text-sm font-semibold">{t('deals.forLead')}</h2>
+          <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setDealOpen(true)}>
+            {t('deals.createForLead')}
+          </Button>
+        </div>
+        {(leadDeals.data ?? []).length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('deals.noneForLead')}</p>
+        ) : (
+          <ul className="space-y-2">
+            {leadDeals.data!.map((d) => (
+              <li key={d.id}>
+                <button type="button" onClick={() => setDealEditing(d)} className="w-full rounded-lg bg-secondary px-3 py-2 text-start text-sm hover:bg-accent">
+                  <span className="block font-medium">{d.title}</span>
+                  <span className="num text-xs text-muted-foreground">
+                    {t(`deals.stage.${d.stage}`)} · {formatAED(d.value_aed)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className="p-5" aria-label={t('profile.ai')}>
         <AIEngagementPanel lead={lead} />
       </section>
@@ -659,6 +688,10 @@ const LeadProfile = () => {
         <DropdownMenuItem onClick={() => setNoteDialogOpen(true)}>
           <StickyNote className="me-2 h-4 w-4" aria-hidden="true" />
           {t('profile.addNote')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setDealOpen(true)}>
+          <Handshake className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.createDeal')}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setTransferDialogOpen(true)}>
           <ArrowRightLeft className="me-2 h-4 w-4" aria-hidden="true" />
@@ -823,6 +856,8 @@ const LeadProfile = () => {
         onCallComplete={handleCallComplete}
       />
       <ComposeEmailDialog open={composeEmailOpen} onOpenChange={setComposeEmailOpen} lead={lead} replyTo={emailReplyTo} forwardBody={emailForwardBody} />
+      <DealDialog open={dealOpen} onOpenChange={setDealOpen} lead={lead} />
+      <DealDialog open={!!dealEditing} onOpenChange={(o) => !o && setDealEditing(null)} deal={dealEditing} />
       <WhatsAppComposeDialog open={waOpen} onOpenChange={setWaOpen} lead={lead} onSent={() => void conversation.refetch()} />
     </AppLayout>
   );

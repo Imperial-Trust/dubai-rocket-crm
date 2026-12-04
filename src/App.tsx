@@ -23,6 +23,7 @@ const AICallingContact = lazy(() => import("./pages/AICallingContact"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Help = lazy(() => import("./pages/Help"));
 const Reports = lazy(() => import("./pages/Reports"));
+const Deals = lazy(() => import("./pages/Deals"));
 const Templates = lazy(() => import("./pages/settings/Templates"));
 const Company = lazy(() => import("./pages/settings/Company"));
 const Notifications = lazy(() => import("./pages/settings/Notifications"));
@@ -63,7 +64,7 @@ const App = () => (
             <Route path="/inbox" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />
             <Route path="/leads" element={<ProtectedRoute><Leads /></ProtectedRoute>} />
             <Route path="/leads/:id" element={<ProtectedRoute><LeadProfile /></ProtectedRoute>} />
-            <Route path="/deals" element={<Navigate to="/leads" replace />} />
+            <Route path="/deals" element={<ProtectedRoute><Deals /></ProtectedRoute>} />
             <Route path="/users" element={<Navigate to="/settings/team" replace />} />
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="/properties" element={<Navigate to="/leads" replace />} />

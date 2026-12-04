@@ -25,10 +25,10 @@ export function usePrivileged() {
   return isAdmin || isManager;
 }
 
-function useTable<T>(key: string, load: () => PromiseLike<{ data: T[] | null; error: unknown }>, enabled = true) {
+function useTable<T>(key: string, load: () => PromiseLike<{ data: T[] | null; error: unknown }>, enabled = true, extra: unknown = null) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: [key, user?.id],
+    queryKey: [key, user?.id, extra],
     enabled: !!user && enabled,
     queryFn: async () => {
       const { data, error } = await load();
@@ -74,12 +74,12 @@ function useWrite<TInsert extends object>(table: keyof Tables, keys: string[]) {
 }
 
 export const useDeals = (leadId?: string) =>
-  useTable<Deal>(leadId ? `deals-lead-${leadId}` : "deals", () => {
+  useTable<Deal>("deals", () => {
     let q = supabase.from("deals").select("*").order("updated_at", { ascending: false }).limit(1000);
     if (leadId) q = q.eq("lead_id", leadId);
     return q;
-  });
-export const useDealWrites = () => useWrite<DealInsert>("deals", ["deals", "deals-lead"]);
+  }, true, leadId ?? null);
+export const useDealWrites = () => useWrite<DealInsert>("deals", ["deals"]);
 
 export const useProperties = () => useTable<Property>("properties", () => supabase.from("properties").select("*").order("updated_at", { ascending: false }).limit(1000));
 export const usePropertyWrites = () => useWrite<PropertyInsert>("properties", ["properties"]);

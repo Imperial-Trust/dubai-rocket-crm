@@ -4,8 +4,8 @@
  * screen can be switched back on in one place once its data is real.
  */
 export const features = {
-  /** Needs a `deals` table with row-level security. */
-  deals: false,
+  /** Deals board and table (deals table). */
+  deals: true,
   /** Needs `properties`, `projects` and `brochures` tables and a storage bucket. */
   listings: false,
   /** Message templates (Settings › Templates and the reply box). */
