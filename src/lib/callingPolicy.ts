@@ -90,10 +90,10 @@ export function validatePolicy(p: {
   if (!isTime(s) || !isTime(en)) e.push("callWindowFormat");
   else if (en <= s) e.push("callWindowOrder");
   if (!p.allowed_weekdays.length) e.push("noWeekdays");
-  if (p.max_attempts_per_day != null && p.max_attempts_per_day < 1) e.push("perDay");
-  if (p.max_attempts_per_week != null && p.max_attempts_per_week < 1) e.push("perWeek");
+  if (p.max_attempts_per_day != null && (p.max_attempts_per_day < 1 || p.max_attempts_per_day > 50)) e.push("perDay");
+  if (p.max_attempts_per_week != null && (p.max_attempts_per_week < 1 || p.max_attempts_per_week > 50)) e.push("perWeek");
   if (p.max_attempts_per_day != null && p.max_attempts_per_week != null && p.max_attempts_per_week < p.max_attempts_per_day) e.push("weekBelowDay");
-  if (!Number.isInteger(p.recording_retention_days) || p.recording_retention_days < 1) e.push("retention");
+  if (!Number.isInteger(p.recording_retention_days) || p.recording_retention_days < 0 || p.recording_retention_days > 365) e.push("retention");
   if (p.blocked_periods.some((b) => !isTime(b.start) || !isTime(b.end) || b.end <= b.start)) e.push("blockedPeriod");
   if (p.blocked_periods.some((b) => (b.country_codes ?? []).some((c) => !/^\d{1,4}$/.test(c)))) e.push("countryCode");
   if (Object.keys(p.time_zone_overrides).some((c) => !/^\d{1,4}$/.test(c))) e.push("countryCode");

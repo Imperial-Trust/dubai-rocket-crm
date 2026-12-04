@@ -25,4 +25,4 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - Every new table needs row-level security policies in the same migration.
 - Never commit secrets. Backend secrets live in the edge function secrets, not in the repo.
 - Sanitize any user-authored HTML with `sanitizeHtml` (`src/lib/sanitizeHtml.ts`) before rendering it.
-- `src/data/mockData.ts` is placeholder data. Do not add new uses of it.
+- Never show placeholder or invented data to users: screens read real Supabase data or show an empty state.
