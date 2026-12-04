@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isMetaRequest } from "../_shared/guards.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -225,9 +226,9 @@ const handler = async (req: Request): Promise<Response> => {
     const token = url.searchParams.get('hub.verify_token');
     const challenge = url.searchParams.get('hub.challenge');
 
-    const VERIFY_TOKEN = Deno.env.get('WHATSAPP_VERIFY_TOKEN') || 'lovable_crm_verify';
+    const VERIFY_TOKEN = Deno.env.get('WHATSAPP_VERIFY_TOKEN');
 
-    if (mode === 'subscribe' && token === VERIFY_TOKEN) {
+    if (VERIFY_TOKEN && mode === 'subscribe' && token === VERIFY_TOKEN) {
       console.log('Webhook verified');
       return new Response(challenge, { status: 200, headers: corsHeaders });
     }
@@ -239,8 +240,13 @@ const handler = async (req: Request): Promise<Response> => {
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-    const body = await req.json();
-    console.log('WhatsApp webhook received:', JSON.stringify(body));
+    // Only Meta may post here: the body must be signed with the Meta app secret.
+    const rawBody = await req.text();
+    if (!(await isMetaRequest(req, rawBody, ['WHATSAPP_APP_SECRET', 'META_APP_SECRET']))) {
+      return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+    }
+    const body = JSON.parse(rawBody);
+    console.log('WhatsApp webhook received');
 
     // Handle incoming messages
     const entry = body.entry?.[0];

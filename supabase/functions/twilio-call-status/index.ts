@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isElevenLabsRequest, isTwilioRequest } from "../_shared/guards.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -74,7 +75,6 @@ serve(async (req) => {
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
-    const ELEVENLABS_WEBHOOK_SECRET = Deno.env.get('ELEVENLABS_WEBHOOK_SECRET');
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // Detect payload format: ElevenLabs sends JSON, Twilio sends form data
@@ -89,7 +89,11 @@ serve(async (req) => {
 
     if (contentType.includes('application/json')) {
       // ElevenLabs post-call webhook (JSON)
-      const jsonBody = await req.json();
+      const rawBody = await req.text();
+      if (!(await isElevenLabsRequest(req, rawBody))) {
+        return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+      }
+      const jsonBody = JSON.parse(rawBody);
       console.log('ElevenLabs post-call webhook received:', JSON.stringify(jsonBody).substring(0, 500));
       
       // ElevenLabs wraps payload in a "data" field: { type, event_timestamp, data: { ... } }
@@ -116,7 +120,10 @@ serve(async (req) => {
       }
     } else {
       // Twilio sends form data
-      const formData = await req.formData();
+      const formData = new URLSearchParams(await req.text());
+      if (!(await isTwilioRequest(req, 'twilio-call-status', formData))) {
+        return new Response('Unauthorized', { status: 401, headers: corsHeaders });
+      }
       callSid = formData.get('CallSid') as string;
       callStatus = formData.get('CallStatus') as string;
       callDuration = formData.get('CallDuration') as string;

@@ -31,6 +31,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { ChangePasswordDialog } from '@/components/auth/ChangePasswordDialog';
 import { VoiceSettings } from '@/components/settings/VoiceSettings';
 import { supabase } from '@/integrations/supabase/client';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 interface ProfileData {
   full_name: string;
@@ -688,7 +689,7 @@ const Settings = () => {
                     <div className="rounded-lg border p-4 bg-muted/30">
                       <div
                         className="text-sm"
-                        dangerouslySetInnerHTML={{ __html: profile.email_signature }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(profile.email_signature) }}
                       />
                     </div>
                   </div>

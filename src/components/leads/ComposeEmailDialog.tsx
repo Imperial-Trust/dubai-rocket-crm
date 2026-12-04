@@ -32,6 +32,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 interface ComposeEmailDialogProps {
   open: boolean;
@@ -357,7 +358,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
               <p className="mb-1 font-medium">Signature:</p>
               <div
                 className="prose prose-xs max-w-none"
-                dangerouslySetInnerHTML={{ __html: emailSignature }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(emailSignature) }}
               />
             </div>
           )}

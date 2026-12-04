@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { requireUser } from "../_shared/auth.ts";
+import { isMetaRequest } from "../_shared/guards.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -96,6 +98,9 @@ serve(async (req: Request) => {
 
   // TEST ENDPOINT: POST ?test=true
   if (req.method === "POST" && url.searchParams.get("test") === "true") {
+    // Creates a real lead, so only a signed-in CRM user may use it.
+    const auth = await requireUser(req, corsHeaders);
+    if (!auth.ok) return auth.response;
     try {
       const body = await req.json();
       console.log("[receive-meta-lead] Test lead:", JSON.stringify(body));
@@ -166,9 +171,10 @@ serve(async (req: Request) => {
     const token = url.searchParams.get("hub.verify_token");
     const challenge = url.searchParams.get("hub.challenge");
 
-    console.log("[receive-meta-lead] Verification:", { mode, token });
+    const verifyToken = Deno.env.get("META_VERIFY_TOKEN");
+    console.log("[receive-meta-lead] Verification:", { mode });
 
-    if (mode === "subscribe" && token === "imperial_crm_meta_webhook_2024") {
+    if (verifyToken && mode === "subscribe" && token === verifyToken) {
       console.log("[receive-meta-lead] Verified!");
       return new Response(challenge || "", { status: 200, headers: corsHeaders });
     }
@@ -179,6 +185,10 @@ serve(async (req: Request) => {
   if (req.method === "POST") {
     try {
       const body = await req.text();
+      // Only Meta may post here: the body must be signed with the Meta app secret.
+      if (!(await isMetaRequest(req, body, ["META_APP_SECRET"]))) {
+        return new Response("Unauthorized", { status: 401, headers: corsHeaders });
+      }
       console.log("[receive-meta-lead] Webhook body:", body);
 
       const payload = JSON.parse(body);
