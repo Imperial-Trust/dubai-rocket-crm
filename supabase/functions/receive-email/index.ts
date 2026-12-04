@@ -2,7 +2,10 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isResendRequest } from "../_shared/guards.ts";
 import { addSuppression, isUnsubscribeRequest } from "../_shared/email-optout.ts";
-import { appUrl as configuredAppUrl } from "../_shared/leads-routing.ts";
+import { appUrl as configuredAppUrl, nextRoundRobinAgent } from "../_shared/leads-routing.ts";
+import { sendNewLeadTelegram } from "../_shared/lead-notify.ts";
+import { htmlToText, parsePortalLeadEmail } from "../_shared/portals/email-parse.ts";
+import { ingestPortalLead } from "../_shared/portals/ingest.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -231,19 +234,57 @@ serve(async (req: Request) => {
       console.log(`Hybrid routing: email from team member ${teamMember!.id}`);
     }
 
+    // Property portal lead notifications (Property Finder, Bayut, dubizzle): the enquiry
+    // creates or updates its lead (assigned, alerted and logged by ingestPortalLead). The
+    // email itself is still stored below, linked to that lead and already marked read, so it
+    // doesn't also wait in Inbox > Replies. If storing the lead fails, this request fails and
+    // Resend retries it; the enquiry is never duplicated (portal_lead_events).
+    let portalLeadId: string | null = null;
+    if (!isTeamMember) {
+      const parsed = await parsePortalLeadEmail({
+        from: cleanFrom,
+        subject: subject ?? null,
+        text: emailText,
+        html: emailHtml,
+        messageId: message_id ?? null,
+        emailId: email_id ?? null,
+      });
+      if (parsed?.kind === "lead") {
+        const outcome = await ingestPortalLead(supabaseAdmin, {
+          lead: parsed.lead,
+          via: "email",
+          rawPayload: {
+            from: cleanFrom,
+            subject: subject ?? null,
+            text: (emailText || (emailHtml ? htmlToText(emailHtml) : "")).slice(0, 20000),
+          },
+        }, {
+          assign: (client) => nextRoundRobinAgent(client, "receive-email"),
+          notify: (client, alert) => sendNewLeadTelegram(client, alert, "receive-email"),
+        });
+        portalLeadId = outcome.leadId;
+        console.log("Portal lead email", { portal: parsed.lead.portal, outcome: outcome.status, leadId: outcome.leadId });
+      } else if (parsed) {
+        console.log("Portal email that is not a lead", { reason: parsed.reason });
+      }
+    }
+    const isPortalLead = !!portalLeadId;
+
     const leadLookupEmail = isTeamMember ? cleanTo : cleanFrom;
-    const { data: leads } = await supabaseAdmin
-      .from("leads")
-      .select("id, full_name")
-      .eq("email", leadLookupEmail)
-      .limit(1);
+    const { data: leads } = portalLeadId
+      ? await supabaseAdmin.from("leads").select("id, full_name").eq("id", portalLeadId).limit(1)
+      : await supabaseAdmin
+        .from("leads")
+        .select("id, full_name")
+        .eq("email", leadLookupEmail)
+        .limit(1);
 
     const lead = leads && leads.length > 0 ? leads[0] : null;
     if (!lead) console.log("No lead found for inbound email", { emailId: email_id ?? null });
 
     // A reply whose subject or first line is UNSUBSCRIBE / STOP / إلغاء الاشتراك is an opt-out:
     // the sender goes on the suppression list and is skipped by every outbound path.
-    const isOptOut = !isTeamMember && isUnsubscribeRequest(subject, emailText);
+    const isOptOut = !isTeamMember && !isPortalLead && isUnsubscribeRequest(subject, emailText);
     if (isOptOut) {
       const stored = await addSuppression(supabaseAdmin, cleanFrom, "unsubscribe", "receive-email");
       console.log("Unsubscribe request received", { leadId: lead?.id ?? null, stored });
@@ -264,7 +305,8 @@ serve(async (req: Request) => {
 
     const direction = "inbound";
     const status = "received";
-    const fromName = isTeamMember ? teamMember!.full_name : (lead?.full_name || fromAddress);
+    // A portal notification comes from the portal, not from the lead it is about.
+    const fromName = isTeamMember ? teamMember!.full_name : isPortalLead ? fromAddress : (lead?.full_name || fromAddress);
     const toName = isTeamMember ? (lead?.full_name || toAddress) : (teamMember?.full_name || toAddress);
 
     const { data: insertedEmail, error: insertError } = await supabaseAdmin.from("emails").insert({
@@ -283,6 +325,7 @@ serve(async (req: Request) => {
       in_reply_to: in_reply_to || null,
       thread_id: threadId,
       attachments: attachmentMeta.length > 0 ? attachmentMeta : null,
+      ...(isPortalLead ? { read_at: new Date().toISOString() } : {}),
     }).select("id").single();
 
     if (insertError) {
@@ -292,8 +335,8 @@ serve(async (req: Request) => {
 
     const insertedEmailId = insertedEmail?.id;
 
-    // Log activity
-    if (lead) {
+    // Log activity (a portal lead's enquiry activity was logged by ingestPortalLead)
+    if (lead && !isPortalLead) {
       const activityTitle = isTeamMember
         ? `Email sent (via Outlook): ${subject || "(No Subject)"}`
         : isOptOut
@@ -318,8 +361,8 @@ serve(async (req: Request) => {
     const mailboxLink = `${appUrl}/mailbox`;
     const leadLink = lead ? `${appUrl}/leads/${lead.id}` : null;
 
-    // Telegram notifications for non-team-member emails
-    if (!isTeamMember) {
+    // Telegram notifications for non-team-member emails (portal leads were alerted by ingestPortalLead)
+    if (!isTeamMember && !isPortalLead) {
       const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
       if (telegramBotToken) {
         try {

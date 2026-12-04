@@ -8,6 +8,7 @@ import {
   verifySvixSignature,
   verifyTwilioFormSignature,
 } from "./webhook-signatures.ts";
+import { type Portal, type PortalAuthResult, portalSecretName, verifyPortalRequest } from "./portal-auth.ts";
 
 /** The URL Twilio was given for this function, including any query string. */
 export function functionPublicUrl(req: Request, name: string): string {
@@ -56,6 +57,21 @@ export function isResendRequest(req: Request, rawBody: string, secretNames: stri
     },
     rawBody,
   );
+}
+
+/**
+ * Property portal lead webhook (receive-portal-lead), authenticated with the portal's shared
+ * secret PORTAL_<PORTAL>_SECRET: an `x-signature` HMAC-SHA256 of the body, or the secret itself
+ * as an `x-portal-token` header or `token` query parameter. See _shared/portal-auth.ts.
+ */
+export function isPortalRequest(req: Request, rawBody: string, portal: Portal): Promise<PortalAuthResult> {
+  return verifyPortalRequest({
+    secret: Deno.env.get(portalSecretName(portal)),
+    tokenHeader: req.headers.get("x-portal-token"),
+    tokenQuery: new URL(req.url).searchParams.get("token"),
+    signatureHeader: req.headers.get("x-signature"),
+    rawBody,
+  });
 }
 
 /**
