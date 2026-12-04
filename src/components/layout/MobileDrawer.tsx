@@ -7,7 +7,7 @@ import { useCriticalAlertCount } from "@/hooks/useSystemHealth";
 import { useI18n } from "@/i18n";
 import { visibleNavItems, isActive } from "./navigation";
 
-/** "More" sheet on phones: the rest of the seven top-level items and sign-out. */
+/** "More" sheet on phones: the rest of the top-level items and sign-out. */
 export function MobileDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();

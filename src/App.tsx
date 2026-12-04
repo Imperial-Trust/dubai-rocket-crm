@@ -9,6 +9,7 @@ import { I18nProvider } from "@/i18n";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 const Leads = lazy(() => import("./pages/Leads"));
 const Inbox = lazy(() => import("./pages/Inbox"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
 const LeadProfile = lazy(() => import("./pages/LeadProfile"));
 const Calendar = lazy(() => import("./pages/Calendar"));
 const Integrations = lazy(() => import("./pages/Integrations"));
@@ -64,6 +65,7 @@ const App = () => (
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/" element={<Navigate to="/inbox" replace />} />
+            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/inbox" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />
             <Route path="/leads" element={<ProtectedRoute><Leads /></ProtectedRoute>} />
             <Route path="/leads/:id" element={<ProtectedRoute><LeadProfile /></ProtectedRoute>} />
