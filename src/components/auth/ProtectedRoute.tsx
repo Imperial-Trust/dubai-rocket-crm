@@ -81,7 +81,7 @@ export function ProtectedRoute({ children, roles: allowedRoles }: ProtectedRoute
   // Role-gated page: the database enforces access too, this only keeps people out of
   // screens they cannot use.
   if (allowedRoles && !allowedRoles.some((role) => roles.includes(role))) {
-    return <Navigate to="/inbox" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return (

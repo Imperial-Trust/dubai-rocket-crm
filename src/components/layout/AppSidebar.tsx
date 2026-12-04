@@ -51,7 +51,7 @@ export function AppSidebar() {
         collapsed ? "w-16" : "w-[232px]",
       )}
     >
-      <Link to="/inbox" className={cn("mb-4 flex items-center gap-2.5 rounded-lg px-1.5 py-1", collapsed && "justify-center")}>
+      <Link to="/dashboard" className={cn("mb-4 flex items-center gap-2.5 rounded-lg px-1.5 py-1", collapsed && "justify-center")}>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gold text-gold-foreground" aria-hidden="true">
           <Crown className="h-[18px] w-[18px]" />
         </span>
