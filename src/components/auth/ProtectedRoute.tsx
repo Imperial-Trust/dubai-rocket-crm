@@ -1,16 +1,18 @@
 import { useState, useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth, type AppRole } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { Loader2 } from 'lucide-react';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
+  /** If set, only users holding one of these roles may open the page; others go to the Inbox. */
+  roles?: AppRole[];
 }
 
-export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { user, loading: authLoading } = useAuth();
+export function ProtectedRoute({ children, roles: allowedRoles }: ProtectedRouteProps) {
+  const { user, loading: authLoading, roles, rolesLoaded } = useAuth();
   const location = useLocation();
   const [checkingProfile, setCheckingProfile] = useState(true);
   const [requiresPasswordChange, setRequiresPasswordChange] = useState(false);
@@ -63,7 +65,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }, [user, authLoading]);
 
   // Show loading state while auth or profile check is in progress
-  if (authLoading || checkingProfile) {
+  if (authLoading || checkingProfile || (allowedRoles && user && !rolesLoaded)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -74,6 +76,12 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   // Redirect to auth if not logged in
   if (!user) {
     return <Navigate to="/auth" state={{ from: location }} replace />;
+  }
+
+  // Role-gated page: the database enforces access too, this only keeps people out of
+  // screens they cannot use.
+  if (allowedRoles && !allowedRoles.some((role) => roles.includes(role))) {
+    return <Navigate to="/inbox" replace />;
   }
 
   return (

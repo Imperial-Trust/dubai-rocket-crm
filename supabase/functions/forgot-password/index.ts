@@ -1,6 +1,34 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 
+// Where reset links may send people back to. Anything else falls back to the app's sign-in page.
+const APP_URL = (Deno.env.get("APP_URL") ?? "https://imperialtrust-crm.pages.dev").replace(/\/$/, "");
+const ALLOWED_REDIRECT_ORIGINS = new Set([
+  new URL(APP_URL).origin,
+  "https://imperialtrust-crm.pages.dev",
+  "https://crm.imperialtrust.ae",
+  "http://localhost:8080",
+]);
+function safeRedirect(requested: unknown): string {
+  if (typeof requested === "string") {
+    try {
+      const url = new URL(requested);
+      if (ALLOWED_REDIRECT_ORIGINS.has(url.origin)) return url.toString();
+    } catch { /* fall through */ }
+  }
+  return `${APP_URL}/auth`;
+}
+
+// Per hour: at most 3 requests per login email and 10 per IP address.
+const MAX_PER_EMAIL = 3;
+const MAX_PER_IP = 10;
+
+// The same answer for every outcome, so the endpoint never reveals whether an account exists.
+const ok = () => new Response(JSON.stringify({ success: true }), {
+  status: 200,
+  headers: { ...corsHeaders, "Content-Type": "application/json" },
+});
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -19,7 +47,9 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { email, redirectTo } = await req.json();
+    const body = await req.json();
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const redirectTo = safeRedirect(body?.redirectTo);
 
     if (!email) {
       return new Response(JSON.stringify({ error: "Email is required" }), {
@@ -33,6 +63,23 @@ Deno.serve(async (req) => {
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
+    // Rate limit before doing anything that depends on whether the account exists.
+    const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const [{ count: emailCount }, { count: ipCount }] = await Promise.all([
+      adminClient.from("password_reset_requests").select("id", { count: "exact", head: true })
+        .eq("email", email).gte("created_at", hourAgo),
+      ip
+        ? adminClient.from("password_reset_requests").select("id", { count: "exact", head: true })
+          .eq("ip", ip).gte("created_at", hourAgo)
+        : Promise.resolve({ count: 0 }),
+    ]);
+    await adminClient.from("password_reset_requests").insert({ email, ip });
+    if ((emailCount ?? 0) >= MAX_PER_EMAIL || (ipCount ?? 0) >= MAX_PER_IP) {
+      console.warn("Password reset rate limit reached");
+      return ok();
+    }
+
     // Look up the user's profile by their login email
     const { data: profile } = await adminClient
       .from("profiles")
@@ -42,11 +89,7 @@ Deno.serve(async (req) => {
 
     if (!profile) {
       // Don't reveal whether user exists — always return success
-      console.log("No profile found for email:", email);
-      return new Response(JSON.stringify({ success: true }), {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return ok();
     }
 
     // Generate a password reset link via admin API
@@ -54,7 +97,7 @@ Deno.serve(async (req) => {
       type: "recovery",
       email: email,
       options: {
-        redirectTo: redirectTo || `${supabaseUrl.replace('.supabase.co', '.supabase.co')}/auth/v1/verify`,
+        redirectTo,
       },
     });
 
@@ -78,7 +121,8 @@ Deno.serve(async (req) => {
 
     // Determine where to send the email
     const targetEmail = profile.personal_email || email;
-    const userName = profile.full_name || "User";
+    const userName = (profile.full_name || "User").replace(/[&<>"']/g, (c: string) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
     if (!resendApiKey) {
       console.error("RESEND_API_KEY not configured");
@@ -92,7 +136,6 @@ Deno.serve(async (req) => {
     const senderCandidates = [
       "Imperial Trust <updates@updates.imperialtrust.ae>",
       "Imperial Trust <noreply@imperialtrust.ae>",
-      "Imperial Trust <onboarding@resend.dev>",
     ];
 
     let acceptedSend: any = null;
@@ -142,8 +185,7 @@ Deno.serve(async (req) => {
 
     if (!acceptedSend) {
       console.error("Password reset email failed from all sender addresses", {
-        target_email: targetEmail,
-        login_email: email,
+        user_id: profile.id,
         last_error: lastSendError,
       });
 
@@ -157,16 +199,12 @@ Deno.serve(async (req) => {
       (acceptedSend as any)?.data?.id ?? (acceptedSend as any)?.id ?? null;
 
     console.log("Password reset email accepted by provider:", {
-      target_email: targetEmail,
-      login_email: email,
+      user_id: profile.id,
       sender: acceptedFrom,
       provider_message_id: providerMessageId,
     });
 
-    return new Response(JSON.stringify({ success: true, sent_to: targetEmail }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return ok();
   } catch (error) {
     console.error("Unexpected error:", error);
     return new Response(JSON.stringify({ success: true }), {

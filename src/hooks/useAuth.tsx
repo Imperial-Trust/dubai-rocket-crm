@@ -2,13 +2,15 @@ import { useState, useEffect, createContext, useContext, ReactNode } from 'react
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
-type AppRole = 'admin' | 'manager' | 'agent';
+export type AppRole = 'admin' | 'manager' | 'agent';
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
   roles: AppRole[];
+  /** False until the signed-in user's roles have been fetched. */
+  rolesLoaded: boolean;
   isAdmin: boolean;
   isManager: boolean;
   isAgent: boolean;
@@ -22,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [roles, setRoles] = useState<AppRole[]>([]);
+  const [rolesLoaded, setRolesLoaded] = useState(false);
 
   useEffect(() => {
     // Set up auth state listener FIRST
@@ -36,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }, 0);
       } else {
         setRoles([]);
+        setRolesLoaded(true);
       }
     });
 
@@ -45,6 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session?.user ?? null);
       if (session?.user) {
         fetchUserRoles(session.user.id);
+      } else {
+        setRolesLoaded(true);
       }
       setLoading(false);
     });
@@ -68,6 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRoles(userRoles);
     } catch (error) {
       console.error('Error fetching user roles:', error);
+    } finally {
+      setRolesLoaded(true);
     }
   };
 
@@ -88,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session, 
       loading, 
       roles, 
+      rolesLoaded,
       isAdmin, 
       isManager, 
       isAgent,

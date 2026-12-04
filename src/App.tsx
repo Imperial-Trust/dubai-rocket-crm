@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { AuthProvider } from "@/hooks/useAuth";
+import { AuthProvider, type AppRole } from "@/hooks/useAuth";
 import { I18nProvider } from "@/i18n";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 const Leads = lazy(() => import("./pages/Leads"));
@@ -30,6 +30,9 @@ function LegacyRedirect({ from, to }: { from: string; to: string }) {
   const { pathname, search } = useLocation();
   return <Navigate to={`${to}${pathname.slice(from.length)}${search}`} replace />;
 }
+
+// Bulk campaigns are for admins and managers.
+const PRIVILEGED: AppRole[] = ["admin", "manager"];
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } },
@@ -66,18 +69,18 @@ const App = () => (
             <Route path="/integrations" element={<Navigate to="/settings/integrations" replace />} />
             <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-            <Route path="/settings/team" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
-            <Route path="/settings/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
+            <Route path="/settings/team" element={<ProtectedRoute roles={["admin"]}><AdminUsers /></ProtectedRoute>} />
+            <Route path="/settings/integrations" element={<ProtectedRoute roles={["admin"]}><Integrations /></ProtectedRoute>} />
             <Route path="/settings/help" element={<ProtectedRoute><Help /></ProtectedRoute>} />
             <Route path="/admin/users" element={<Navigate to="/settings/team" replace />} />
             <Route path="/ai" element={<Navigate to="/campaigns/calls" replace />} />
             <Route path="/mailbox" element={<ProtectedRoute><Mailbox /></ProtectedRoute>} />
             <Route path="/campaigns" element={<Navigate to="/campaigns/email" replace />} />
-            <Route path="/campaigns/email" element={<ProtectedRoute><EmailCampaigns /></ProtectedRoute>} />
-            <Route path="/campaigns/whatsapp" element={<ProtectedRoute><WhatsAppBulk /></ProtectedRoute>} />
-            <Route path="/campaigns/calls" element={<ProtectedRoute><AICalling /></ProtectedRoute>} />
-            <Route path="/campaigns/calls/:id" element={<ProtectedRoute><AICallingCampaign /></ProtectedRoute>} />
-            <Route path="/campaigns/calls/:id/contact/:contactId" element={<ProtectedRoute><AICallingContact /></ProtectedRoute>} />
+            <Route path="/campaigns/email" element={<ProtectedRoute roles={PRIVILEGED}><EmailCampaigns /></ProtectedRoute>} />
+            <Route path="/campaigns/whatsapp" element={<ProtectedRoute roles={PRIVILEGED}><WhatsAppBulk /></ProtectedRoute>} />
+            <Route path="/campaigns/calls" element={<ProtectedRoute roles={PRIVILEGED}><AICalling /></ProtectedRoute>} />
+            <Route path="/campaigns/calls/:id" element={<ProtectedRoute roles={PRIVILEGED}><AICallingCampaign /></ProtectedRoute>} />
+            <Route path="/campaigns/calls/:id/contact/:contactId" element={<ProtectedRoute roles={PRIVILEGED}><AICallingContact /></ProtectedRoute>} />
             <Route path="/ai-calling/*" element={<LegacyRedirect from="/ai-calling" to="/campaigns/calls" />} />
             <Route path="/docs" element={<Navigate to="/settings/help" replace />} />
             <Route path="/whatsapp-bulk" element={<Navigate to="/campaigns/whatsapp" replace />} />
