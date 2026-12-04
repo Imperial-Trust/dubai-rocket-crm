@@ -4,6 +4,7 @@ import { deleteTwilioRecording, recordingSidFromUrl, summarizeCall } from "../_s
 import {
   callingWindow, type CallingPolicy, type CapResult, effectiveDisclosure, loadCallingPolicy, needsConsent, parseStaffNumbers,
 } from "../_shared/calling-policy.ts";
+import { withJobRun } from "../_shared/job-run.ts";
 
 // Runs every minute (pg_cron). Starts and finishes calls for Running campaigns.
 // Compliance guardrails (calling hours, opt-outs, retries) are enforced HERE,
@@ -183,33 +184,36 @@ Deno.serve(async (req) => {
   const { data: ok } = await admin.rpc("verify_cron_secret", { _name: "campaign_call_cron", _secret: secret });
   if (!ok) return json({ error: "Unauthorized" }, 401);
 
-  const summary: Summary = {
-    finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, skippedCountry: 0, failed: 0, completedCampaigns: 0,
-    outsideHours: 0, capped: 0, consentBlocked: 0, recordingsDeletedOnObjection: 0,
-  };
+  return await withJobRun("process-campaign-calls", async (job) => {
+    const summary: Summary = {
+      finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, skippedCountry: 0, failed: 0, completedCampaigns: 0,
+      outsideHours: 0, capped: 0, consentBlocked: 0, recordingsDeletedOnObjection: 0,
+    };
 
-  // The job runs every minute; a slow run must never overlap the next one (double dials,
-  // double summaries). Skip this run if the previous one still holds the lock.
-  const { data: holder, error: lockErr } = await admin.rpc("acquire_job_lock", { _name: JOB_LOCK, _lease_seconds: JOB_LEASE_SECONDS });
-  if (lockErr) {
-    console.error("process-campaign-calls lock error", lockErr.message);
-    return json({ success: false, error: "lock unavailable" }, 500);
-  }
-  if (!holder) {
-    console.log("process-campaign-calls: previous run still active, skipping");
-    return json({ success: true, ...summary, locked: true });
-  }
-  try {
-    await run(admin, SUPABASE_URL, summary);
-  } catch (e) {
-    console.error("process-campaign-calls failed", e instanceof Error ? e.message : "unknown error");
-    return json({ success: false, ...summary }, 500);
-  } finally {
-    const { error } = await admin.rpc("release_job_lock", { _name: JOB_LOCK, _holder: holder });
-    if (error) console.error("process-campaign-calls lock release failed (lease expires on its own)", error.message);
-  }
-  console.log("process-campaign-calls", summary);
-  return json({ success: !summary.notConfigured, ...summary });
+    // The job runs every minute; a slow run must never overlap the next one (double dials,
+    // double summaries). Skip this run if the previous one still holds the lock.
+    const { data: holder, error: lockErr } = await admin.rpc("acquire_job_lock", { _name: JOB_LOCK, _lease_seconds: JOB_LEASE_SECONDS });
+    if (lockErr) {
+      console.error("process-campaign-calls lock error", lockErr.message);
+      return json({ success: false, error: "lock unavailable" }, 500);
+    }
+    if (!holder) {
+      console.log("process-campaign-calls: previous run still active, skipping");
+      return json({ success: true, ...summary, locked: true });
+    }
+    try {
+      await run(admin, SUPABASE_URL, summary);
+    } catch (e) {
+      console.error("process-campaign-calls failed", e instanceof Error ? e.message : "unknown error");
+      job.error = e instanceof Error ? e.message : "unknown error";
+      return json({ success: false, ...summary }, 500);
+    } finally {
+      const { error } = await admin.rpc("release_job_lock", { _name: JOB_LOCK, _holder: holder });
+      if (error) console.error("process-campaign-calls lock release failed (lease expires on its own)", error.message);
+    }
+    console.log("process-campaign-calls", summary);
+    return json({ success: !summary.notConfigured, ...summary });
+  }, corsHeaders);
 });
 
 async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
