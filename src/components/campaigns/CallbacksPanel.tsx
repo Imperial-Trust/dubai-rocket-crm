@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
@@ -31,7 +32,8 @@ export function CallbacksPanel({ campaignId }: { campaignId?: string }) {
     setRows((data ?? []) as Row[]);
   }, [campaignId]);
 
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); }, [load]);
+  useVisibleInterval(load, 30000);
 
   const markHandled = async (id: string, handled: boolean) => {
     setRows((r) => r.map((x) => (x.id === id ? { ...x, handled } : x)));

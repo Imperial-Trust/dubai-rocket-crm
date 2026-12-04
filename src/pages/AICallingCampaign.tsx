@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -87,7 +88,7 @@ export default function AICallingCampaign() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { const t = setInterval(load, live.length || camp?.status === 'running' ? 3000 : 15000); return () => clearInterval(t); }, [load, live.length, camp?.status]);
+  useVisibleInterval(load, live.length || camp?.status === 'running' ? 3000 : 15000);
 
   const lastAttempt = useMemo(() => {
     const m = new Map<string, Attempt>();

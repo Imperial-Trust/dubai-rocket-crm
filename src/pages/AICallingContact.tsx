@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useVisibleInterval } from '@/hooks/useVisibleInterval';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -62,7 +63,8 @@ export default function AICallingContact() {
   }, [id, contactId]);
 
   const hasLive = attempts.some((a) => a.state === 'in_progress');
-  useEffect(() => { load(); const t = setInterval(load, hasLive ? 3000 : 15000); return () => clearInterval(t); }, [load, hasLive]);
+  useEffect(() => { load(); }, [load]);
+  useVisibleInterval(load, hasLive ? 3000 : 15000);
 
   const current = useMemo(() => attempts.find((a) => a.id === selected) ?? attempts[0], [attempts, selected]);
   const inter = current?.interaction_id ? inters[current.interaction_id] : null;
