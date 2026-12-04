@@ -1,5 +1,6 @@
 import { WhatsAppComposeDialog } from '@/components/leads/WhatsAppComposeDialog';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LeadsTable } from '@/components/leads/LeadsTable';
 import { Input } from '@/components/ui/input';
@@ -34,7 +35,14 @@ const FreshLeads = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<LeadSource | 'all'>('all');
-  const [addLeadOpen, setAddLeadOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [addLeadOpen, setAddLeadOpen] = useState(() => searchParams.get('new') === '1');
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setAddLeadOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [importOpen, setImportOpen] = useState(false);
   const [emailLead, setEmailLead] = useState<Lead | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());

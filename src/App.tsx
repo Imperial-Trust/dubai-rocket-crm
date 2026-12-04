@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { features } from "@/config/features";
 import { lazy, Suspense } from "react";
 import { AuthProvider } from "@/hooks/useAuth";
+import { I18nProvider } from "@/i18n";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 const FreshLeads = lazy(() => import("./pages/FreshLeads"));
 const LeadProfile = lazy(() => import("./pages/LeadProfile"));
@@ -40,6 +41,7 @@ const PageLoading = () => (
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
+      <I18nProvider>
       <TooltipProvider>
         <Toaster />
         <Sonner />
@@ -47,7 +49,8 @@ const App = () => (
           <Suspense fallback={<PageLoading />}>
           <Routes>
             <Route path="/auth" element={<Auth />} />
-            <Route path="/" element={<Navigate to="/leads" replace />} />
+            <Route path="/" element={<Navigate to="/inbox" replace />} />
+            <Route path="/inbox" element={<Navigate to="/leads" replace />} />
             <Route path="/leads" element={<ProtectedRoute><FreshLeads /></ProtectedRoute>} />
             <Route path="/leads/:id" element={<ProtectedRoute><LeadProfile /></ProtectedRoute>} />
             <Route path="/deals" element={features.deals ? <ProtectedRoute><DealsPipeline /></ProtectedRoute> : <Navigate to="/leads" replace />} />
@@ -72,6 +75,7 @@ const App = () => (
           </Suspense>
         </BrowserRouter>
       </TooltipProvider>
+      </I18nProvider>
     </AuthProvider>
   </QueryClientProvider>
 );

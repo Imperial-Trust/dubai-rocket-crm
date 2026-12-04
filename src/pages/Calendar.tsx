@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,7 +22,14 @@ const Calendar = () => {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [expandedDate, setExpandedDate] = useState<Date | null>(null);
-  const [addEventOpen, setAddEventOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [addEventOpen, setAddEventOpen] = useState(() => searchParams.get('new') === '1');
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setAddEventOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [editEvent, setEditEvent] = useState<CalendarEvent | null>(null);
 
   const { callbacks, loading: callbacksLoading } = useCalendarCallbacks();

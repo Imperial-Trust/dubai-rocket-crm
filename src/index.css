@@ -2,128 +2,144 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Imperial Trust CRM - Dubai Luxury Real Estate Design System
-   Premium palette: Deep Navy, Warm Gold, Clean Whites
-   All colors in HSL format
-*/
+/* Dubai Rocket CRM design tokens (see ui-ux-plan/UI-UX-PLAN.md, section 4).
+   Warm-grey surfaces, navy for structure, gold only for the brand mark and the one
+   primary action per screen (variant="primary"). Focus is blue, never gold.
+   All colours are HSL triplets so shadcn/ui components pick them up unchanged. */
 
 @layer base {
   :root {
-    /* Core backgrounds */
-    --background: 210 20% 98%;
-    --foreground: 220 30% 10%;
-
-    /* Card surfaces */
+    --background: 45 18% 96%;
+    --foreground: 223 13% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 220 30% 10%;
-
-    /* Popover/dropdowns */
+    --card-foreground: 223 13% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 30% 10%;
+    --popover-foreground: 223 13% 10%;
 
-    /* Primary: Deep Navy */
-    --primary: 220 40% 13%;
-    --primary-foreground: 40 30% 95%;
+    /* Navy: structure and default buttons */
+    --primary: 216 50% 12%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 43 19% 93%;
+    --secondary-foreground: 223 13% 10%;
+    --muted: 43 19% 93%;
+    --muted-foreground: 218 7% 43%;
+    /* Hover and selection, deliberately not gold */
+    --accent: 43 19% 93%;
+    --accent-foreground: 223 13% 10%;
 
-    /* Secondary: Slate gray */
-    --secondary: 215 20% 94%;
-    --secondary-foreground: 220 30% 15%;
-
-    /* Muted: Soft gray */
-    --muted: 215 15% 92%;
-    --muted-foreground: 215 15% 45%;
-
-    /* Accent: Warm Gold */
-    --accent: 43 74% 49%;
-    --accent-foreground: 220 40% 10%;
-
-    /* Status colors */
-    --destructive: 0 72% 51%;
+    --destructive: 4 76% 40%;
     --destructive-foreground: 0 0% 100%;
-
-    --success: 152 69% 31%;
+    --success: 143 64% 24%;
     --success-foreground: 0 0% 100%;
-
-    --warning: 38 92% 50%;
-    --warning-foreground: 220 40% 10%;
-
-    --info: 201 96% 32%;
+    --success-bg: 138 44% 92%;
+    --warning: 23 82% 31%;
+    --warning-foreground: 0 0% 100%;
+    --warning-bg: 48 96% 89%;
+    --danger-bg: 5 85% 95%;
+    --info: 224 76% 48%;
     --info-foreground: 0 0% 100%;
 
-    /* Borders and inputs */
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 43 74% 49%;
-
+    --border: 42 15% 87%;
+    --input: 222 6% 57%;
+    --ring: 221 83% 53%;
+    --link: 224 76% 48%;
+    --text-2: 218 10% 31%;
+    --row-selected: 219 70% 96%;
     --radius: 0.5rem;
 
-    /* Sidebar: Dark navy */
-    --sidebar-background: 220 40% 10%;
-    --sidebar-foreground: 40 30% 95%;
-    --sidebar-primary: 43 74% 49%;
-    --sidebar-primary-foreground: 220 40% 10%;
-    --sidebar-accent: 220 35% 18%;
-    --sidebar-accent-foreground: 40 30% 95%;
-    --sidebar-border: 220 35% 20%;
-    --sidebar-ring: 43 74% 49%;
+    /* Brand */
+    --gold: 43 57% 51%;
+    --gold-foreground: 44 54% 7%;
+    --gold-text: 42 78% 27%;
+    --navy: 216 50% 12%;
+    --navy-700: 217 45% 22%;
+    --whatsapp: 147 79% 27%;
 
-    /* Custom tokens */
-    --gold: 43 74% 49%;
-    --gold-light: 43 74% 65%;
-    --gold-dark: 43 74% 35%;
-    --navy: 220 40% 13%;
-    --navy-light: 220 35% 25%;
-    --navy-dark: 220 45% 8%;
+    /* Status: text colour and background. Always shown with a label, never colour alone. */
+    --status-new: 224 76% 48%;
+    --status-new-bg: 220 84% 95%;
+    --status-contacted: 175 77% 26%;
+    --status-contacted-bg: 174 45% 91%;
+    --status-qualified: 263 69% 42%;
+    --status-qualified-bg: 256 83% 95%;
+    --status-viewing: 15 79% 34%;
+    --status-viewing-bg: 25 87% 94%;
+    --status-negotiation: 244 55% 41%;
+    --status-negotiation-bg: 240 69% 95%;
+    --status-won: 143 64% 24%;
+    --status-won-bg: 138 44% 92%;
+    --status-lost: 215 14% 34%;
+    --status-lost-bg: 220 10% 94%;
+    --status-dnc: 4 76% 40%;
+    --status-dnc-bg: 5 85% 95%;
 
-    /* Gradients as CSS custom properties */
-    --gradient-gold: linear-gradient(135deg, hsl(43 74% 49%) 0%, hsl(38 80% 55%) 100%);
-    --gradient-navy: linear-gradient(135deg, hsl(220 40% 13%) 0%, hsl(220 45% 20%) 100%);
-    --gradient-premium: linear-gradient(135deg, hsl(220 40% 10%) 0%, hsl(220 35% 18%) 50%, hsl(43 74% 49% / 0.1) 100%);
-    
-    /* Shadows */
-    --shadow-sm: 0 1px 2px 0 hsl(220 40% 13% / 0.05);
-    --shadow-md: 0 4px 6px -1px hsl(220 40% 13% / 0.08), 0 2px 4px -2px hsl(220 40% 13% / 0.05);
-    --shadow-lg: 0 10px 15px -3px hsl(220 40% 13% / 0.1), 0 4px 6px -4px hsl(220 40% 13% / 0.05);
-    --shadow-gold: 0 4px 14px 0 hsl(43 74% 49% / 0.25);
+    /* Side rail */
+    --sidebar-background: 216 50% 12%;
+    --sidebar-foreground: 219 23% 88%;
+    --sidebar-muted: 216 17% 66%;
+    --sidebar-primary: 43 57% 51%;
+    --sidebar-primary-foreground: 44 54% 7%;
+    --sidebar-accent: 217 45% 22%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 216 40% 18%;
+    --sidebar-ring: 213 94% 68%;
+
+    --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-arabic: "IBM Plex Sans Arabic", "IBM Plex Sans", "Noto Sans Arabic", "Geeza Pro", system-ui, sans-serif;
+    --shadow-overlay: 0 12px 32px hsl(216 50% 12% / 0.18), 0 2px 6px hsl(216 50% 12% / 0.08);
   }
 
   .dark {
-    --background: 220 40% 6%;
-    --foreground: 40 30% 95%;
-
-    --card: 220 40% 10%;
-    --card-foreground: 40 30% 95%;
-
-    --popover: 220 40% 10%;
-    --popover-foreground: 40 30% 95%;
-
-    --primary: 43 74% 49%;
-    --primary-foreground: 220 40% 10%;
-
-    --secondary: 220 35% 18%;
-    --secondary-foreground: 40 30% 95%;
-
-    --muted: 220 35% 15%;
-    --muted-foreground: 215 15% 60%;
-
-    --accent: 43 74% 49%;
-    --accent-foreground: 220 40% 10%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 220 35% 20%;
-    --input: 220 35% 20%;
-    --ring: 43 74% 49%;
-
-    --sidebar-background: 220 45% 5%;
-    --sidebar-foreground: 40 30% 95%;
-    --sidebar-primary: 43 74% 49%;
-    --sidebar-primary-foreground: 220 40% 10%;
-    --sidebar-accent: 220 35% 12%;
-    --sidebar-accent-foreground: 40 30% 95%;
-    --sidebar-border: 220 35% 15%;
-    --sidebar-ring: 43 74% 49%;
+    --background: 218 22% 7%;
+    --foreground: 216 12% 92%;
+    --card: 215 22% 11%;
+    --card-foreground: 216 12% 92%;
+    --popover: 215 22% 11%;
+    --popover-foreground: 216 12% 92%;
+    --primary: 216 12% 92%;
+    --primary-foreground: 218 22% 7%;
+    --secondary: 216 21% 14%;
+    --secondary-foreground: 216 12% 92%;
+    --muted: 216 21% 14%;
+    --muted-foreground: 216 10% 59%;
+    --accent: 216 21% 14%;
+    --accent-foreground: 216 12% 92%;
+    --destructive: 5 80% 78%;
+    --destructive-foreground: 218 22% 7%;
+    --success: 139 45% 67%;
+    --success-bg: 144 32% 12%;
+    --warning: 46 97% 65%;
+    --warning-bg: 42 55% 13%;
+    --danger-bg: 358 34% 15%;
+    --border: 217 18% 20%;
+    --input: 217 11% 40%;
+    --ring: 213 94% 68%;
+    --link: 220 88% 77%;
+    --text-2: 218 13% 75%;
+    --row-selected: 219 42% 18%;
+    --gold: 44 61% 58%;
+    --gold-text: 44 61% 58%;
+    --navy-700: 217 45% 18%;
+    --whatsapp: 144 55% 59%;
+    --status-new: 220 88% 77%;
+    --status-new-bg: 219 42% 18%;
+    --status-contacted: 172 49% 66%;
+    --status-contacted-bg: 175 40% 12%;
+    --status-qualified: 252 95% 85%;
+    --status-qualified-bg: 256 39% 17%;
+    --status-viewing: 24 97% 77%;
+    --status-viewing-bg: 28 55% 13%;
+    --status-negotiation: 230 94% 82%;
+    --status-negotiation-bg: 238 34% 18%;
+    --status-won: 139 45% 67%;
+    --status-won-bg: 144 32% 12%;
+    --status-lost: 217 12% 79%;
+    --status-lost-bg: 218 14% 15%;
+    --status-dnc: 5 80% 78%;
+    --status-dnc-bg: 358 34% 15%;
+    --sidebar-background: 218 52% 8%;
+    --sidebar-accent: 217 45% 18%;
+    --sidebar-border: 217 30% 14%;
   }
 }
 
@@ -132,31 +148,47 @@
     @apply border-border;
   }
 
+  html {
+    font-family: var(--font-sans);
+  }
+
+  html[lang="ar"] {
+    font-family: var(--font-arabic);
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
+  }
+
+  :lang(ar) {
+    font-family: var(--font-arabic);
+    letter-spacing: 0;
+  }
+
+  html[lang="ar"] body {
+    line-height: 1.6;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
-  }
-
-  .gradient-gold {
-    background: var(--gradient-gold);
-  }
-
-  .gradient-navy {
-    background: var(--gradient-navy);
-  }
-
-  .gradient-premium {
-    background: var(--gradient-premium);
-  }
-
-  .shadow-gold {
-    box-shadow: var(--shadow-gold);
   }
 
   .text-gold {
@@ -211,7 +243,7 @@
 
 .tiptap p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
-  float: left;
+  float: inline-start;
   color: hsl(var(--muted-foreground));
   pointer-events: none;
   height: 0;
@@ -219,7 +251,7 @@
 }
 
 .tiptap ul, .tiptap ol {
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
   margin: 0.5em 0;
 }
 
@@ -233,9 +265,9 @@
 }
 
 .tiptap blockquote {
-  border-left: 3px solid hsl(var(--border));
-  padding-left: 1em;
-  margin-left: 0;
+  border-inline-start: 3px solid hsl(var(--border));
+  padding-inline-start: 1em;
+  margin-inline-start: 0;
   color: hsl(var(--muted-foreground));
 }
 

@@ -1,168 +1,52 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { cn } from '@/lib/utils';
-import {
-  Users,
-  Building2,
-  FileText,
-  MessageSquare,
-  Settings,
-  Link as LinkIcon,
-  HelpCircle,
-  Shield,
-  LogOut,
-  X,
-  Crown,
-} from 'lucide-react';
-import { PhoneCall, Megaphone, Sparkles, CalendarCheck, MessageSquareMore } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { useAuth } from '@/hooks/useAuth';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerClose,
-} from '@/components/ui/drawer';
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
+import { useI18n } from "@/i18n";
+import { NAV_ITEMS, isActive } from "./navigation";
 
-const menuItems = [
-  { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
-  { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
-  { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
-  { name: 'WhatsApp Bulk', href: '/whatsapp-bulk', icon: MessageSquareMore },
-];
-
-const systemItems = [
-  { name: 'Integrations', href: '/integrations', icon: LinkIcon },
-  { name: 'Settings', href: '/settings', icon: Settings },
-];
-
-const adminItems = [
-  { name: 'User Management', href: '/admin/users', icon: Shield },
-];
-
-interface MobileDrawerProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-export function MobileDrawer({ open, onOpenChange }: MobileDrawerProps) {
-  const location = useLocation();
+/** "More" sheet on phones: the rest of the seven top-level items and sign-out. */
+export function MobileDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { user, roles, isAdmin, signOut } = useAuth();
-
-  const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
-  const displayRole = roles[0] || 'agent';
-  const initials = displayName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2);
-
-  const handleSignOut = async () => {
-    await signOut();
-    onOpenChange(false);
-    navigate('/auth');
-  };
-
-  const NavItem = ({ item, variant = 'default' }: { item: typeof menuItems[0]; variant?: 'default' | 'admin' }) => {
-    const isActive = location.pathname === item.href;
-    const Icon = item.icon;
-
-    return (
-      <Link
-        to={item.href}
-        onClick={() => onOpenChange(false)}
-        className={cn(
-          'flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors',
-          'active:bg-muted',
-          isActive
-            ? 'bg-primary/10 text-primary'
-            : 'text-foreground/80 hover:bg-muted',
-          variant === 'admin' && 'text-destructive/80'
-        )}
-      >
-        <Icon className={cn('h-5 w-5', isActive && 'text-primary')} />
-        <span>{item.name}</span>
-      </Link>
-    );
-  };
-
+  const { signOut } = useAuth();
+  const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[85vh]">
-        <DrawerHeader className="border-b pb-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-                <Crown className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <div>
-                <DrawerTitle className="text-left">Imperial Trust</DrawerTitle>
-                <p className="text-xs text-muted-foreground">Menu</p>
-              </div>
-            </div>
-            <DrawerClose asChild>
-              <Button variant="ghost" size="icon">
-                <X className="h-5 w-5" />
-              </Button>
-            </DrawerClose>
-          </div>
+      <DrawerContent className="pb-[max(env(safe-area-inset-bottom),16px)]">
+        <DrawerHeader className="text-start">
+          <DrawerTitle>{t("nav.more")}</DrawerTitle>
         </DrawerHeader>
-
-        <div className="overflow-y-auto px-4 py-4 space-y-6">
-          {/* User Profile Card */}
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
-            <Avatar className="h-12 w-12">
-              <AvatarFallback className="bg-primary text-primary-foreground">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex-1 min-w-0">
-              <p className="font-medium truncate">{displayName}</p>
-              <p className="text-sm text-muted-foreground capitalize">{displayRole}</p>
-            </div>
-          </div>
-
-          {/* Menu Items */}
-          <div className="space-y-1">
-            <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-              Navigation
-            </p>
-            {menuItems.map((item) => (
-              <NavItem key={item.name} item={item} />
-            ))}
-          </div>
-
-          {/* System Items */}
-          <div className="space-y-1">
-            <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-              System
-            </p>
-            {systemItems.map((item) => (
-              <NavItem key={item.name} item={item} />
-            ))}
-          </div>
-
-          {/* Admin Items */}
-          {isAdmin && (
-            <div className="space-y-1">
-              <p className="px-3 text-xs font-semibold uppercase tracking-wider text-destructive/70 mb-2">
-                Admin
-              </p>
-              {adminItems.map((item) => (
-                <NavItem key={item.name} item={item} variant="admin" />
-              ))}
-            </div>
-          )}
-
-          {/* Sign Out */}
-          <div className="pt-2 border-t">
+        <ul className="px-3">
+          {NAV_ITEMS.filter((i) => i.enabled).map((item) => (
+            <li key={item.key}>
+              <Link
+                to={item.href}
+                onClick={() => onOpenChange(false)}
+                aria-current={isActive(item, pathname) ? "page" : undefined}
+                className={cn("flex min-h-12 items-center gap-3 rounded-lg px-3 text-base", isActive(item, pathname) && "bg-secondary font-medium")}
+              >
+                <item.icon className="h-5 w-5" aria-hidden="true" />
+                {t(`nav.${item.key}`)}
+              </Link>
+            </li>
+          ))}
+          <li>
             <button
-              onClick={handleSignOut}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-destructive active:bg-destructive/10"
+              type="button"
+              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-base text-destructive"
+              onClick={async () => {
+                onOpenChange(false);
+                await signOut();
+                navigate("/auth");
+              }}
             >
-              <LogOut className="h-5 w-5" />
-              <span>Sign Out</span>
+              <LogOut className="h-5 w-5" aria-hidden="true" />
+              {t("top.signOut")}
             </button>
-          </div>
-        </div>
+          </li>
+        </ul>
       </DrawerContent>
     </Drawer>
   );

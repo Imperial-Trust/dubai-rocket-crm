@@ -1,203 +1,146 @@
-import { Link, useLocation } from 'react-router-dom';
-import { cn } from '@/lib/utils';
-import {
-  LayoutDashboard,
-  Inbox,
-  Users,
-  Handshake,
-  CalendarCheck,
-  Building2,
-  FileText,
-  MessageSquare,
-  Settings,
-  Link as LinkIcon,
-  HelpCircle,
-  ChevronLeft,
-  ChevronRight,
-  Shield,
-  Crown,
-  Sparkles,
-  Mail,
-  Megaphone,
-  MessageSquareMore,
-  PhoneCall,
-} from 'lucide-react';
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useAuth } from '@/hooks/useAuth';
+import { Link, useLocation } from "react-router-dom";
+import { ChevronsLeft, ChevronsRight, Crown } from "lucide-react";
+import { useState } from "react";
+import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAuth } from "@/hooks/useAuth";
+import { useInboxCount } from "@/hooks/useInboxCount";
+import { useI18n } from "@/i18n";
+import { getInitials } from "@/lib/format";
+import { NAV_ITEMS, isActive } from "./navigation";
 
-const navigationItems = [
-  { name: 'Fresh Leads', href: '/leads', icon: Inbox },
-  { name: 'Mailbox', href: '/mailbox', icon: Mail },
-  { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
-  { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
-  { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
-];
+const STORAGE_KEY = "crm.rail-collapsed";
 
-const resourceItems = [
-  { name: 'WhatsApp Bulk', href: '/whatsapp-bulk', icon: MessageSquareMore },
-];
-
-const systemItems = [
-  { name: 'Integrations', href: '/integrations', icon: LinkIcon },
-  { name: 'Settings', href: '/settings', icon: Settings },
-];
-
-const adminItems = [
-  { name: 'User Management', href: '/admin/users', icon: Shield },
-];
+function readCollapsed() {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY);
+    if (v !== null) return v === "1";
+  } catch {
+    /* ignore */
+  }
+  return typeof window !== "undefined" && window.innerWidth < 1024;
+}
 
 export function AppSidebar() {
-  const [collapsed, setCollapsed] = useState(false);
-  const location = useLocation();
-  const { isAdmin } = useAuth();
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const { pathname } = useLocation();
+  const { user, roles } = useAuth();
+  const { t, tn, formatNumber } = useI18n();
+  const inboxCount = useInboxCount();
+  const name = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "";
+  const role = roles.includes("admin") ? "admin" : roles.includes("manager") ? "manager" : "agent";
 
-  const NavItem = ({ item }: { item: typeof navigationItems[0] }) => {
-    const isActive = location.pathname === item.href;
-    const Icon = item.icon;
-
-    const content = (
-      <Link
-        to={item.href}
-        className={cn(
-          'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
-          'hover:bg-sidebar-accent',
-          isActive
-            ? 'bg-sidebar-accent text-sidebar-primary'
-            : 'text-sidebar-foreground/80 hover:text-sidebar-foreground'
-        )}
-      >
-        <Icon className={cn('h-5 w-5 flex-shrink-0', isActive && 'text-sidebar-primary')} />
-        {!collapsed && (
-          <>
-            <span className="flex-1">{item.name}</span>
-          </>
-        )}
-      </Link>
-    );
-
-    if (collapsed) {
-      return (
-        <Tooltip delayDuration={0}>
-          <TooltipTrigger asChild>{content}</TooltipTrigger>
-          <TooltipContent side="right" className="flex items-center gap-2">
-            {item.name}
-          </TooltipContent>
-        </Tooltip>
-      );
-    }
-
-    return content;
+  const toggle = () => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(STORAGE_KEY, c ? "0" : "1");
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
   };
 
   return (
-    <aside
+    <nav
+      aria-label={t("nav.main")}
       className={cn(
-        'flex h-screen flex-col bg-sidebar border-r border-sidebar-border transition-all duration-300',
-        collapsed ? 'w-[72px]' : 'w-64'
+        "flex h-screen shrink-0 flex-col bg-sidebar px-2.5 py-3 text-sidebar-foreground transition-[width] duration-base",
+        collapsed ? "w-16" : "w-[232px]",
       )}
     >
-      {/* Logo */}
-      <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+      <Link to="/inbox" className={cn("mb-4 flex items-center gap-2.5 rounded-lg px-1.5 py-1", collapsed && "justify-center")}>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gold text-gold-foreground" aria-hidden="true">
+          <Crown className="h-[18px] w-[18px]" />
+        </span>
         {!collapsed && (
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary">
-              <Crown className="h-5 w-5 text-sidebar-primary-foreground" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold text-sidebar-foreground">Imperial Trust</span>
-              <span className="text-xs text-sidebar-foreground/60">CRM</span>
-            </div>
-          </div>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-white">{t("app.brand")}</span>
+            <span className="block text-xs text-sidebar-muted">CRM</span>
+          </span>
         )}
-        {collapsed && (
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sidebar-primary mx-auto">
-            <Crown className="h-5 w-5 text-sidebar-primary-foreground" />
-          </div>
-        )}
-      </div>
+      </Link>
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        <div className="space-y-1">
-          {navigationItems.map((item) => (
-            <NavItem key={item.name} item={item} />
-          ))}
-        </div>
-
-        {!collapsed && (
-          <div className="my-4 border-t border-sidebar-border" />
-        )}
-        {collapsed && <div className="my-4" />}
-
-        <div className="space-y-1">
-          {!collapsed && (
-            <span className="px-3 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/50">
-              Resources
-            </span>
-          )}
-          {resourceItems.map((item) => (
-            <NavItem key={item.name} item={item} />
-          ))}
-        </div>
-
-        {!collapsed && (
-          <div className="my-4 border-t border-sidebar-border" />
-        )}
-        {collapsed && <div className="my-4" />}
-
-        <div className="space-y-1">
-          {!collapsed && (
-            <span className="px-3 text-xs font-semibold uppercase tracking-wider text-sidebar-foreground/50">
-              System
-            </span>
-          )}
-          {systemItems.map((item) => (
-            <NavItem key={item.name} item={item} />
-          ))}
-        </div>
-
-        {/* Admin Section - Only visible to admins */}
-        {isAdmin && (
-          <>
-            {!collapsed && (
-              <div className="my-4 border-t border-sidebar-border" />
-            )}
-            {collapsed && <div className="my-4" />}
-            
-            <div className="space-y-1">
-              {!collapsed && (
-                <span className="px-3 text-xs font-semibold uppercase tracking-wider text-destructive/70">
-                  Admin
-                </span>
+      <ul className="flex flex-col gap-0.5">
+        {NAV_ITEMS.filter((i) => i.enabled).map((item) => {
+          const active = isActive(item, pathname);
+          const Icon = item.icon;
+          const count = item.key === "inbox" ? inboxCount : 0;
+          const link = (
+            <Link
+              to={item.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "relative flex h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium transition-colors duration-fast",
+                active
+                  ? "bg-sidebar-accent text-white before:absolute before:inset-y-2 before:start-0 before:w-[3px] before:rounded-full before:bg-sidebar-foreground"
+                  : "text-sidebar-foreground hover:bg-white/5",
+                collapsed && "justify-center px-0",
               )}
-              {adminItems.map((item) => (
-                <NavItem key={item.name} item={item} />
-              ))}
-            </div>
-          </>
-        )}
-      </nav>
+            >
+              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {collapsed ? (
+                <span className="sr-only">{t(`nav.${item.key}`)}</span>
+              ) : (
+                <span className="flex-1 truncate">{t(`nav.${item.key}`)}</span>
+              )}
+              {count > 0 &&
+                (collapsed ? (
+                  <span className="absolute end-2 top-2 h-2 w-2 rounded-full bg-[#E5484D]" aria-label={tn("nav.unread", count)} />
+                ) : (
+                  <span
+                    className="num flex h-5 min-w-[22px] items-center justify-center rounded-full bg-[#E5484D] px-1.5 text-2xs font-semibold text-white"
+                    aria-label={tn("nav.unread", count)}
+                  >
+                    {count > 99 ? "99+" : formatNumber(count)}
+                  </span>
+                ))}
+            </Link>
+          );
+          return (
+            <li key={item.key}>
+              {collapsed ? (
+                <Tooltip delayDuration={0}>
+                  <TooltipTrigger asChild>{link}</TooltipTrigger>
+                  <TooltipContent side="right">{t(`nav.${item.key}`)}</TooltipContent>
+                </Tooltip>
+              ) : (
+                link
+              )}
+            </li>
+          );
+        })}
+      </ul>
 
-      {/* Collapse Button */}
-      <div className="border-t border-sidebar-border p-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setCollapsed(!collapsed)}
-          className="w-full justify-center text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
-        >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <>
-              <ChevronLeft className="h-4 w-4 mr-2" />
-              <span>Collapse</span>
-            </>
-          )}
-        </Button>
-      </div>
-    </aside>
+      <div className="flex-1" />
+
+      <button
+        type="button"
+        onClick={toggle}
+        className={cn(
+          "mb-2 flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm text-sidebar-muted hover:bg-white/5 hover:text-sidebar-foreground",
+          collapsed && "justify-center px-0",
+        )}
+        aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
+      >
+        {collapsed ? <ChevronsRight className="h-4 w-4 rtl:-scale-x-100" /> : <ChevronsLeft className="h-4 w-4 rtl:-scale-x-100" />}
+        {!collapsed && <span>{t("nav.collapse")}</span>}
+      </button>
+
+      <Link
+        to="/settings"
+        className={cn("flex items-center gap-2.5 border-t border-white/10 px-1.5 pt-3", collapsed && "justify-center px-0")}
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E9E1CF] text-xs font-semibold text-[#5A430B]" aria-hidden="true">
+          {getInitials(name)}
+        </span>
+        {!collapsed && (
+          <span className="min-w-0">
+            <span className="block truncate text-sm">{name}</span>
+            <span className="block text-xs text-sidebar-muted">{t(`role.${role}`)}</span>
+          </span>
+        )}
+      </Link>
+    </nav>
   );
 }

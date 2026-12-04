@@ -56,26 +56,39 @@ export default {
           "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
+          muted: "hsl(var(--sidebar-muted))",
         },
-        // Custom CRM colors
+        // Brand: gold is for the brand mark and the one primary action per screen only
         gold: {
           DEFAULT: "hsl(var(--gold))",
-          light: "hsl(var(--gold-light))",
-          dark: "hsl(var(--gold-dark))",
+          foreground: "hsl(var(--gold-foreground))",
+          text: "hsl(var(--gold-text))",
         },
         navy: {
           DEFAULT: "hsl(var(--navy))",
-          light: "hsl(var(--navy-light))",
-          dark: "hsl(var(--navy-dark))",
+          700: "hsl(var(--navy-700))",
         },
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
+          bg: "hsl(var(--success-bg))",
         },
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
+          bg: "hsl(var(--warning-bg))",
         },
+        danger: { bg: "hsl(var(--danger-bg))" },
+        link: "hsl(var(--link))",
+        "text-2": "hsl(var(--text-2))",
+        "row-selected": "hsl(var(--row-selected))",
+        whatsapp: "hsl(var(--whatsapp))",
+        status: Object.fromEntries(
+          ["new", "contacted", "qualified", "viewing", "negotiation", "won", "lost", "dnc"].flatMap((s) => [
+            [s, `hsl(var(--status-${s}))`],
+            [`${s}-bg`, `hsl(var(--status-${s}-bg))`],
+          ]),
+        ),
         info: {
           DEFAULT: "hsl(var(--info))",
           foreground: "hsl(var(--info-foreground))",
@@ -87,9 +100,23 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        display: ["Inter", "system-ui", "sans-serif"],
+        sans: ["var(--font-sans)"],
+        arabic: ["var(--font-arabic)"],
       },
+      fontSize: {
+        "2xs": ["0.75rem", { lineHeight: "1rem", fontWeight: "500" }],
+        xs: ["0.8125rem", { lineHeight: "1.125rem" }],
+        sm: ["0.875rem", { lineHeight: "1.25rem" }],
+        base: ["1rem", { lineHeight: "1.5rem" }],
+        lg: ["1.125rem", { lineHeight: "1.625rem" }],
+        xl: ["1.25rem", { lineHeight: "1.75rem" }],
+        "2xl": ["1.5rem", { lineHeight: "2rem" }],
+        "3xl": ["1.875rem", { lineHeight: "2.25rem" }],
+        "4xl": ["2.25rem", { lineHeight: "2.5rem" }],
+      },
+      height: { row: "2.5rem", "row-comfy": "3.25rem" },
+      boxShadow: { overlay: "var(--shadow-overlay)" },
+      transitionDuration: { fast: "120ms", base: "180ms", slow: "240ms" },
       keyframes: {
         "accordion-down": {
           from: { height: "0" },
@@ -107,22 +134,12 @@ export default {
           from: { opacity: "0", transform: "translateX(20px)" },
           to: { opacity: "1", transform: "translateX(0)" },
         },
-        "pulse-gold": {
-          "0%, 100%": { boxShadow: "0 0 0 0 hsl(43 74% 49% / 0.4)" },
-          "50%": { boxShadow: "0 0 0 8px hsl(43 74% 49% / 0)" },
-        },
-        shimmer: {
-          from: { backgroundPosition: "200% 0" },
-          to: { backgroundPosition: "-200% 0" },
-        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-in": "fade-in 0.3s ease-out",
         "slide-in-right": "slide-in-right 0.3s ease-out",
-        "pulse-gold": "pulse-gold 2s infinite",
-        shimmer: "shimmer 2s infinite linear",
       },
     },
   },
