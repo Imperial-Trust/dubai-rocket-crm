@@ -1,16 +1,18 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { missingAiCallingSecrets } from "../_shared/ai-calling-openai.ts";
-import { deleteTwilioRecording, RECORDING_RETENTION_DAYS, recordingSidFromUrl, summarizeCall } from "../_shared/call-intel.ts";
+import { deleteTwilioRecording, recordingSidFromUrl, summarizeCall } from "../_shared/call-intel.ts";
 import {
-  callingWindow, type ClaimResult, MAX_ATTEMPTS_PER_DAY, MAX_ATTEMPTS_PER_WEEK, needsConsent, parseStaffNumbers,
-} from "./compliance.ts";
+  callingWindow, type CallingPolicy, type CapResult, effectiveDisclosure, loadCallingPolicy, needsConsent, parseStaffNumbers,
+} from "../_shared/calling-policy.ts";
 
 // Runs every minute (pg_cron). Starts and finishes calls for Running campaigns.
 // Compliance guardrails (calling hours, opt-outs, retries) are enforced HERE,
-// not only in Adam's prompt:
-// - calling window 09:00-18:00 in the destination's local time (+ UAE Friday prayer), see compliance.ts
-// - at most 1 call per number per 24h and 2 per 7 days across ALL campaigns (claim_campaign_contact)
-// - find_property / get_listing campaigns only run with consent_confirmed
+// not only in Adam's prompt. The rules come from public.calling_policy (admin-editable, loaded once
+// per run; _shared/calling-policy.ts holds the defaults used if the row can't be read):
+// - calling window, weekdays, blocked periods and dates in the destination's local time
+// - per-number caps across ALL campaigns and single lead calls (claim_campaign_contact reads them)
+// - campaigns whose purpose is in consent_required_purposes only run with consent_confirmed
+// - recording on/off, retention, delete-on-objection, staff-number bypass, disclosure wording
 // TODO(compliance): no check against the UAE national Do Not Call Registry yet (no API available
 // here). Numbers on the registry must be imported into contact_opt_outs until an API is wired in.
 // Never log names, phone numbers or transcripts from this function.
@@ -60,7 +62,7 @@ function lines(obj: Record<string, unknown>, labels: Record<string, string> = {}
     .join("\n");
 }
 
-function buildContext(campaign: any, contact: any, crm: string | null) {
+function buildContext(campaign: any, contact: any, crm: string | null, policy: CallingPolicy) {
   const wrap = Math.round((campaign.wrapup_seconds ?? 240) / 60);
   const purpose = campaign.purpose === "other"
     ? `Other — ${campaign.purpose_custom ?? ""}`
@@ -90,7 +92,10 @@ function buildContext(campaign: any, contact: any, crm: string | null) {
     "Around 9 to 9.5 minutes, strongly consider a graceful close: confirm the next step, capture key information, say a Sales Manager will follow up (e.g. on WhatsApp), and say goodbye naturally. Do not cut off abruptly.",
     "Around 10 minutes is the normal maximum. Only finish the immediate important exchange if ending would damage a real opportunity, then hand over.",
     "If the person asks not to be contacted again, apologise, confirm they will not be called again, and end the call politely.",
-    "Your first turn must say that you are calling from Imperial Trust, that you are an AI assistant and that the call is recorded. If the person objects to the recording or to speaking with an AI, apologise, say you will not call again, set do_not_contact to true (and add \"recording_objection\" to objections if it was the recording), and end the call.",
+    `Your first turn must include this disclosure: "${effectiveDisclosure(policy)}"`,
+    policy.objection_action === "end_call_only"
+      ? `If the person objects to speaking with an AI${policy.recording_enabled ? " or to the recording" : ""}, apologise, say goodbye and end the call; do not set do_not_contact for that reason alone${policy.recording_enabled ? " (add \"recording_objection\" to objections if it was the recording)" : ""}.`
+      : `If the person objects to speaking with an AI${policy.recording_enabled ? " or to the recording" : ""}, apologise, say you will not call again, set do_not_contact to true${policy.recording_enabled ? " (and add \"recording_objection\" to objections if it was the recording)" : ""}, and end the call.`,
   ].join("\n");
 
   return { campaignBrief, contactInfo, guidance };
@@ -208,6 +213,11 @@ Deno.serve(async (req) => {
 });
 
 async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
+  // Admin-editable rules, read once per run (defaults if the row is missing or unreadable).
+  const { policy, fromDatabase } = await loadCallingPolicy(admin);
+  if (!fromDatabase) console.error("calling_policy not readable, using built-in defaults");
+  const retentionMs = policy.recording_retention_days * 86400_000;
+
   // ---------- Phase A: finish calls in progress ----------
   const { data: open } = await admin
     .from("campaign_call_attempts")
@@ -250,9 +260,9 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
     let recordingDeletedAt: string | null = null;
     let objected = false;
 
-    // The person objected to the recording: delete it from Twilio now instead of keeping it for
-    // RECORDING_RETENTION_DAYS. (Adam already ended the call and marked the number do-not-contact.)
-    if (recSid && a.interaction_id) {
+    // The person objected to the recording: delete it from Twilio now instead of keeping it for the
+    // retention period (calling_policy.delete_recording_on_objection).
+    if (policy.delete_recording_on_objection && recSid && a.interaction_id) {
       const { data: results } = await admin.from("ai_call_results").select("objections").eq("interaction_id", a.interaction_id);
       objected = (results ?? []).some((r: any) =>
         Array.isArray(r.objections) && r.objections.some((o: unknown) => String(o).toLowerCase().includes(RECORDING_OBJECTION)));
@@ -284,7 +294,7 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
       recording_deleted_at: recordingDeletedAt,
       // On an objection whose delete failed, expire now so the sweep below retries every minute.
       recording_expires_at: !recSid || recordingDeletedAt ? null
-        : new Date(Date.now() + (objected ? 0 : RECORDING_RETENTION_DAYS * 86400_000)).toISOString(),
+        : new Date(Date.now() + (objected ? 0 : retentionMs)).toISOString(),
       ended_at: new Date().toISOString(),
     }).eq("id", a.id);
 
@@ -378,7 +388,8 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
   // Staff mobiles (STAFF_FORWARD_NUMBERS secret, comma-separated) are internal test numbers:
   // they may be dialled outside calling hours and are exempt from the per-number caps.
   // Unset secret = no exemptions; every number follows the normal rules.
-  const staffNumbers = new Set(parseStaffNumbers(Deno.env.get("STAFF_FORWARD_NUMBERS")));
+  // calling_policy.staff_numbers_bypass = false treats staff numbers like any other number.
+  const staffNumbers = new Set(policy.staff_numbers_bypass ? parseStaffNumbers(Deno.env.get("STAFF_FORWARD_NUMBERS")) : []);
   const { data: campaigns } = await admin.from("call_campaigns").select("*").eq("status", "running");
 
   for (const camp of campaigns ?? []) {
@@ -391,7 +402,7 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
       continue;
     }
     // Cold calls to property owners need confirmed consent (also enforced by a DB trigger on start).
-    if (needsConsent(camp)) {
+    if (needsConsent(camp, policy)) {
       await admin.from("call_campaigns").update({
         status: "paused",
         backend_error: "This campaign calls property owners. Confirm that the contacts consented to be called before starting it. Campaign paused automatically — no calls were made.",
@@ -472,7 +483,7 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
       const isStaff = staffNumbers.has(to);
       // Calling window in the destination's local time (UAE: also not during Friday prayer).
       // Outside it only staff test numbers may be dialled.
-      if (!isStaff && !callingWindow(to).allowed) { summary.outsideHours++; continue; }
+      if (!isStaff && !callingWindow(to, policy).allowed) { summary.outsideHours++; continue; }
 
       // System-level opt-out checks (all campaigns + CRM leads)
       const { data: opt } = await admin.from("contact_opt_outs").select("id").eq("phone_normalized", contact.phone_normalized).maybeSingle();
@@ -504,10 +515,9 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
       // a number another campaign is dialling right now. Capped contacts stay pending.
       const { data: claim, error: claimErr } = await admin.rpc("claim_campaign_contact", {
         _contact_id: contact.id, _enforce_caps: !isStaff,
-        _max_per_day: MAX_ATTEMPTS_PER_DAY, _max_per_week: MAX_ATTEMPTS_PER_WEEK,
       });
       if (claimErr) { console.error("claim failed", claimErr.message); continue; }
-      const result = claim as ClaimResult;
+      const result = claim as CapResult;
       if (result === "cap_day" || result === "cap_week" || result === "number_busy") { summary.capped++; continue; }
       if (result !== "claimed") continue;
 
@@ -516,7 +526,7 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
         const { data: l } = await admin.from("leads").select("status, lead_notes, preferred_area, language").eq("id", contact.lead_id).maybeSingle();
         if (l) crm = lines(l as any);
       }
-      const ctx = buildContext(camp, contact, crm);
+      const ctx = buildContext(camp, contact, crm, policy);
       const dialled = to.replace(/\D/g, "");
 
       // Context is stored server-side on the interaction; the OpenAI SIP webhook reads it
@@ -537,14 +547,18 @@ async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
         if (!inter?.id) throw new Error("Could not create call record");
         // The owner joins a private conference; openai-call-status adds Adam (OpenAI SIP)
         // as soon as the owner answers. A conference lets managers listen in muted.
-        // The call is recorded (Record=true); Adam's opening line discloses this (master prompt).
+        // Recorded only when calling_policy.recording_enabled; Adam's disclosure follows the same setting.
         const twiml = `<Response><Dial><Conference beep="false" waitUrl="" startConferenceOnEnter="true" endConferenceOnExit="true">ai-${inter.id}</Conference></Dial></Response>`;
         const cb = `${SUPABASE_URL}/functions/v1/openai-call-status?interaction_id=${inter.id}`;
         const form = new URLSearchParams({
           To: to, From: TW_FROM, Twiml: twiml, Timeout: "30",
           StatusCallback: cb, StatusCallbackMethod: "POST",
-          Record: "true", RecordingStatusCallback: cb, RecordingStatusCallbackMethod: "POST",
+          Record: policy.recording_enabled ? "true" : "false",
         });
+        if (policy.recording_enabled) {
+          form.append("RecordingStatusCallback", cb);
+          form.append("RecordingStatusCallbackMethod", "POST");
+        }
         form.append("StatusCallbackEvent", "initiated");
         form.append("StatusCallbackEvent", "ringing");
         form.append("StatusCallbackEvent", "answered");

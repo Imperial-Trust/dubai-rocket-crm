@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { createRealtimeClientSecret, CallContext } from "../_shared/openai-realtime.ts";
+import { callingPolicyForCall, createRealtimeClientSecret, CallContext } from "../_shared/openai-realtime.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,7 +49,9 @@ Deno.serve(async (req) => {
       extra: extra ?? null,
     };
 
-    const result = await createRealtimeClientSecret(ctx);
+    // The calling policy is admin-only under RLS, so it is read with the service role.
+    const policy = await callingPolicyForCall(createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!));
+    const result = await createRealtimeClientSecret(ctx, policy);
     if (!result.ok) return json({ error: result.message }, result.status);
 
     return json({

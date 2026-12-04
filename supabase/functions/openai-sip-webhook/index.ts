@@ -1,7 +1,7 @@
 import WsClient from "npm:ws@8.18.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
-  buildInstructions, getOpenAIKey, OPENAI_REALTIME_MODEL, OPENAI_REALTIME_VOICE, submitCallResultTool,
+  buildInstructions, callingPolicyForCall, getOpenAIKey, OPENAI_REALTIME_MODEL, OPENAI_REALTIME_VOICE, submitCallResultTool,
 } from "../_shared/openai-realtime.ts";
 import { OPENAI_REALTIME_VOICES, styleInstruction } from "../_shared/voice-providers.ts";
 import { endCallTool, verifyOpenAIWebhook } from "../_shared/ai-calling-openai.ts";
@@ -49,6 +49,8 @@ Deno.serve(async (req) => {
     const match = brief.match(/price guidance[^:\n]*:\s*([\s\S]*?)(?=\n[A-Z][A-Z /]+:|$)/i);
     if (match?.[1]?.trim()) priceGuidance = match[1].trim();
   }
+  // Disclosure wording, recording notice and objection rule come from the admin-editable calling policy.
+  const policy = await callingPolicyForCall(admin);
   const instructions = buildInstructions({
     owner: { name: m.lead_name ?? null, first_name: deriveFirstName(m.lead_name), phone: m.to_number ?? null },
     extra: {
@@ -56,7 +58,7 @@ Deno.serve(async (req) => {
       contact_info: m.contact_info ?? null,
       call_guidance: m.call_guidance ?? null,
     },
-  }) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### ASKING THE OWNER'S PRICE (mandatory)
+  }, policy) + `\n\n### SPEAKING STYLE\n${styleInstruction(m.speaking_style)}` + `\n\n### ASKING THE OWNER'S PRICE (mandatory)
 Ask the owner for their asking price or a ballpark figure ONLY ONCE in the whole call. If they say they don't know, aren't sure, or ask you for the price instead, NEVER ask for their price again in any wording (no "ballpark", "what number", "what would make it worthwhile"). Accept it and move on. Likewise ask the follow-up channel question (WhatsApp or manager call) only once; if the answer is unclear, pick WhatsApp and close. Do not repeat any question the owner has already answered.` + `\n\n### NEVER RESTART THE GREETING (mandatory)
 Greet and introduce yourself ONLY ONCE per call. If the owner says "hi", "hello" or their name again after your greeting, they probably could not hear you well: do NOT repeat the greeting or the introduction. Instead say briefly "Hi, can you hear me okay?" and wait. If they confirm, continue from where you were in one short sentence. If they keep saying hello with no sign of hearing you after two tries, say "Sorry, the line seems bad, we'll try you again later. Goodbye." and end the call.` + `\n\n### VOICEMAIL / ANSWERING MACHINE (mandatory)
 If what answers is a recorded greeting or voicemail — signs include "leave a message", "not available", "please record", "after the beep/tone", a long beep, or a clearly pre-recorded announcement — do NOT greet, do NOT introduce yourself, and do NOT leave any message. Say nothing, then immediately call submit_call_result (call_summary: "Reached voicemail/answering machine", next_action: "retry later", human_handoff_required: false, do_not_contact: false, all other fields null or empty) and then call end_call. If you are unsure whether it is a person or a recording, wait silently for up to 3 seconds; if the speech continues without responding to you, treat it as voicemail.` + `\n\n### PRICE GUIDANCE

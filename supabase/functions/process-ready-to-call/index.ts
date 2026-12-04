@@ -123,6 +123,7 @@ Deno.serve(async (req) => {
 
     let result: any = null;
     let errorMsg: string | null = null;
+    let blockedByPolicy = false;
     try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/twilio-ai-call`, {
         method: "POST",
@@ -130,9 +131,18 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ leadId: lead.id, to: lead.phone, name: lead.full_name, agent: agentInfo }),
       });
       result = await res.json().catch(() => ({}));
+      blockedByPolicy = res.status === 409;
       if (!res.ok || !result?.success) errorMsg = result?.error ?? `HTTP ${res.status}`;
     } catch (e) {
       errorMsg = e instanceof Error ? e.message : "Unknown error";
+    }
+
+    // Calling policy said not now (outside calling hours, blocked day, per-number cap): release the
+    // claim and leave the lead Ready to call so a later run dials it when allowed.
+    if (blockedByPolicy) {
+      await admin.from("leads").update({ ai_state: "Idle" }).eq("id", lead.id).eq("ai_state", "AIEngaging");
+      summary.skipped++;
+      continue;
     }
 
     if (errorMsg) {

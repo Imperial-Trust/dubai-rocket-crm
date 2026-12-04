@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkLeadAccess, requireUser } from "../_shared/auth.ts";
+import {
+  callingWindow, capMessage, type CapResult, effectiveDisclosure, loadCallingPolicy, parseStaffNumbers, windowMessage,
+} from "../_shared/calling-policy.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -77,26 +80,33 @@ serve(async (req) => {
       );
     }
 
-    // Log the interaction
-    const { data: interaction, error: interactionError } = await supabase
-      .from('ai_channel_interactions')
-      .insert({
-        lead_id: leadId,
-        channel: 'voice',
-        direction: 'outbound',
-        status: 'pending',
-        ai_model: 'elevenlabs-twilio',
-        metadata: {
-          to_number: to,
-          lead_name: lead.full_name,
-        },
-      })
-      .select()
-      .single();
-
-    if (interactionError) {
-      console.error('Failed to log interaction:', interactionError);
+    // Calling policy (admin-editable): calling window and per-number caps apply to single calls too.
+    const { policy } = await loadCallingPolicy(supabase);
+    const isStaff = policy.staff_numbers_bypass &&
+      parseStaffNumbers(Deno.env.get('STAFF_FORWARD_NUMBERS')).includes(to);
+    if (!isStaff) {
+      const win = callingWindow(to, policy);
+      if (!win.allowed) {
+        return new Response(
+          JSON.stringify({ error: windowMessage(win), code: win.reason, timeZone: win.timeZone, localTime: win.localTime }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
+
+    // Checks the per-number caps (shared with campaigns) and logs the interaction in one transaction.
+    const { data: claim, error: claimError } = await supabase.rpc('claim_manual_call', {
+      _lead_id: leadId, _to_number: to, _lead_name: lead.full_name ?? null, _enforce_caps: !isStaff,
+    });
+    if (claimError) throw new Error(`Could not check the calling limits: ${claimError.message}`);
+    const claimResult = String(claim?.result ?? '');
+    if (claimResult !== 'claimed') {
+      return new Response(
+        JSON.stringify({ error: capMessage(claimResult as CapResult, policy), code: claimResult }),
+        { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    const interaction: { id: string } | null = claim?.interaction_id ? { id: String(claim.interaction_id) } : null;
 
     console.log('Initiating ElevenLabs outbound call');
     console.log('Agent ID:', ELEVENLABS_AGENT_ID);
@@ -126,6 +136,9 @@ serve(async (req) => {
               budget: lead.budget_min ? `AED ${lead.budget_min?.toLocaleString()} - ${lead.budget_max?.toLocaleString()}` : 'not specified',
               lead_id: leadId,
               interaction_id: interaction?.id || '',
+              // Disclosure from calling_policy: the ElevenLabs agent's first message must speak {{disclosure}}.
+              disclosure: effectiveDisclosure(policy),
+              recording_enabled: policy.recording_enabled ? 'yes' : 'no',
             },
           },
         }),
