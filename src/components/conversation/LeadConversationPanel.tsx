@@ -43,6 +43,7 @@ export function LeadConversationPanel({ lead, className, showFilters = true }: {
         leadId={lead.id}
         leadName={lead.full_name}
         hasEmail={!!lead.email}
+        leadEmail={lead.email}
         doNotContact={!!lead.do_not_contact}
         canMessage={canMessage}
         onOpenTemplate={() => setTemplateOpen(true)}

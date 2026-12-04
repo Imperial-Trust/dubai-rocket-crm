@@ -5,6 +5,7 @@ import { FileText, Loader2, Mail, MessageCircle, Send, StickyNote } from "lucide
 import { Link } from "react-router-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { renderTemplate, useCompanySetting, useTemplates } from "@/hooks/useCrmTables";
+import { replySubject, textToEmailHtml } from "@/lib/emailBody";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +19,8 @@ interface Props {
   leadId: string;
   leadName: string;
   hasEmail: boolean;
+  /** The lead's address, for inline email replies. */
+  leadEmail?: string | null;
   doNotContact?: boolean;
   /** Owner, manager or admin: the WhatsApp sender refuses everyone else. */
   canMessage: boolean;
@@ -38,7 +41,7 @@ async function readError(error: unknown) {
 }
 
 /** Reply box under the conversation: WhatsApp free text inside the 24-hour window, notes, and a jump to the email editor. */
-export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage, onOpenTemplate, onOpenEmail, className }: Props) {
+export function Composer({ leadId, leadName, hasEmail, leadEmail, doNotContact, canMessage, onOpenTemplate, onOpenEmail, className }: Props) {
   const { t } = useI18n();
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -46,6 +49,36 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  // The newest email from this lead, so a reply stays in the same thread.
+  const lastInbound = useQuery({
+    queryKey: ["last-inbound-email", leadId],
+    enabled: mode === "email" && hasEmail,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("emails")
+        .select("subject, resend_message_id, thread_id")
+        .eq("lead_id", leadId)
+        .eq("direction", "inbound")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const signature = useQuery({
+    queryKey: ["my-email-signature", user?.id],
+    enabled: mode === "email" && !!user,
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("email_signature").eq("id", user!.id).maybeSingle();
+      return data?.email_signature ?? null;
+    },
+  });
+  useEffect(() => {
+    if (mode === "email") setSubject((cur) => cur || replySubject(lastInbound.data?.subject));
+  }, [mode, lastInbound.data]);
   const templates = useTemplates();
   const company = useCompanySetting<{ name?: string }>("company");
   const usable = (templates.data ?? []).filter((x) => (mode === "whatsapp" ? x.channel === "whatsapp" || x.channel === "snippet" : x.channel === "snippet"));
@@ -59,7 +92,10 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
     setText((cur) => (cur.trim() ? `${cur}\n${filled}` : filled));
   };
 
-  useEffect(() => setText(""), [leadId]);
+  useEffect(() => {
+    setText("");
+    setSubject("");
+  }, [leadId]);
 
   const status = useQuery({
     queryKey: ["wa-status", leadId],
@@ -82,7 +118,25 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
     if (!body || busy) return;
     setBusy(true);
     try {
-      if (mode === "whatsapp") {
+      if (mode === "email") {
+        if (!leadEmail) throw new Error(t("email.noEmail"));
+        if (!subject.trim()) throw new Error(t("email.subject"));
+        // The sender comes from the caller's profile on the server, so no "from" is sent.
+        const { error } = await supabase.functions.invoke("send-email", {
+          body: {
+            to: leadEmail,
+            subject: subject.trim(),
+            text: body,
+            html: textToEmailHtml(body, signature.data),
+            leadId,
+            inReplyTo: lastInbound.data?.resend_message_id ?? undefined,
+            threadId: lastInbound.data?.thread_id ?? undefined,
+          },
+        });
+        if (error) throw new Error(await readError(error));
+        toast.success(t("email.sent"));
+        setSubject("");
+      } else if (mode === "whatsapp") {
         const { error } = await supabase.functions.invoke("send-whatsapp", { body: { leadId, message: body } });
         if (error) throw new Error(await readError(error));
         toast.success(t("composer.sent"));
@@ -144,14 +198,6 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
 
       {doNotContact && mode !== "note" ? (
         <p className="text-sm text-destructive">{t("composer.dnc")}</p>
-      ) : mode === "email" ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="flex-1 text-sm text-muted-foreground">{t("composer.emailHint")}</p>
-          <Button onClick={onOpenEmail}>
-            <Mail className="h-4 w-4" aria-hidden="true" />
-            {t("composer.writeEmail")}
-          </Button>
-        </div>
       ) : mode === "whatsapp" && !status.isLoading && !windowOpen ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="flex-1 text-sm text-muted-foreground">{status.error ? String((status.error as Error).message) : t("composer.templateHint")}</p>
@@ -162,15 +208,28 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
         </div>
       ) : (
         <form
-          className="flex items-end gap-2 rounded-xl border border-input bg-card p-2 ps-3 focus-within:ring-2 focus-within:ring-ring"
+          className="flex flex-wrap items-end gap-2 rounded-xl border border-input bg-card p-2 ps-3 focus-within:ring-2 focus-within:ring-ring"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
           }}
         >
+          {mode === "email" && (
+            <div className="flex w-full flex-col gap-1 border-b pb-2">
+              <label className="sr-only" htmlFor={`subject-${leadId}`}>{t("email.subject")}</label>
+              <input
+                id={`subject-${leadId}`}
+                dir="auto"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder={t("email.subject")}
+                className="bg-transparent text-base font-medium outline-none placeholder:text-muted-foreground sm:text-sm"
+              />
+            </div>
+          )}
           <textarea
             dir="auto"
-            rows={2}
+            rows={mode === "email" ? 4 : 2}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -184,9 +243,9 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
                 void submit();
               }
             }}
-            aria-label={mode === "note" ? t("composer.placeholderNote") : `${t("composer.placeholderWa")} · ${leadName}`}
-            placeholder={mode === "note" ? t("composer.placeholderNote") : t("composer.placeholderWa")}
-            className="min-h-[44px] flex-1 resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+            aria-label={mode === "note" ? t("composer.placeholderNote") : mode === "email" ? `${t("email.body")} · ${leadName}` : `${t("composer.placeholderWa")} · ${leadName}`}
+            placeholder={mode === "note" ? t("composer.placeholderNote") : mode === "email" ? t("email.body") : t("composer.placeholderWa")}
+            className="min-h-[44px] min-w-0 flex-1 resize-none bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
             disabled={mode === "whatsapp" && status.isLoading}
           />
           <DropdownMenu open={tplOpen} onOpenChange={setTplOpen}>
@@ -215,12 +274,17 @@ export function Composer({ leadId, leadName, hasEmail, doNotContact, canMessage,
           </DropdownMenu>
           <Button type="submit" disabled={!text.trim() || busy}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
-            {mode === "note" ? t("composer.saveNote") : t("composer.send")}
+            {mode === "note" ? t("composer.saveNote") : mode === "email" ? t("email.send") : t("composer.send")}
           </Button>
         </form>
       )}
       <p className="mt-1.5 hidden text-xs text-muted-foreground sm:block">
         <kbd className="rounded border px-1">Ctrl/⌘</kbd> + <kbd className="rounded border px-1">Enter</kbd> {t("composer.hintSend")}
+        {mode === "email" && (
+          <button type="button" onClick={onOpenEmail} className="ms-3 text-link hover:underline">
+            {t("email.fullEditor")}
+          </button>
+        )}
       </p>
     </div>
   );
