@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useVisibleInterval } from '@/hooks/useVisibleInterval';
+import { useRealtimeTable } from '@/hooks/useRealtimeTable';
+import { applyRowChanges, incompleteIds } from '@/lib/realtimeMerge';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
@@ -33,7 +35,20 @@ export function CallbacksPanel({ campaignId }: { campaignId?: string }) {
   }, [campaignId]);
 
   useEffect(() => { load(); }, [load]);
-  useVisibleInterval(load, 30000);
+  // New and changed callbacks arrive through Realtime; patch just those rows.
+  useRealtimeTable<Row>({
+    table: 'inbound_calls', filter: campaignId ? `campaign_id=eq.${campaignId}` : null, onResync: load,
+    onChanges: (ch) => {
+      setRows((prev) => applyRowChanges(prev, ch, {
+        keep: (r) => !campaignId || r.campaign_id === campaignId,
+        sort: (a, b) => b.created_at.localeCompare(a.created_at),
+        limit: 100,
+      }));
+      if (incompleteIds(ch).length) void load();
+    },
+  });
+  // Safety net, because Realtime can drop events.
+  useVisibleInterval(load, 120_000);
 
   const markHandled = async (id: string, handled: boolean) => {
     setRows((r) => r.map((x) => (x.id === id ? { ...x, handled } : x)));

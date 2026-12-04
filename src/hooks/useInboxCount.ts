@@ -1,7 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
+import { useRealtimeTable } from "@/hooks/useRealtimeTable";
 
 /**
  * The real number behind the Inbox badge: new leads nobody has answered yet plus unread
@@ -23,6 +25,17 @@ export function useInboxCount() {
       return (leads.count ?? 0) + (emails.count ?? 0);
     },
   });
-  useVisibleInterval(() => void query.refetch(), user ? 60_000 : null);
+  // The count is two cheap head-only counts: re-count when leads or emails change
+  // (once per burst), and every 120 s while visible in case Realtime dropped an event.
+  const qc = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const recount = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void qc.invalidateQueries({ queryKey: ["inbox-count"] }), 2000);
+  }, [qc]);
+  useRealtimeTable({ table: "leads", enabled: !!user, onChanges: recount, onResync: recount });
+  useRealtimeTable({ table: "emails", enabled: !!user, onChanges: recount, onResync: recount });
+  useVisibleInterval(() => void query.refetch(), user ? 120_000 : null);
   return query.data ?? 0;
 }
