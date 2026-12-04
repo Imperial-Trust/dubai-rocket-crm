@@ -76,3 +76,30 @@ the signature will not match and the function needs that public URL.
   `curl -i -X POST https://<project-ref>.supabase.co/functions/v1/receive-email -d '{}'` returns `401`.
 - A real inbound email, WhatsApp message, Meta lead and AI call still arrive.
 - The email queue and reminders still run on schedule (check the function logs for `401`).
+
+## 5. Job health alerts
+
+Migration `20261204170000_job_runs_and_alerts.sql` adds `job_runs`, `system_alerts` and a
+pg_cron job `check-job-health` (every 5 minutes). The five `process-*` functions record each run
+in `job_runs`; failures show in **Settings → System health** and, once `TELEGRAM_BOT_TOKEN` is
+set, critical ones go to admins with a Telegram chat id (at most once an hour per alert).
+
+`net._http_response` does not say which URL a response belongs to. To let the health check
+see failed or timed-out calls per job, change each job's cron command to go through
+`public.cron_http_post`, which records the request id. Keep each job's current schedule and
+secret name (`campaign_call_cron`, `ready_call_cron`, `email_queue_cron`,
+`meeting_reminder_cron`, `event_reminder_cron`):
+
+```sql
+-- Not run against the live database: review it, and copy the schedule from the existing job.
+select cron.schedule('process-email-queue', '<existing schedule>', $$
+  select public.cron_http_post(
+    'process-email-queue',
+    'https://<project-ref>.supabase.co/functions/v1/process-email-queue',
+    'email_queue_cron'
+  );
+$$);
+```
+
+Without this step the other checks still work: failed runs recorded by the functions, the
+pg_cron command itself failing, and no successful run for more than 10 minutes.
