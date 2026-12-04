@@ -4,13 +4,13 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/u
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/i18n";
-import { NAV_ITEMS, isActive } from "./navigation";
+import { visibleNavItems, isActive } from "./navigation";
 
 /** "More" sheet on phones: the rest of the seven top-level items and sign-out. */
 export function MobileDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, roles } = useAuth();
   const { t } = useI18n();
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -19,7 +19,7 @@ export function MobileDrawer({ open, onOpenChange }: { open: boolean; onOpenChan
           <DrawerTitle>{t("nav.more")}</DrawerTitle>
         </DrawerHeader>
         <ul className="px-3">
-          {NAV_ITEMS.filter((i) => i.enabled).map((item) => (
+          {visibleNavItems(roles).map((item) => (
             <li key={item.key}>
               <Link
                 to={item.href}

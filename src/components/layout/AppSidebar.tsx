@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useInboxCount } from "@/hooks/useInboxCount";
 import { useI18n } from "@/i18n";
 import { getInitials } from "@/lib/format";
-import { NAV_ITEMS, isActive } from "./navigation";
+import { visibleNavItems, isActive } from "./navigation";
 
 const STORAGE_KEY = "crm.rail-collapsed";
 
@@ -62,7 +62,7 @@ export function AppSidebar() {
       </Link>
 
       <ul className="flex flex-col gap-0.5">
-        {NAV_ITEMS.filter((i) => i.enabled).map((item) => {
+        {visibleNavItems(roles).map((item) => {
           const active = isActive(item, pathname);
           const Icon = item.icon;
           const count = item.key === "inbox" ? inboxCount : 0;
