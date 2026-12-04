@@ -8,7 +8,8 @@ import { lazy, Suspense } from "react";
 import { AuthProvider } from "@/hooks/useAuth";
 import { I18nProvider } from "@/i18n";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-const FreshLeads = lazy(() => import("./pages/FreshLeads"));
+const Leads = lazy(() => import("./pages/Leads"));
+const Inbox = lazy(() => import("./pages/Inbox"));
 const LeadProfile = lazy(() => import("./pages/LeadProfile"));
 const DealsPipeline = lazy(() => import("./pages/DealsPipeline"));
 const Calendar = lazy(() => import("./pages/Calendar"));
@@ -50,8 +51,8 @@ const App = () => (
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/" element={<Navigate to="/inbox" replace />} />
-            <Route path="/inbox" element={<Navigate to="/leads" replace />} />
-            <Route path="/leads" element={<ProtectedRoute><FreshLeads /></ProtectedRoute>} />
+            <Route path="/inbox" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />
+            <Route path="/leads" element={<ProtectedRoute><Leads /></ProtectedRoute>} />
             <Route path="/leads/:id" element={<ProtectedRoute><LeadProfile /></ProtectedRoute>} />
             <Route path="/deals" element={features.deals ? <ProtectedRoute><DealsPipeline /></ProtectedRoute> : <Navigate to="/leads" replace />} />
             <Route path="/users" element={<Navigate to="/admin/users" replace />} />

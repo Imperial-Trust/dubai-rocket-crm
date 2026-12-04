@@ -1,12 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ArrowRightLeft, Bot, CalendarClock, Check, ChevronDown, Mail, MessageCircle, MoreHorizontal, Pencil, Phone, StickyNote, UserX } from 'lucide-react';
+import { toast } from 'sonner';
+import { format } from 'date-fns';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { LeadDetailsCard } from '@/components/leads/LeadDetailsCard';
-import { LeadStatusSelector } from '@/components/leads/LeadStatusSelector';
-import { LeadTimeline } from '@/components/leads/LeadTimeline';
-import { QuickActionsBar } from '@/components/leads/QuickActionsBar';
 import { WhatsAppComposeDialog } from '@/components/leads/WhatsAppComposeDialog';
-import { WhatsAppConversation } from '@/components/leads/WhatsAppConversation';
 import { AddNoteDialog } from '@/components/leads/AddNoteDialog';
 import { LogCallDialog, CallLogData } from '@/components/leads/LogCallDialog';
 import { ScheduleCallbackDialog } from '@/components/leads/ScheduleCallbackDialog';
@@ -16,17 +14,22 @@ import { AIEngagementPanel } from '@/components/leads/AIEngagementPanel';
 import { AIVoiceCallDialog } from '@/components/leads/AIVoiceCallDialog';
 import { AICallStatusPanel } from '@/components/leads/AICallStatusPanel';
 import { ComposeEmailDialog } from '@/components/leads/ComposeEmailDialog';
-import { LeadEmailInbox } from '@/components/leads/LeadEmailInbox';
+import { ConversationThread } from '@/components/conversation/ConversationThread';
+import { LeadConversationPanel } from '@/components/conversation/LeadConversationPanel';
+import { StatusPill } from '@/components/crm/StatusPill';
+import { EmptyState, LoadingRows } from '@/components/crm/States';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useTeamDirectory } from '@/hooks/useTeamDirectory';
-import { LeadStatus, LeadTemperature, CallOutcome, Activity, Lead } from '@/types/crm';
-import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2, Mail, MessageCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import { useLeadConversation } from '@/hooks/useLeadConversation';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { useI18n } from '@/i18n';
+import { LEAD_STATUSES } from '@/lib/status';
+import { getInitials } from '@/lib/format';
+import { LeadStatus, LeadTemperature, CallOutcome, Activity } from '@/types/crm';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
 import { useActivities } from '@/hooks/useActivities';
 import { useCallbacks } from '@/hooks/useCallbacks';
 import { useLead } from '@/hooks/useLeads';
@@ -100,7 +103,11 @@ const LeadProfile = () => {
   
   const { scheduleCallbackWithLead } = useCallbacks({ leadId: id });
 
-  const { byId: teamById } = useTeamDirectory();
+  const { byId: teamById, nameOf } = useTeamDirectory();
+  const { t, formatDate, formatRelative, formatAED } = useI18n();
+  const isMobile = useIsMobile();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const conversation = useLeadConversation(id);
 
   // Transform DB activities to the format expected by LeadTimeline
   const activities: Activity[] = useMemo(() => {
@@ -128,30 +135,37 @@ const LeadProfile = () => {
   // Loading state
   if (leadLoading) {
     return (
-      <AppLayout>
-        <div className="flex flex-col items-center justify-center h-[60vh] text-center">
-          <Loader2 className="h-12 w-12 animate-spin text-primary mb-4" />
-          <p className="text-muted-foreground">Loading lead details...</p>
+      <AppLayout bleed>
+        <div className="border-b bg-card px-6 py-4">
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-11 w-11 rounded-full" />
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-56" />
+              <Skeleton className="h-4 w-80" />
+            </div>
+          </div>
         </div>
+        <LoadingRows rows={5} />
       </AppLayout>
     );
   }
 
-  // Not found state
+  // Not found, or row-level security hides it from this user
   if (!lead) {
     return (
       <AppLayout>
-        <div className="flex flex-col items-center justify-center h-[60vh] text-center">
-          <ActivityIcon className="h-16 w-16 text-muted-foreground/30 mb-4" />
-          <h2 className="text-xl font-semibold">Lead not found</h2>
-          <p className="text-muted-foreground mt-1">
-            The lead you're looking for doesn't exist or has been deleted.
-          </p>
-          <Button variant="outline" className="mt-4" onClick={() => navigate('/leads')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Leads
-          </Button>
-        </div>
+        <EmptyState
+          icon={UserX}
+          title={t('profile.notFoundTitle')}
+          body={t('profile.notFoundBody')}
+          action={
+            <Button variant="secondary" onClick={() => navigate('/leads')}>
+              <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
+              {t('profile.back')}
+            </Button>
+          }
+          className="mt-16"
+        />
       </AppLayout>
     );
   }
@@ -488,214 +502,284 @@ const LeadProfile = () => {
     setCurrentCallInteractionId(null);
   };
 
-  return (
-    <AppLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">{lead.full_name}</h1>
-              <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {lead.source}
-                </span>
-                {lead.ai_state !== 'Idle' && lead.ai_state !== 'Disabled' && (
-                  <span className={cn(
-                    'flex items-center gap-1 px-2 py-0.5 rounded-full text-xs',
-                    lead.ai_state === 'AIEngaging' && 'bg-accent/10 text-accent',
-                    lead.ai_state === 'TimerRunning' && 'bg-info/10 text-info',
-                    lead.ai_state === 'HumanTookOver' && 'bg-success/10 text-success',
-                  )}>
-                    <Bot className="h-3 w-3" />
-                    {lead.ai_state}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          
-          {/* Header Actions */}
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setScheduleDialogOpen(true)}>
-              <CalendarClock className="h-4 w-4 mr-2" />
-              Schedule Callback
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setTransferDialogOpen(true)}>
-              <ArrowRightLeft className="h-4 w-4 mr-2" />
-              Transfer
-            </Button>
-          </div>
+  const openTasks = activities
+    .filter((a) => a.type === 'task' && !a.completed && a.due_date)
+    .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''));
+  const nextDue = [lead.next_contact_date, openTasks[0]?.due_date].filter(Boolean).sort()[0] as string | undefined;
+  const nextTitle = openTasks[0] && openTasks[0].due_date === nextDue ? openTasks[0].title : t('profile.callbackFor', undefined, { when: '' }).trim();
+  const nextOverdue = !!nextDue && new Date(nextDue) < new Date();
+  const ownerName = lead.assigned_to ? (lead.assigned_to === user?.id ? t('common.you') : nameOf(lead.assigned_to)) : t('common.unassigned');
+  const canWhatsApp = isAdmin || isManager || lead.assigned_to === user?.id;
+  const when = (iso: string) => formatDate(iso, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  const logOutcome = () => {
+    setPendingCallOutcome(undefined);
+    setCallDialogOpen(true);
+  };
+
+  const field = (label: string, value: React.ReactNode) => (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{value || <span className="text-muted-foreground">{t('profile.notSet')}</span>}</dd>
+    </>
+  );
+
+  const details = (
+    <div className="divide-y">
+      <section className="p-5" aria-labelledby="req-h">
+        <div className="mb-2.5 flex items-center">
+          <h2 id="req-h" className="text-sm font-semibold">{t('profile.requirements')}</h2>
+          <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setEditDialogOpen(true)}>
+            {t('profile.edit')}
+          </Button>
         </div>
+        <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+          {field(t('profile.lookingFor'), lead.purpose ? t(`profile.purpose.${lead.purpose}`, lead.purpose) : undefined)}
+          {field(
+            t('profile.budget'),
+            lead.budget_min || lead.budget_max ? (
+              <span className="num">
+                {lead.budget_min ? formatAED(lead.budget_min) : ''}
+                {lead.budget_min && lead.budget_max ? ' – ' : ''}
+                {lead.budget_max ? formatAED(lead.budget_max) : ''}
+              </span>
+            ) : undefined,
+          )}
+          {field(t('profile.areas'), lead.preferred_area)}
+          {field(t('profile.unit'), lead.preferred_unit_type)}
+        </dl>
+      </section>
+      <section className="p-5" aria-labelledby="contact-h">
+        <h2 id="contact-h" className="mb-2.5 text-sm font-semibold">{t('profile.contact')}</h2>
+        <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+          {field(t('profile.mobile'), <bdi dir="ltr" className="num">{lead.phone}</bdi>)}
+          {field(t('common.email'), lead.email)}
+          {field(t('profile.nationality'), lead.nationality)}
+          {field(t('profile.language'), lead.language)}
+        </dl>
+      </section>
+      <section className="p-5" aria-labelledby="consent-h">
+        <h2 id="consent-h" className="mb-2.5 text-sm font-semibold">{t('profile.consent')}</h2>
+        <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+          {field(t('profile.waOptIn'), lead.whatsapp_opt_in ? t('profile.yes') : t('profile.no'))}
+          {field(t('profile.doNotContact'), <span className={cn(lead.do_not_contact && 'font-medium text-destructive')}>{lead.do_not_contact ? t('profile.yes') : t('profile.no')}</span>)}
+          {field(t('profile.doNotCall'), lead.do_not_call ? t('profile.yes') : t('profile.no'))}
+        </dl>
+      </section>
+      <section className="p-5" aria-labelledby="tasks-h">
+        <div className="mb-2.5 flex items-center">
+          <h2 id="tasks-h" className="text-sm font-semibold">{t('profile.tasks')}</h2>
+          <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setScheduleDialogOpen(true)}>
+            {t('profile.schedule')}
+          </Button>
+        </div>
+        {openTasks.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('profile.noTasks')}</p>
+        ) : (
+          <ul className="space-y-2">
+            {openTasks.slice(0, 5).map((task) => (
+              <li key={task.id} className="rounded-lg bg-secondary px-3 py-2 text-sm">
+                <p className="font-medium">{task.title}</p>
+                {task.due_date && (
+                  <p className={cn('num text-xs', new Date(task.due_date) < new Date() ? 'text-destructive' : 'text-muted-foreground')}>{when(task.due_date)}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="p-5" aria-label={t('profile.ai')}>
+        <AIEngagementPanel lead={lead} />
+      </section>
+    </div>
+  );
 
-        {/* Main Content Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column - Details & AI */}
-          <div className="lg:col-span-3 space-y-6">
-            <div className="bg-card rounded-xl border p-4">
-              <LeadDetailsCard lead={lead} onEdit={() => setEditDialogOpen(true)} />
-            </div>
-            
-            {/* AI Engagement Panel */}
-            <AIEngagementPanel lead={lead} onRefresh={() => {}} />
-          </div>
+  const nextStrip = (
+    <div
+      role="status"
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm sm:px-6',
+        !nextDue || nextOverdue ? 'bg-warning-bg text-warning' : 'bg-card text-foreground',
+      )}
+    >
+      <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {nextDue ? (
+        <span>
+          <b>{t('profile.next')}</b> {nextTitle} · <span className="num">{when(nextDue)}</span>
+        </span>
+      ) : (
+        <b>{t('profile.noNext')}</b>
+      )}
+      <Button variant="ghost" size="sm" className="ms-auto text-inherit" onClick={() => setScheduleDialogOpen(true)}>
+        {nextDue ? t('profile.change') : t('profile.setNext')}
+      </Button>
+    </div>
+  );
 
-          {/* Center Column - Actions & Status */}
-          <div className="lg:col-span-4 space-y-6">
-            <div className="bg-card rounded-xl border p-4">
-              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-4">
-                Quick Actions
-              </h3>
-              <QuickActionsBar
-                lead={lead}
-                onCall={handleCall}
-                onAICall={handleAICall}
-                onWhatsApp={handleWhatsApp}
-                canWhatsApp={isAdmin || isManager || lead.assigned_to === user?.id}
-                onEmail={handleEmail}
-                onSendBrochure={handleSendBrochure}
-                onAddNote={() => setNoteDialogOpen(true)}
-                onScheduleMeeting={() => setScheduleDialogOpen(true)}
-                onAddTask={() => toast.info('Add task coming soon...')}
-                onUploadFile={() => toast.info('File upload coming soon...')}
-                onCreateDeal={() => toast.info('Create deal coming soon...')}
-                onTakeOver={handleTakeOver}
-              />
-            </div>
+  const statusMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="inline-flex items-center gap-1 rounded-full" aria-label={t('profile.changeStatus')}>
+          <StatusPill status={lead.status} doNotContact={lead.do_not_contact} />
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {LEAD_STATUSES.map((s) => (
+          <DropdownMenuItem key={s} onClick={() => void handleStatusChange(s as LeadStatus)}>
+            <StatusPill status={s} />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
-            <div className="bg-card rounded-xl border p-4">
-              <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider mb-4">
-                Lead Status & Qualification
-              </h3>
-              <LeadStatusSelector
-                currentStatus={lead.status}
-                currentTemperature={lead.temperature}
-                onStatusChange={handleStatusChange}
-                onTemperatureChange={handleTemperatureChange}
-                onCallOutcome={handleCallOutcome}
-              />
-            </div>
-          </div>
+  const moreMenu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="secondary" size="icon" aria-label={t('profile.more')}>
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onClick={handleEmail} disabled={!lead.email}>
+          <Mail className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.email')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setScheduleDialogOpen(true)}>
+          <CalendarClock className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.schedule')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setNoteDialogOpen(true)}>
+          <StickyNote className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.addNote')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setTransferDialogOpen(true)}>
+          <ArrowRightLeft className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.transfer')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleAICall}>
+          <Bot className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.aiCall')}
+        </DropdownMenuItem>
+        {lead.ai_state === 'AIEngaging' && (
+          <DropdownMenuItem onClick={() => void handleTakeOver()}>
+            <Bot className="me-2 h-4 w-4" aria-hidden="true" />
+            {t('profile.takeOver')}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => setEditDialogOpen(true)}>
+          <Pencil className="me-2 h-4 w-4" aria-hidden="true" />
+          {t('profile.edit')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
-          {/* Right Column - Timeline */}
-          <div className="lg:col-span-5">
-            <div className="bg-card rounded-xl border">
-              <Tabs defaultValue="timeline" className="w-full">
-                <div className="px-4 pt-4 border-b">
-                  <TabsList className="grid w-full grid-cols-4">
-                    <TabsTrigger value="timeline" className="gap-2">
-                      <ActivityIcon className="h-4 w-4" />
-                      Timeline
-                    </TabsTrigger>
-                    <TabsTrigger value="emails" className="gap-2">
-                      <Mail className="h-4 w-4" />
-                      Emails
-                    </TabsTrigger>
-                    <TabsTrigger value="whatsapp" className="gap-2">
-                      <MessageCircle className="h-4 w-4" />
-                      WhatsApp
-                    </TabsTrigger>
-                    <TabsTrigger value="tasks" className="gap-2">
-                      <Clock className="h-4 w-4" />
-                      Tasks
-                    </TabsTrigger>
-                  </TabsList>
-                </div>
-                <TabsContent value="timeline" className="m-0">
-                  <ScrollArea className="h-[600px]">
-                    <div className="p-4">
-                      {activitiesLoading ? (
-                        <div className="space-y-4">
-                          {[1, 2, 3].map(i => (
-                            <div key={i} className="flex gap-3">
-                              <Skeleton className="h-8 w-8 rounded-full" />
-                              <div className="flex-1 space-y-2">
-                                <Skeleton className="h-4 w-3/4" />
-                                <Skeleton className="h-3 w-1/2" />
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <LeadTimeline 
-                          activities={activities} 
-                          onDeleteActivity={handleDeleteActivity}
-                          onHighlightActivity={handleHighlightActivity}
-                          highlightedActivities={highlightedActivities}
-                        />
-                      )}
-                    </div>
-                  </ScrollArea>
-                </TabsContent>
-                <TabsContent value="whatsapp" className="m-0">
-                  <ScrollArea className="h-[600px]">
-                    <div className="p-4"><WhatsAppConversation leadId={lead.id} refreshKey={waRefresh} /></div>
-                  </ScrollArea>
-                </TabsContent>
-                <TabsContent value="emails" className="m-0">
-                  <LeadEmailInbox
-                    lead={lead}
-                    onCompose={() => { setEmailReplyTo(undefined); setEmailForwardBody(undefined); setComposeEmailOpen(true); }}
-                    onReply={handleEmailReply}
-                    onForward={handleEmailForward}
-                  />
-                </TabsContent>
-                <TabsContent value="tasks" className="m-0 p-4">
-                  <div className="space-y-3">
-                    {activities.filter(a => a.type === 'task' && !a.completed).length > 0 ? (
-                      activities
-                        .filter(a => a.type === 'task' && !a.completed)
-                        .map(task => (
-                          <div key={task.id} className="p-3 rounded-lg bg-muted/50 border">
-                            <div className="flex items-center gap-2">
-                              <CalendarClock className="h-4 w-4 text-primary" />
-                              <span className="font-medium text-sm">{task.title}</span>
-                            </div>
-                            {task.body && (
-                              <p className="text-sm text-muted-foreground mt-1">{task.body}</p>
-                            )}
-                            {task.metadata?.scheduled_time && (
-                              <p className="text-xs text-primary mt-2">
-                                {String(task.metadata.scheduled_time)}
-                              </p>
-                            )}
-                          </div>
-                        ))
-                    ) : (
-                      <div className="flex flex-col items-center justify-center py-12 text-center">
-                        <Clock className="h-12 w-12 text-muted-foreground/30 mb-3" />
-                        <p className="text-sm text-muted-foreground">No pending tasks</p>
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          className="mt-4"
-                          onClick={() => setScheduleDialogOpen(true)}
-                        >
-                          <CalendarClock className="h-4 w-4 mr-2" />
-                          Schedule Callback
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </TabsContent>
-              </Tabs>
-            </div>
-          </div>
+  const header = (
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b bg-card px-4 py-3.5 sm:px-6">
+      <Button variant="ghost" size="icon" onClick={() => navigate('/leads')} aria-label={t('profile.back')}>
+        <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" />
+      </Button>
+      <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DDEBE3] text-[15px] font-semibold text-[#14532D] sm:flex" aria-hidden="true">
+        {getInitials(lead.full_name)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate text-xl font-semibold sm:text-2xl">{lead.full_name}</h1>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-text-2 sm:text-sm">
+          {statusMenu}
+          <button
+            type="button"
+            onClick={() => setTransferDialogOpen(true)}
+            className="inline-flex items-center gap-1 rounded-md px-1 hover:bg-secondary"
+            aria-label={`${t('profile.changeOwner')}: ${ownerName}`}
+          >
+            {ownerName}
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <bdi dir="ltr" className="num">{lead.phone}</bdi>
+          {lead.language && <span className="rounded bg-secondary px-1.5 text-xs font-medium">{lead.language}</span>}
+          <span>{t(`source.${lead.source}`, lead.source)} · {formatRelative(lead.created_at)}</span>
+          {lead.last_activity_at && <span>{t('profile.lastContact', undefined, { when: formatRelative(lead.last_activity_at) })}</span>}
         </div>
       </div>
+      {!isMobile && (
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={handleCall}>
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            {t('common.call')}
+          </Button>
+          <Button variant="secondary" onClick={handleWhatsApp} disabled={!canWhatsApp || lead.do_not_contact}>
+            <MessageCircle className="h-4 w-4 text-whatsapp" aria-hidden="true" />
+            {t('common.whatsapp')}
+          </Button>
+          <Button variant="primary" onClick={logOutcome}>
+            <Check className="h-4 w-4" aria-hidden="true" />
+            {t('profile.logOutcome')}
+          </Button>
+          {moreMenu}
+        </div>
+      )}
+      {isMobile && moreMenu}
+    </header>
+  );
+
+  return (
+    <AppLayout pageTitle={lead.full_name} bleed>
+      {isMobile ? (
+        <div className="flex min-h-[calc(100dvh-56px)] flex-col pb-[148px]">
+          {header}
+          {nextStrip}
+          <div className="flex justify-end px-4 pt-2">
+            <Button variant="ghost" size="sm" onClick={() => setDetailsOpen(true)}>
+              {t('profile.details')}
+            </Button>
+          </div>
+          <ConversationThread
+            items={conversation.data}
+            isLoading={conversation.isLoading}
+            error={conversation.error}
+            onRetry={() => void conversation.refetch()}
+            showFilters={false}
+          />
+          <div
+            role="toolbar"
+            aria-label={t('profile.more')}
+            className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 grid grid-cols-4 gap-2 border-t bg-card px-3 py-2.5"
+          >
+            {[
+              { label: t('common.call'), icon: Phone, onClick: handleCall },
+              { label: t('common.whatsapp'), icon: MessageCircle, onClick: handleWhatsApp, disabled: !canWhatsApp || lead.do_not_contact },
+              { label: t('common.note'), icon: StickyNote, onClick: () => setNoteDialogOpen(true) },
+              { label: t('common.schedule'), icon: CalendarClock, onClick: () => setScheduleDialogOpen(true) },
+            ].map((a) => (
+              <Button key={a.label} variant="secondary" disabled={a.disabled} onClick={a.onClick} className="h-[52px] flex-col gap-0.5 rounded-xl text-xs">
+                <a.icon className={cn('!h-5 !w-5', a.icon === MessageCircle && 'text-whatsapp')} aria-hidden="true" />
+                {a.label}
+              </Button>
+            ))}
+          </div>
+          <Sheet open={detailsOpen} onOpenChange={setDetailsOpen}>
+            <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl p-0">
+              <SheetHeader className="px-5 pt-5 text-start">
+                <SheetTitle>{t('profile.details')}</SheetTitle>
+              </SheetHeader>
+              {details}
+            </SheetContent>
+          </Sheet>
+        </div>
+      ) : (
+        <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_340px] grid-rows-[auto_auto_minmax(0,1fr)]">
+          <div className="col-span-2">{header}</div>
+          <div className="col-span-2 border-b">{nextStrip}</div>
+          <LeadConversationPanel lead={lead} className="min-h-0" />
+          <aside aria-label={t('profile.details')} className="min-h-0 overflow-y-auto border-s bg-card">
+            {details}
+          </aside>
+        </div>
+      )}
 
       {/* Dialogs */}
-      <AddNoteDialog
-        open={noteDialogOpen}
-        onOpenChange={setNoteDialogOpen}
-        onSave={handleAddNote}
-        leadName={lead.full_name}
-      />
-
+      <AddNoteDialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen} onSave={handleAddNote} leadName={lead.full_name} />
       <LogCallDialog
         open={callDialogOpen}
         onOpenChange={setCallDialogOpen}
@@ -704,21 +788,8 @@ const LeadProfile = () => {
         agentName={agentFullName}
         initialOutcome={pendingCallOutcome}
       />
-
-      <ScheduleCallbackDialog
-        open={scheduleDialogOpen}
-        onOpenChange={setScheduleDialogOpen}
-        onSave={handleScheduleCallback}
-        leadName={lead.full_name}
-      />
-
-      <TransferLeadDialog
-        open={transferDialogOpen}
-        onOpenChange={setTransferDialogOpen}
-        lead={lead}
-        onTransfer={handleTransferLead}
-      />
-
+      <ScheduleCallbackDialog open={scheduleDialogOpen} onOpenChange={setScheduleDialogOpen} onSave={handleScheduleCallback} leadName={lead.full_name} />
+      <TransferLeadDialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen} lead={lead} onTransfer={handleTransferLead} />
       <EditLeadDialog
         lead={lead}
         open={editDialogOpen}
@@ -727,7 +798,6 @@ const LeadProfile = () => {
           await updateLead(updates);
         }}
       />
-
       <AIVoiceCallDialog
         open={aiCallDialogOpen}
         onOpenChange={setAiCallDialogOpen}
@@ -737,7 +807,6 @@ const LeadProfile = () => {
         onStartCall={handleStartAICall}
         isLoading={aiCallLoading}
       />
-
       <AICallStatusPanel
         open={aiCallStatusOpen}
         onOpenChange={setAiCallStatusOpen}
@@ -746,15 +815,8 @@ const LeadProfile = () => {
         voiceName={currentCallVoiceName}
         onCallComplete={handleCallComplete}
       />
-
-      <ComposeEmailDialog
-        open={composeEmailOpen}
-        onOpenChange={setComposeEmailOpen}
-        lead={lead}
-        replyTo={emailReplyTo}
-        forwardBody={emailForwardBody}
-      />
-      <WhatsAppComposeDialog open={waOpen} onOpenChange={setWaOpen} lead={lead} onSent={() => setWaRefresh(r => r + 1)} />
+      <ComposeEmailDialog open={composeEmailOpen} onOpenChange={setComposeEmailOpen} lead={lead} replyTo={emailReplyTo} forwardBody={emailForwardBody} />
+      <WhatsAppComposeDialog open={waOpen} onOpenChange={setWaOpen} lead={lead} onSent={() => void conversation.refetch()} />
     </AppLayout>
   );
 };

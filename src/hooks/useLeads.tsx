@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { Lead, LeadSource, LeadStatus, LeadTemperature, AIState, LeadPurpose } from '@/types/crm';
 
-interface DatabaseLead {
+export interface DatabaseLead {
   id: string;
   created_at: string;
   updated_at: string;
@@ -52,7 +52,7 @@ function normalizeSource(source: string): LeadSource {
   return sourceMap[source.toLowerCase()] || 'Other';
 }
 
-function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
+export function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
   return {
     id: dbLead.id,
     created_at: dbLead.created_at,
@@ -83,12 +83,14 @@ function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
     ai_enabled_override: dbLead.ai_enabled_override,
     ai_state: (dbLead.ai_state as AIState) || 'Idle',
     won_lost_reason: dbLead.won_lost_reason || undefined,
+    next_contact_date: dbLead.next_contact_date || undefined,
   };
 }
 
-export function useLeads() {
+/** All leads in memory. Pass `autoLoad: false` when you only need createLead and friends. */
+export function useLeads({ autoLoad = true }: { autoLoad?: boolean } = {}) {
   const [leads, setLeads] = useState<Lead[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(autoLoad);
   const { user } = useAuth();
 
   const fetchLeads = async () => {
@@ -121,8 +123,8 @@ export function useLeads() {
   };
 
   useEffect(() => {
-    fetchLeads();
-  }, [user]);
+    if (autoLoad) fetchLeads();
+  }, [user, autoLoad]);
 
   const createLead = async (leadData: Partial<Lead>) => {
     if (!user) return null;
@@ -299,6 +301,9 @@ export function useLead(leadId: string | undefined) {
         ai_state: 'ai_state',
         answered_at: 'answered_at',
         answered_by: 'answered_by',
+        assigned_to: 'assigned_to',
+        next_contact_date: 'next_contact_date',
+        do_not_contact: 'do_not_contact',
       };
 
       for (const [key, dbKey] of Object.entries(fieldMap)) {

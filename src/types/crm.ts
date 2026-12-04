@@ -78,6 +78,7 @@ export interface Lead {
   ai_state: AIState;
   ai_last_message_at?: string;
   won_lost_reason?: string;
+  next_contact_date?: string;
   // AI engagement fields
   last_ai_contact_at?: string;
   ai_engagement_score?: number;
