@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVisibleInterval } from '@/hooks/useVisibleInterval';
+import { useRealtimeTable } from '@/hooks/useRealtimeTable';
+import { applyKeyedChanges, applyRowChange, applyRowChanges, asUpdates, byNewestAttempt, incompleteIds, inFilter, type RowChange } from '@/lib/realtimeMerge';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -18,6 +20,19 @@ const INTEL: [string, string][] = [['call_outcome','Call outcome'],['interest','
 const intelVal = (v: unknown) => typeof v === 'boolean' ? (v ? 'Yes' : 'No') : (v as string) || null;
 
 interface Attempt { id: string; interaction_id: string | null; call_sid: string | null; state: string; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; error: string | null; started_at: string; ended_at: string | null; recording_sid?: string | null; recording_expires_at?: string | null; recording_saved?: boolean; recording_saved_at?: string | null; recording_deleted_at?: string | null; ai_summary?: any }
+
+/** Reads the interactions and AI call results of these calls, keyed by interaction id. */
+async function fetchCalls(ids: string[]) {
+  if (!ids.length) return { inters: {} as Record<string, any>, results: {} as Record<string, any> };
+  const [ir, rr] = await Promise.all([
+    supabase.from('ai_channel_interactions').select('*').in('id', ids),
+    supabase.from('ai_call_results').select('*').in('interaction_id', ids),
+  ]);
+  return {
+    inters: Object.fromEntries((ir.data ?? []).map((x: any) => [x.id, x])) as Record<string, any>,
+    results: Object.fromEntries((rr.data ?? []).map((x: any) => [x.interaction_id, x])) as Record<string, any>,
+  };
+}
 
 const label = (k: string) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const fmtDur = (s: number | null) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—');
@@ -38,6 +53,8 @@ export default function AICallingContact() {
   const [showTranscript, setShowTranscript] = useState(false);
   const [loading, setLoading] = useState(true);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  // Interactions already read once, so live updates only read new calls.
+  const fetchedInteractions = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     if (!id || !contactId) return;
@@ -46,25 +63,91 @@ export default function AICallingContact() {
       supabase.from('campaign_contacts').select('*').eq('id', contactId).maybeSingle(),
       supabase.from('campaign_call_attempts').select('*').eq('contact_id', contactId).order('started_at', { ascending: false }),
     ]);
-    setCamp(c.data as any); setContact(ct.data as any);
-    const list = (at.data ?? []) as Attempt[]; setAttempts(list);
+    const list = (at.data ?? []) as Attempt[];
     const ids = list.map((a) => a.interaction_id).filter(Boolean) as string[];
-    if (ids.length) {
-      const [ir, rr] = await Promise.all([
-        supabase.from('ai_channel_interactions').select('*').in('id', ids),
-        supabase.from('ai_call_results').select('*').in('interaction_id', ids),
-      ]);
-      setInters(Object.fromEntries((ir.data ?? []).map((x: any) => [x.id, x])));
-      setResults(Object.fromEntries((rr.data ?? []).map((x: any) => [x.interaction_id, x])));
-    }
+    const calls = await fetchCalls(ids);
+    ids.forEach((x) => fetchedInteractions.current.add(x));
     const leadId = (ct.data as any)?.lead_id;
-    if (leadId) { const { data } = await supabase.from('leads').select('*').eq('id', leadId).maybeSingle(); setLead(data); }
+    const leadRow = leadId ? (await supabase.from('leads').select('*').eq('id', leadId).maybeSingle()).data : null;
+    // Set everything together, so the effects below don't read the same rows again.
+    setCamp(c.data as any); setContact(ct.data as any); setAttempts(list);
+    setInters(calls.inters); setResults(calls.results);
+    setLead(leadRow);
     setLoading(false);
   }, [id, contactId]);
 
   const hasLive = attempts.some((a) => a.state === 'in_progress');
   useEffect(() => { load(); }, [load]);
-  useVisibleInterval(load, hasLive ? 3000 : 15000);
+
+  // Live updates: patch the rows that changed instead of reloading the contact.
+  useRealtimeTable<CallCampaign>({
+    table: 'call_campaigns', filter: id ? `id=eq.${id}` : null, requireFilter: true, onResync: load,
+    onChanges: (ch) => setCamp((prev) => applyRowChange(prev, ch)),
+  });
+  useRealtimeTable<CampaignContact>({
+    table: 'campaign_contacts', filter: contactId ? `id=eq.${contactId}` : null, requireFilter: true, onResync: load,
+    onChanges: async (ch) => {
+      setContact((prev) => applyRowChange(prev, ch));
+      if (!incompleteIds(ch).length || !contactId) return;
+      const { data } = await supabase.from('campaign_contacts').select('*').eq('id', contactId).maybeSingle();
+      if (data) setContact(data as unknown as CampaignContact);
+    },
+  });
+  useRealtimeTable<Attempt>({
+    table: 'campaign_call_attempts', filter: contactId ? `contact_id=eq.${contactId}` : null, requireFilter: true, onResync: load,
+    onChanges: async (ch) => {
+      setAttempts((prev) => applyRowChanges(prev, ch, { sort: byNewestAttempt }));
+      const ids = incompleteIds(ch);
+      if (!ids.length) return;
+      const { data } = await supabase.from('campaign_call_attempts').select('*').in('id', ids);
+      setAttempts((prev) => applyRowChanges(prev, asUpdates((data ?? []) as Attempt[]), { sort: byNewestAttempt }));
+    },
+  });
+  const interactionIds = useMemo(() => attempts.map((a) => a.interaction_id).filter(Boolean) as string[], [attempts]);
+  useRealtimeTable<Record<string, any>>({
+    table: 'ai_channel_interactions', event: 'UPDATE', filter: inFilter('id', interactionIds), requireFilter: true, onResync: load,
+    onChanges: async (ch) => {
+      setInters((prev) => applyKeyedChanges(prev, ch, 'id'));
+      // Transcripts can make a change too large for Realtime to send whole: read those again.
+      const ids = incompleteIds(ch as RowChange<{ id: string }>[]);
+      if (!ids.length) return;
+      const { data } = await supabase.from('ai_channel_interactions').select('*').in('id', ids);
+      setInters((prev) => applyKeyedChanges(prev, asUpdates((data ?? []) as Record<string, any>[]), 'id'));
+    },
+  });
+  useRealtimeTable<Record<string, any>>({
+    table: 'ai_call_results', filter: inFilter('interaction_id', interactionIds), requireFilter: true, onResync: load,
+    onChanges: async (ch) => {
+      setResults((prev) => applyKeyedChanges(prev, ch, 'interaction_id'));
+      const ids = incompleteIds(ch as RowChange<{ id: string }>[]);
+      if (!ids.length) return;
+      const { data } = await supabase.from('ai_call_results').select('*').in('id', ids);
+      setResults((prev) => applyKeyedChanges(prev, asUpdates((data ?? []) as Record<string, any>[]), 'interaction_id'));
+    },
+  });
+  const leadId = contact?.lead_id ?? null;
+  useRealtimeTable<Record<string, any>>({
+    table: 'leads', event: 'UPDATE', filter: leadId ? `id=eq.${leadId}` : null, requireFilter: true,
+    onChanges: (ch) => setLead((prev: any) => (prev ? applyRowChange(prev, ch as RowChange<{ id: string }>[]) : prev)),
+  });
+
+  // A new call (or a lead created from this contact): read just the new rows.
+  useEffect(() => {
+    const unseen = interactionIds.filter((x) => !fetchedInteractions.current.has(x));
+    if (!unseen.length) return;
+    unseen.forEach((x) => fetchedInteractions.current.add(x));
+    void fetchCalls(unseen).then((calls) => {
+      setInters((prev) => ({ ...prev, ...calls.inters }));
+      setResults((prev) => ({ ...prev, ...calls.results }));
+    });
+  }, [interactionIds]);
+  useEffect(() => {
+    if (!leadId || lead?.id === leadId) return;
+    void supabase.from('leads').select('*').eq('id', leadId).maybeSingle().then(({ data }) => setLead(data));
+  }, [leadId, lead?.id]);
+
+  // Safety net, because Realtime can drop events: a slow full reload while the tab is visible.
+  useVisibleInterval(load, hasLive ? 60_000 : 120_000);
 
   const current = useMemo(() => attempts.find((a) => a.id === selected) ?? attempts[0], [attempts, selected]);
   const inter = current?.interaction_id ? inters[current.interaction_id] : null;
