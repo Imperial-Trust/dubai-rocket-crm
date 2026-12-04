@@ -207,8 +207,8 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
     }
   };
 
-  const uploadAttachments = async (): Promise<{ name: string; url: string; size: number; content_type: string }[]> => {
-    const uploaded: { name: string; url: string; size: number; content_type: string }[] = [];
+  const uploadAttachments = async (): Promise<{ name: string; path: string; size: number; content_type: string }[]> => {
+    const uploaded: { name: string; path: string; size: number; content_type: string }[] = [];
     for (const attachment of attachments) {
       const timestamp = Date.now();
       const safeName = attachment.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -224,13 +224,10 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
         continue;
       }
 
-      const { data: urlData } = supabase.storage
-        .from('email-attachments')
-        .getPublicUrl(data.path);
-
+      // The bucket is private: send-email attaches the file itself from this path.
       uploaded.push({
         name: attachment.name,
-        url: urlData.publicUrl,
+        path: data.path,
         size: attachment.size,
         content_type: attachment.type || 'application/octet-stream',
       });
@@ -258,7 +255,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
     setSending(true);
     try {
       // Upload attachments first
-      let uploadedAttachments: { name: string; url: string; size: number; content_type: string }[] = [];
+      let uploadedAttachments: { name: string; path: string; size: number; content_type: string }[] = [];
       if (attachments.length > 0) {
         uploadedAttachments = await uploadAttachments();
       }
@@ -270,15 +267,6 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
         fullHtml += `<br/><div style="border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 16px; font-family: Arial, sans-serif; font-size: 13px; color: #6b7280;">${emailSignature}</div>`;
       }
 
-      // Add attachment links to email body
-      if (uploadedAttachments.length > 0) {
-        fullHtml += `<br/><div style="border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 8px;">`;
-        fullHtml += `<p style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">📎 Attachments:</p>`;
-        for (const attachment of uploadedAttachments) {
-          fullHtml += `<p style="margin: 4px 0;"><a href="${attachment.url}" style="color: #2563eb; text-decoration: underline; font-size: 13px;">${attachment.name}</a> (${formatFileSize(attachment.size)})</p>`;
-        }
-        fullHtml += `</div>`;
-      }
 
       const fromAddress = `${senderName} <${senderEmail}>`;
 

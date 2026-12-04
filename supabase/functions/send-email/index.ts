@@ -14,7 +14,10 @@ const corsHeaders = {
 
 interface OutboundAttachmentMeta {
   name: string;
-  url: string;
+  /** Path in the private email-attachments bucket; must be in the sender's own folder. */
+  path?: string;
+  /** Legacy public URL (old emails only). */
+  url?: string;
   size?: number;
   content_type?: string;
 }
@@ -208,6 +211,36 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // The Resend SDK returns { data, error } and does not throw on API errors.
+    // Attach uploaded files to the email itself. The bucket is private, so Resend fetches each
+    // file from a short-lived signed URL. Only files in the sender's own folder may be attached.
+    const attachmentsIn = Array.isArray(body.attachments) ? body.attachments : [];
+    const ownAttachments = attachmentsIn.filter((att) =>
+      att && typeof att.name === "string" && typeof att.path === "string" &&
+      att.path.startsWith(`${user.id}/`) && !att.path.includes("..")
+    );
+    if (ownAttachments.length !== attachmentsIn.filter((a) => a?.path).length) {
+      return new Response(JSON.stringify({ error: "You can only attach files you uploaded.", code: "ATTACHMENT_FORBIDDEN" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+    if (ownAttachments.length > 0) {
+      const files = [];
+      for (const att of ownAttachments) {
+        const { data: signed, error: signErr } = await supabaseAdmin.storage
+          .from("email-attachments")
+          .createSignedUrl(att.path!, 15 * 60);
+        if (signErr || !signed?.signedUrl) {
+          return new Response(JSON.stringify({ error: `Attachment ${att.name} could not be read.`, code: "ATTACHMENT_MISSING" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", ...corsHeaders },
+          });
+        }
+        files.push({ filename: att.name, path: signed.signedUrl });
+      }
+      emailPayload.attachments = files;
+    }
+
     const { data: sendData, error: sendError } = await resend.emails.send(emailPayload as any);
     const sendFailed = Boolean(sendError) || !sendData?.id;
     const sendErrorMessage = sendFailed ? (sendError?.message || "Email provider returned no message id") : null;
@@ -231,10 +264,10 @@ const handler = async (req: Request): Promise<Response> => {
       const threadId = body.threadId || resendId;
       const attachmentMeta = Array.isArray(body.attachments)
         ? body.attachments
-            .filter((att) => att && typeof att.name === "string" && typeof att.url === "string")
+            .filter((att) => att && typeof att.name === "string" && typeof att.path === "string")
             .map((att) => ({
               name: att.name,
-              url: att.url,
+              path: att.path,
               size: typeof att.size === "number" ? att.size : undefined,
               content_type: typeof att.content_type === "string" ? att.content_type : undefined,
             }))

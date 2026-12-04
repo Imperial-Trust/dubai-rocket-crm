@@ -209,16 +209,16 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
     if (excelInputRef.current) excelInputRef.current.value = '';
   }, []);
 
-  const uploadAttachments = async (): Promise<{ name: string; url: string; size: number; content_type: string }[]> => {
-    const results: { name: string; url: string; size: number; content_type: string }[] = [];
+  const uploadAttachments = async (): Promise<{ name: string; path: string; size: number; content_type: string }[]> => {
+    const results: { name: string; path: string; size: number; content_type: string }[] = [];
     for (const attachment of attachments) {
       const path = `${user!.id}/${Date.now()}_${attachment.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const { data, error } = await supabase.storage.from('email-attachments').upload(path, attachment.file);
       if (error) { toast.error(`Failed to upload ${attachment.name}`); continue; }
-      const { data: urlData } = supabase.storage.from('email-attachments').getPublicUrl(data.path);
+      // The bucket is private: send-email attaches the file itself from this path.
       results.push({
         name: attachment.name,
-        url: urlData.publicUrl,
+        path: data.path,
         size: attachment.size,
         content_type: attachment.type || 'application/octet-stream',
       });
@@ -272,13 +272,6 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
       let bodyHtml = `<div style="font-family: Arial, sans-serif;">${editor?.getHTML() || ''}</div>`;
       if (emailSignature) {
         bodyHtml += `<br/><div style="border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 16px; font-size: 13px; color: #6b7280;">${emailSignature}</div>`;
-      }
-      if (uploaded.length > 0) {
-        bodyHtml += `<br/><div style="border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 8px;"><p style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">📎 Attachments:</p>`;
-        for (const att of uploaded) {
-          bodyHtml += `<p style="margin: 4px 0;"><a href="${att.url}" style="color: #2563eb; text-decoration: underline; font-size: 13px;">${att.name}</a> (${formatFileSize(att.size)})</p>`;
-        }
-        bodyHtml += `</div>`;
       }
 
       const fromAddress = `${senderName} <${senderEmail}>`;

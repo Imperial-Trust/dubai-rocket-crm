@@ -33,7 +33,10 @@ import {
 
 interface AttachmentMeta {
   name: string;
-  url: string;
+  /** Path in the private email-attachments bucket (new emails). */
+  path?: string;
+  /** Public URL (emails stored before the bucket became private). */
+  url?: string;
   size?: number;
   content_type?: string;
 }
@@ -303,6 +306,18 @@ export default function Mailbox() {
   const showMobileDetail = isMobile && selectedEmail;
   const showMobileList = isMobile && !selectedEmail;
 
+  // Attachments live in a private bucket: open them through a short-lived signed link.
+  const openAttachment = async (path: string) => {
+    const win = window.open('', '_blank');
+    const { data, error } = await supabase.storage.from('email-attachments').createSignedUrl(path, 300);
+    if (error || !data?.signedUrl) {
+      win?.close();
+      toast.error('Could not open this attachment');
+      return;
+    }
+    if (win) win.location.href = data.signedUrl; else window.location.href = data.signedUrl;
+  };
+
   // ── Render attachment list ──
   const renderAttachments = (attachments: AttachmentMeta[] | null) => {
     if (!attachments || attachments.length === 0) return null;
@@ -316,9 +331,10 @@ export default function Mailbox() {
           {attachments.map((att, i) => (
             <a
               key={i}
-              href={att.url}
+              href={att.url ?? '#'}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={(e) => { if (att.path) { e.preventDefault(); void openAttachment(att.path); } }}
               className="flex items-center gap-3 p-2 rounded-md hover:bg-muted/50 transition-colors border"
             >
               <Download className="h-4 w-4 text-muted-foreground shrink-0" />

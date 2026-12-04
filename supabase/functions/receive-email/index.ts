@@ -134,7 +134,7 @@ serve(async (req: Request) => {
     }
 
     // Process attachments - upload to storage
-    const attachmentMeta: { name: string; url: string; size: number; content_type: string }[] = [];
+    const attachmentMeta: { name: string; path: string; size: number; content_type: string }[] = [];
     if (fetchedAttachments && fetchedAttachments.length > 0) {
       console.log(`Processing ${fetchedAttachments.length} attachment(s)...`);
       for (const [attIndex, att] of fetchedAttachments.entries()) {
@@ -193,13 +193,10 @@ serve(async (req: Request) => {
             continue;
           }
 
-          const { data: urlData } = supabaseAdmin.storage
-            .from("email-attachments")
-            .getPublicUrl(storagePath);
-
+          // Private bucket: store the path; the app signs a link when someone opens it.
           attachmentMeta.push({
             name: fileName,
-            url: urlData.publicUrl,
+            path: storagePath,
             size: fileData.length,
             content_type: contentType,
           });
