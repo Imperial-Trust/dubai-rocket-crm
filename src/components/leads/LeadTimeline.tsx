@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { getInitials } from '@/lib/format';
 import { Activity, ActivityType, CreatedByType } from '@/types/crm';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -267,7 +268,7 @@ export function LeadTimeline({
                         <div className="flex items-center gap-1">
                           <Avatar className="h-4 w-4">
                             <AvatarFallback className="text-[8px]">
-                              {activity.creator.full_name.split(' ').map(n => n[0]).join('')}
+                              {getInitials(activity.creator.full_name)}
                             </AvatarFallback>
                           </Avatar>
                           <span>{activity.creator.full_name}</span>

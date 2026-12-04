@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
-import { mockUsers } from '@/data/mockData';
+import { useTeamDirectory } from '@/hooks/useTeamDirectory';
 import { LeadStatus, LeadTemperature, CallOutcome, Activity, Lead } from '@/types/crm';
 import { ArrowLeft, Activity as ActivityIcon, Clock, Bot, ArrowRightLeft, CalendarClock, Loader2, Mail, MessageCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -100,6 +100,8 @@ const LeadProfile = () => {
   
   const { scheduleCallbackWithLead } = useCallbacks({ leadId: id });
 
+  const { byId: teamById } = useTeamDirectory();
+
   // Transform DB activities to the format expected by LeadTimeline
   const activities: Activity[] = useMemo(() => {
     return dbActivities.map(a => ({
@@ -114,10 +116,14 @@ const LeadProfile = () => {
       created_by: a.created_by || undefined,
       created_by_type: a.created_by_type as Activity['created_by_type'] || 'Human',
       metadata: a.metadata as Activity['metadata'],
-      // For now, use mock user - in real app would join with profiles
-      creator: mockUsers[0],
+      creator: (() => {
+        const member = a.created_by ? teamById.get(a.created_by) : undefined;
+        return member
+          ? { id: member.id, full_name: member.full_name, email: member.email, role: 'agent' as const, is_active: true, ai_enabled_user: false, created_at: a.created_at }
+          : undefined;
+      })(),
     }));
-  }, [dbActivities]);
+  }, [dbActivities, teamById]);
 
   // Loading state
   if (leadLoading) {

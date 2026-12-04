@@ -96,14 +96,22 @@ export function useLeads() {
     
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('leads')
-        .select('*')
-        .order('created_at', { ascending: false });
+      // PostgREST returns at most 1000 rows per request, so read in pages until a short page comes back.
+      const PAGE = 1000;
+      const all: DatabaseLead[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from('leads')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        all.push(...(data || []));
+        if (!data || data.length < PAGE) break;
+      }
 
-      if (error) throw error;
-      
-      setLeads((data || []).map(mapDatabaseLeadToLead));
+      setLeads(all.map(mapDatabaseLeadToLead));
     } catch (error) {
       console.error('Error fetching leads:', error);
       toast.error('Failed to load leads');

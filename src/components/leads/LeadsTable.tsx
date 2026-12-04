@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { getInitials } from '@/lib/format';
 import { Lead, LeadStatus } from '@/types/crm';
 import { Phone, MessageCircle, Mail, FileText, Clock, ChevronRight, Bot, PhoneCall, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -200,7 +201,7 @@ export function LeadsTable({
                   <div className="flex items-center gap-3">
                     <Avatar className="h-9 w-9">
                       <AvatarFallback className="bg-primary/10 text-primary text-sm">
-                        {lead.full_name.split(' ').map(n => n[0]).join('')}
+                        {getInitials(lead.full_name)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
@@ -342,7 +343,7 @@ export function LeadsTable({
                     <div className="flex items-center gap-2">
                       <Avatar className="h-6 w-6">
                         <AvatarFallback className="text-[10px] bg-muted">
-                          {lead.assigned_user.full_name.split(' ').map(n => n[0]).join('')}
+                          {getInitials(lead.assigned_user.full_name)}
                         </AvatarFallback>
                       </Avatar>
                       <span className="text-sm text-muted-foreground">

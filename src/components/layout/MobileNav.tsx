@@ -10,10 +10,8 @@ import {
 } from 'lucide-react';
 
 const navItems = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Leads', href: '/leads', icon: Inbox, badge: 3 },
+  { name: 'Leads', href: '/leads', icon: Inbox },
   { name: 'Mailbox', href: '/mailbox', icon: Mail },
-  { name: 'Deals', href: '/deals', icon: Handshake },
   { name: 'AI Calls', href: '/ai-calling', icon: PhoneCall },
 ];
 
@@ -44,11 +42,6 @@ export function MobileNav({ onMenuClick }: MobileNavProps) {
             >
               <div className="relative">
                 <Icon className="h-5 w-5" />
-                {item.badge && (
-                  <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
-                    {item.badge}
-                  </span>
-                )}
               </div>
               <span className="text-[10px] font-medium">{item.name}</span>
             </Link>

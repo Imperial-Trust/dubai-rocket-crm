@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { getInitials } from '@/lib/format';
 import { Lead } from '@/types/crm';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -176,7 +177,7 @@ export function LeadDetailsCard({ lead, className, onEdit }: LeadDetailsCardProp
       <div className="flex items-start gap-4">
         <Avatar className="h-16 w-16">
           <AvatarFallback className="text-xl bg-primary/10 text-primary">
-            {lead.full_name.split(' ').map(n => n[0]).join('')}
+            {getInitials(lead.full_name)}
           </AvatarFallback>
         </Avatar>
         <div className="flex-1 min-w-0">
@@ -278,7 +279,7 @@ export function LeadDetailsCard({ lead, className, onEdit }: LeadDetailsCardProp
           <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
             <Avatar className="h-8 w-8">
               <AvatarFallback className="text-xs">
-                {lead.assigned_user.full_name.split(' ').map(n => n[0]).join('')}
+                {getInitials(lead.assigned_user.full_name)}
               </AvatarFallback>
             </Avatar>
             <div>

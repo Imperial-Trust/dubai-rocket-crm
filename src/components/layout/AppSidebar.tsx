@@ -28,28 +28,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useAuth } from '@/hooks/useAuth';
 
 const navigationItems = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { name: 'Fresh Leads', href: '/leads', icon: Inbox, badge: 3 },
+  { name: 'Fresh Leads', href: '/leads', icon: Inbox },
   { name: 'Mailbox', href: '/mailbox', icon: Mail },
   { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
   { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
-  { name: 'AI Hub', href: '/ai', icon: Sparkles },
-  { name: 'Team', href: '/users', icon: Users },
-  { name: 'Deals', href: '/deals', icon: Handshake },
   { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
-  { name: 'Properties', href: '/properties', icon: Building2 },
 ];
 
 const resourceItems = [
   { name: 'WhatsApp Bulk', href: '/whatsapp-bulk', icon: MessageSquareMore },
-  { name: 'Brochures', href: '/brochures', icon: FileText },
-  { name: 'Quick Messages', href: '/messages', icon: MessageSquare },
 ];
 
 const systemItems = [
   { name: 'Integrations', href: '/integrations', icon: LinkIcon },
   { name: 'Settings', href: '/settings', icon: Settings },
-  { name: 'Documentation', href: '/docs', icon: HelpCircle },
 ];
 
 const adminItems = [
@@ -80,11 +72,6 @@ export function AppSidebar() {
         {!collapsed && (
           <>
             <span className="flex-1">{item.name}</span>
-            {'badge' in item && item.badge && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-primary px-1.5 text-xs font-semibold text-sidebar-primary-foreground">
-                {item.badge}
-              </span>
-            )}
           </>
         )}
       </Link>
@@ -96,11 +83,6 @@ export function AppSidebar() {
           <TooltipTrigger asChild>{content}</TooltipTrigger>
           <TooltipContent side="right" className="flex items-center gap-2">
             {item.name}
-            {'badge' in item && item.badge && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-accent-foreground">
-                {item.badge}
-              </span>
-            )}
           </TooltipContent>
         </Tooltip>
       );

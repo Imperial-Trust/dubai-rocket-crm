@@ -28,19 +28,13 @@ import {
 const menuItems = [
   { name: 'AI Calling', href: '/ai-calling', icon: PhoneCall },
   { name: 'Campaigns', href: '/campaigns', icon: Megaphone },
-  { name: 'AI Hub', href: '/ai', icon: Sparkles },
   { name: 'Calendar', href: '/calendar', icon: CalendarCheck },
-  { name: 'Team', href: '/users', icon: Users },
-  { name: 'Properties', href: '/properties', icon: Building2 },
   { name: 'WhatsApp Bulk', href: '/whatsapp-bulk', icon: MessageSquareMore },
-  { name: 'Brochures', href: '/brochures', icon: FileText },
-  { name: 'Quick Messages', href: '/messages', icon: MessageSquare },
 ];
 
 const systemItems = [
   { name: 'Integrations', href: '/integrations', icon: LinkIcon },
   { name: 'Settings', href: '/settings', icon: Settings },
-  { name: 'Documentation', href: '/docs', icon: HelpCircle },
 ];
 
 const adminItems = [
