@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
 import { isMetaRequest } from "../_shared/guards.ts";
+import { leadUrl, nextRoundRobinAgent } from "../_shared/leads-routing.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,16 +16,22 @@ function escapeMarkdown(text: string): string {
 
 async function sendTelegramNotification(
   supabaseAdmin: any,
-  lead: { id: string; full_name: string; phone: string; source: string; source_campaign?: string },
+  lead: {
+    id: string;
+    full_name: string;
+    phone: string;
+    source: string;
+    source_campaign?: string;
+    assigned_to?: string | null;
+  },
 ) {
   const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
   if (!telegramBotToken) return;
 
   try {
-    const appUrl = "https://dubai-rocket-crm.lovable.app";
-    const leadLink = `${appUrl}/leads/${lead.id}`;
+    const leadLink = leadUrl(lead.id);
 
-    // Get all admin telegram chat IDs
+    // Notify every admin, plus the agent the lead was assigned to
     const { data: adminRoles } = await supabaseAdmin
       .from("user_roles")
       .select("user_id")
@@ -32,12 +39,14 @@ async function sendTelegramNotification(
 
     const chatIds = new Set<string>();
 
-    if (adminRoles && adminRoles.length > 0) {
-      const adminIds = adminRoles.map((r: any) => r.user_id);
+    const recipientIds: string[] = (adminRoles || []).map((r: any) => r.user_id);
+    if (lead.assigned_to) recipientIds.push(lead.assigned_to);
+
+    if (recipientIds.length > 0) {
       const { data: adminProfiles } = await supabaseAdmin
         .from("profiles")
         .select("telegram_chat_id")
-        .in("id", adminIds);
+        .in("id", recipientIds);
 
       adminProfiles?.forEach((profile: any) => {
         const cid = profile.telegram_chat_id?.trim();
@@ -46,12 +55,13 @@ async function sendTelegramNotification(
     }
 
     if (chatIds.size === 0) {
-      console.log("[receive-meta-lead] No Telegram chat IDs found for admins");
+      console.log("[receive-meta-lead] No Telegram chat IDs found for recipients");
       return;
     }
 
     const name = escapeMarkdown(lead.full_name);
-    const phone = escapeMarkdown(lead.phone);
+    const phoneText = lead.phone || "(none, email only)";
+    const phone = escapeMarkdown(phoneText);
     const source = escapeMarkdown(lead.source);
     const campaign = lead.source_campaign ? escapeMarkdown(lead.source_campaign) : null;
 
@@ -70,7 +80,7 @@ async function sendTelegramNotification(
         if (!response.ok || !result?.ok) {
           console.error("[receive-meta-lead] Telegram failed:", { chatId, error: result?.description });
           // Fallback plain text
-          const plainMsg = `🆕 New Lead Received\n\nName: ${lead.full_name}\nPhone: ${lead.phone}\nSource: ${lead.source}${lead.source_campaign ? `\nCampaign: ${lead.source_campaign}` : ""}\n\n👤 View Lead: ${leadLink}`;
+          const plainMsg = `🆕 New Lead Received\n\nName: ${lead.full_name}\nPhone: ${phoneText}\nSource: ${lead.source}${lead.source_campaign ? `\nCampaign: ${lead.source_campaign}` : ""}\n\n👤 View Lead: ${leadLink}`;
           await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -103,7 +113,7 @@ serve(async (req: Request) => {
     if (!auth.ok) return auth.response;
     try {
       const body = await req.json();
-      console.log("[receive-meta-lead] Test lead:", JSON.stringify(body));
+      console.log("[receive-meta-lead] Test lead request");
 
       const supabase = createClient(
         Deno.env.get("SUPABASE_URL")!,
@@ -127,7 +137,7 @@ serve(async (req: Request) => {
         .single();
 
       if (error) {
-        console.error("[receive-meta-lead] Insert error:", error);
+        console.error("[receive-meta-lead] Insert error:", error.code ?? error.message);
         return new Response(JSON.stringify({ error: error.message }), {
           status: 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -149,6 +159,7 @@ serve(async (req: Request) => {
         phone: data.phone,
         source: data.source,
         source_campaign: data.source_campaign,
+        assigned_to: data.assigned_to,
       });
 
       console.log("[receive-meta-lead] Created:", data.id);
@@ -157,7 +168,7 @@ serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     } catch (e) {
-      console.error("[receive-meta-lead] Error:", e);
+      console.error("[receive-meta-lead] Error:", e instanceof Error ? e.message : String(e));
       return new Response(JSON.stringify({ error: "Failed" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -189,9 +200,10 @@ serve(async (req: Request) => {
       if (!(await isMetaRequest(req, body, ["META_APP_SECRET"]))) {
         return new Response("Unauthorized", { status: 401, headers: corsHeaders });
       }
-      console.log("[receive-meta-lead] Webhook body:", body);
-
       const payload = JSON.parse(body);
+      // Leads that could not be stored. Any failure answers 5xx so Meta retries the
+      // delivery; leads already stored are skipped on retry via meta_leadgen_id.
+      let failed = 0;
 
       if (payload.object === "page") {
         const supabase = createClient(
@@ -201,102 +213,161 @@ serve(async (req: Request) => {
 
         for (const entry of payload.entry || []) {
           for (const change of entry.changes || []) {
-            if (change.field === "leadgen") {
-              const { leadgen_id, page_id, form_id, ad_id } = change.value;
-              console.log(`[receive-meta-lead] Processing lead ${leadgen_id}`);
+            if (change.field !== "leadgen") continue;
 
-              const accessToken = Deno.env.get("META_ACCESS_TOKEN");
-              if (!accessToken) {
-                console.error("[receive-meta-lead] META_ACCESS_TOKEN not set");
-                continue;
-              }
+            const { leadgen_id, page_id, form_id, ad_id } = change.value || {};
+            if (!leadgen_id) {
+              console.error("[receive-meta-lead] leadgen change without leadgen_id");
+              continue;
+            }
+            const leadgenId = String(leadgen_id);
+            console.log(`[receive-meta-lead] Processing leadgen ${leadgenId}`);
 
+            // Already stored (a retry of a delivery we handled): nothing to do.
+            const { data: existing, error: existingError } = await supabase
+              .from("leads")
+              .select("id")
+              .eq("meta_leadgen_id", leadgenId)
+              .maybeSingle();
+            if (existingError) {
+              console.error("[receive-meta-lead] Dedupe lookup failed:", existingError.code ?? existingError.message);
+              failed++;
+              continue;
+            }
+            if (existing) {
+              console.log(`[receive-meta-lead] Leadgen ${leadgenId} already stored as lead ${existing.id}, skipping`);
+              continue;
+            }
+
+            const accessToken = Deno.env.get("META_ACCESS_TOKEN");
+            if (!accessToken) {
+              console.error("[receive-meta-lead] META_ACCESS_TOKEN not set");
+              failed++;
+              continue;
+            }
+
+            let leadData: any;
+            try {
               const leadRes = await fetch(
-                `https://graph.facebook.com/v18.0/${leadgen_id}?access_token=${accessToken}`
+                `https://graph.facebook.com/v18.0/${encodeURIComponent(leadgenId)}?access_token=${accessToken}`
               );
-
               if (!leadRes.ok) {
-                console.error("[receive-meta-lead] Failed to fetch lead:", await leadRes.text());
+                const errBody = await leadRes.json().catch(() => null);
+                console.error("[receive-meta-lead] Failed to fetch leadgen", leadgenId, {
+                  status: leadRes.status,
+                  code: errBody?.error?.code,
+                });
+                failed++;
                 continue;
               }
+              leadData = await leadRes.json();
+            } catch (fetchErr) {
+              console.error("[receive-meta-lead] Graph request error for leadgen", leadgenId, String(fetchErr));
+              failed++;
+              continue;
+            }
 
-              const leadData = await leadRes.json();
-              console.log("[receive-meta-lead] Lead data:", JSON.stringify(leadData));
+            const fields: Record<string, string> = {};
+            const formAnswers: string[] = [];
 
-              const fields: Record<string, string> = {};
-              const formAnswers: string[] = [];
-              
-              for (const f of leadData.field_data || []) {
-                const fieldName = f.name;
-                const fieldValue = f.values?.[0] || "";
-                fields[fieldName.toLowerCase()] = fieldValue;
-                if (fieldValue) {
-                  formAnswers.push(`${fieldName}: ${fieldValue}`);
-                }
-              }
-
-              const fullName = fields.full_name || fields.name ||
-                `${fields.first_name || ""} ${fields.last_name || ""}`.trim() ||
-                "Meta Lead";
-              const phone = fields.phone_number || fields.phone || fields.mobile || "+0000000000";
-              const email = fields.email || null;
-
-              const leadNotes = [
-                `📋 Meta Lead Ads`,
-                `📄 Form ID: ${form_id}`,
-                ad_id ? `📢 Ad ID: ${ad_id}` : null,
-                `📅 Page ID: ${page_id}`,
-                `🔗 Lead ID: ${leadgen_id}`,
-                '',
-                '--- Form Answers ---',
-                ...formAnswers
-              ].filter(Boolean).join('\n');
-
-              const sourceCampaign = `Form: ${form_id}${ad_id ? ` | Ad: ${ad_id}` : ""}`;
-
-              const { data: newLead, error } = await supabase
-                .from("leads")
-                .insert({
-                  full_name: fullName,
-                  phone,
-                  email,
-                  source: "Meta",
-                  source_campaign: sourceCampaign,
-                  status: "New",
-                  temperature: "Warm",
-                  lead_notes: leadNotes,
-                  language: fields.locale || null,
-                  nationality: fields.country || null,
-                  preferred_area: fields.city || fields.location || null,
-                })
-                .select()
-                .single();
-
-              if (error) {
-                console.error("[receive-meta-lead] Insert error:", error);
-              } else {
-                console.log("[receive-meta-lead] Created lead:", newLead.id);
-
-                await supabase.from("activities").insert({
-                  lead_id: newLead.id,
-                  type: "lead_created",
-                  title: "Lead imported from Meta",
-                  body: `Facebook/Instagram lead. Form: ${form_id}`,
-                  created_by_type: "system",
-                });
-
-                // Send Telegram notification for new lead
-                await sendTelegramNotification(supabase, {
-                  id: newLead.id,
-                  full_name: fullName,
-                  phone,
-                  source: "Meta",
-                  source_campaign: sourceCampaign,
-                });
+            for (const f of leadData.field_data || []) {
+              const fieldName = f.name;
+              const fieldValue = f.values?.[0] || "";
+              fields[fieldName.toLowerCase()] = fieldValue;
+              if (fieldValue) {
+                formAnswers.push(`${fieldName}: ${fieldValue}`);
               }
             }
+
+            const fullName = fields.full_name || fields.name ||
+              `${fields.first_name || ""} ${fields.last_name || ""}`.trim() ||
+              "Meta Lead";
+            // leads.phone is NOT NULL and the app treats it as a string, so a lead without a
+            // phone is stored with an empty phone (never a fake dialable number) and tagged.
+            const phone = (fields.phone_number || fields.phone || fields.mobile || "").trim();
+            const email = fields.email || null;
+            const missingPhone = !phone;
+
+            const leadNotes = [
+              `📋 Meta Lead Ads`,
+              `📄 Form ID: ${form_id}`,
+              ad_id ? `📢 Ad ID: ${ad_id}` : null,
+              `📅 Page ID: ${page_id}`,
+              `🔗 Lead ID: ${leadgenId}`,
+              missingPhone ? `⚠️ No phone number in the form: contact by email` : null,
+              '',
+              '--- Form Answers ---',
+              ...formAnswers
+            ].filter((line) => line !== null).join('\n');
+
+            const sourceCampaign = `Form: ${form_id}${ad_id ? ` | Ad: ${ad_id}` : ""}`;
+
+            // Round-robin to an active agent; unassigned (admins only) when there are none.
+            const assignedTo = await nextRoundRobinAgent(supabase, "receive-meta-lead");
+
+            const { data: inserted, error } = await supabase
+              .from("leads")
+              .upsert({
+                meta_leadgen_id: leadgenId,
+                full_name: fullName,
+                phone,
+                email,
+                source: "Meta",
+                source_campaign: sourceCampaign,
+                status: "New",
+                temperature: "Warm",
+                lead_notes: leadNotes,
+                language: fields.locale || null,
+                nationality: fields.country || null,
+                preferred_area: fields.city || fields.location || null,
+                assigned_to: assignedTo,
+                tags: missingPhone ? ["needs_phone"] : null,
+              }, { onConflict: "meta_leadgen_id", ignoreDuplicates: true })
+              .select();
+
+            if (error) {
+              console.error("[receive-meta-lead] Insert error for leadgen", leadgenId, error.code ?? error.message);
+              failed++;
+              continue;
+            }
+
+            const newLead = inserted?.[0];
+            if (!newLead) {
+              // A concurrent delivery stored it first.
+              console.log(`[receive-meta-lead] Leadgen ${leadgenId} stored concurrently, skipping`);
+              continue;
+            }
+
+            console.log("[receive-meta-lead] Created lead:", newLead.id, assignedTo ? "assigned" : "unassigned");
+
+            await supabase.from("activities").insert({
+              lead_id: newLead.id,
+              type: "lead_created",
+              title: "Lead imported from Meta",
+              body: `Facebook/Instagram lead. Form: ${form_id}` +
+                (assignedTo ? "" : ". No active agent to assign it to.") +
+                (missingPhone ? " No phone number in the form." : ""),
+              created_by_type: "system",
+            });
+
+            // Send Telegram notification for new lead
+            await sendTelegramNotification(supabase, {
+              id: newLead.id,
+              full_name: fullName,
+              phone,
+              source: "Meta",
+              source_campaign: sourceCampaign,
+              assigned_to: assignedTo,
+            });
           }
         }
+      }
+
+      if (failed > 0) {
+        return new Response(JSON.stringify({ error: "Some leads could not be stored", failed }), {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
       }
 
       return new Response(JSON.stringify({ success: true }), {
@@ -304,7 +375,7 @@ serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     } catch (e) {
-      console.error("[receive-meta-lead] Error:", e);
+      console.error("[receive-meta-lead] Error:", e instanceof Error ? e.message : String(e));
       return new Response(JSON.stringify({ error: "Failed" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -2,17 +2,22 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isMetaRequest } from "../_shared/guards.ts";
 import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
+import { isStopMessage, normalizePhone, phoneMatchCandidates } from "../_shared/leads-phone.ts";
+import { leadUrl, nextRoundRobinAgent } from "../_shared/leads-routing.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
-interface WhatsAppMessage {
-  from: string;
-  text: string;
-  messageId: string;
-  timestamp: string;
+/** Error summary for logs: codes and messages only, never row values (which may hold PII). */
+function errSummary(e: unknown): string {
+  if (e && typeof e === 'object') {
+    const anyE = e as { code?: string; message?: string };
+    if (anyE.code) return String(anyE.code);
+    if (anyE.message) return anyE.message;
+  }
+  return String(e);
 }
 
 interface AIResponse {
@@ -133,8 +138,8 @@ Current lead context:
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error('AI API error:', errorText);
+    await response.body?.cancel();
+    console.error('AI API error, status', response.status);
     throw new Error(`AI API call failed: ${response.status}`);
   }
 
@@ -204,11 +209,230 @@ async function notifyAssignedAgent(supabase: any, lead: any, text: string) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: profile.telegram_chat_id,
-        text: `💬 WhatsApp reply from ${lead.full_name}:\n\n${text.substring(0, 500)}\n\nhttps://crm.imperialtrust.ae/leads/${lead.id}`,
+        text: `💬 WhatsApp reply from ${lead.full_name}:\n\n${text.substring(0, 500)}\n\n${leadUrl(lead.id)}`,
       }),
     });
   } catch (e) {
-    console.error('notifyAssignedAgent failed:', e);
+    console.error('notifyAssignedAgent failed:', errSummary(e));
+  }
+}
+
+async function findLeadByPhone(supabase: any, from: string): Promise<any> {
+  const candidates = phoneMatchCandidates(from);
+  if (candidates.length === 0) return null;
+  const { data, error } = await supabase
+    .from('leads')
+    .select('*')
+    .in('phone_normalized', candidates)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`Lead lookup failed: ${errSummary(error)}`);
+  return data;
+}
+
+/** New lead for a number we don't know. A human takes it from here: no AI reply. */
+async function createWhatsAppLead(supabase: any, from: string, value: any, optedOut: boolean): Promise<any> {
+  const contact = (value?.contacts || []).find((c: any) => c?.wa_id === from) || value?.contacts?.[0];
+  const profileName = String(contact?.profile?.name || '').trim();
+  const assignedTo = await nextRoundRobinAgent(supabase, 'ai-whatsapp-bot');
+
+  const { data, error } = await supabase
+    .from('leads')
+    .insert({
+      full_name: profileName || 'WhatsApp Lead',
+      phone: normalizePhone(from) || '',
+      source: 'WhatsApp',
+      status: 'New',
+      assigned_to: assignedTo,
+      last_activity_at: new Date().toISOString(),
+      ...(optedOut ? { do_not_contact: true, whatsapp_opt_in: false } : {}),
+    })
+    .select()
+    .single();
+  if (error) throw new Error(`Lead insert failed: ${errSummary(error)}`);
+
+  await supabase.from('activities').insert({
+    lead_id: data.id,
+    type: 'lead_created',
+    title: 'Lead created from an inbound WhatsApp message',
+    body: assignedTo
+      ? 'Unknown number messaged on WhatsApp. No AI reply was sent: please respond.'
+      : 'Unknown number messaged on WhatsApp. No AI reply was sent and no active agent was available to assign it to.',
+    created_by_type: 'system',
+  });
+  console.log(`Created lead ${data.id} from WhatsApp`, assignedTo ? 'assigned' : 'unassigned');
+  return data;
+}
+
+async function handleInboundMessage(
+  supabase: any,
+  msg: any,
+  value: any,
+  progress: { replySent: boolean },
+): Promise<void> {
+  const from = String(msg.from || '');
+  const text: string = msg.text?.body || '';
+  const messageId: string = msg.id;
+  const timestamp = msg.timestamp;
+  const optOut = isStopMessage(text);
+
+  console.log(`Inbound WhatsApp message ${messageId}`);
+
+  let lead = await findLeadByPhone(supabase, from);
+  const isNewLead = !lead;
+  if (!lead) lead = await createWhatsAppLead(supabase, from, value, optOut);
+
+  await supabase.from('whatsapp_inbound_messages').update({ lead_id: lead.id }).eq('message_id', messageId);
+
+  // STOP / UNSUBSCRIBE / توقف / إلغاء: opt out, send nothing, log it.
+  if (optOut) {
+    if (!isNewLead) {
+      const { error } = await supabase
+        .from('leads')
+        .update({ do_not_contact: true, whatsapp_opt_in: false, last_activity_at: new Date().toISOString() })
+        .eq('id', lead.id);
+      if (error) throw new Error(`Opt-out update failed: ${errSummary(error)}`);
+    }
+    await supabase.from('ai_channel_interactions').insert({
+      lead_id: lead.id,
+      channel: 'whatsapp',
+      direction: 'inbound',
+      status: 'completed',
+      transcript: text,
+      metadata: { message_id: messageId, timestamp, ai_response: false, opt_out: true },
+    });
+    await supabase.from('activities').insert({
+      lead_id: lead.id,
+      type: 'whatsapp',
+      title: 'Opted out via WhatsApp',
+      body: 'The lead sent an opt-out keyword on WhatsApp. Marked do not contact and WhatsApp opt-in removed.',
+      created_by_type: 'system',
+      metadata: { channel: 'whatsapp', message_id: messageId, opt_out: true },
+    });
+    console.log(`Lead ${lead.id} opted out via WhatsApp`);
+    return;
+  }
+
+  await notifyAssignedAgent(supabase, lead, text);
+
+  if (isNewLead) {
+    await supabase.from('ai_channel_interactions').insert({
+      lead_id: lead.id,
+      channel: 'whatsapp',
+      direction: 'inbound',
+      status: 'completed',
+      transcript: text,
+      metadata: { message_id: messageId, timestamp, ai_response: false, new_lead: true },
+    });
+    return;
+  }
+
+  // Get conversation history
+  const { data: history } = await supabase
+    .from('ai_channel_interactions')
+    .select('*')
+    .eq('lead_id', lead.id)
+    .eq('channel', 'whatsapp')
+    .order('created_at', { ascending: true })
+    .limit(20);
+  const conversationHistory: any[] = history || [];
+
+  // Check if AI should respond
+  const shouldAIRespond = !lead.do_not_contact &&
+                          (lead.whatsapp_opt_in !== false) &&
+                          (lead.ai_enabled_override !== false);
+
+  if (!shouldAIRespond) {
+    // Log the message but don't auto-respond
+    await supabase.from('ai_channel_interactions').insert({
+      lead_id: lead.id,
+      channel: 'whatsapp',
+      direction: 'inbound',
+      status: 'completed',
+      transcript: text,
+      metadata: { message_id: messageId, timestamp, ai_response: false }
+    });
+
+    // Create task for human agent
+    await supabase.from('activities').insert({
+      lead_id: lead.id,
+      type: 'task',
+      title: 'WhatsApp message requires response',
+      body: `Lead sent: "${text.substring(0, 200)}..."`,
+      created_by_type: 'system',
+    });
+    return;
+  }
+
+  // Generate AI response
+  const aiResponse = await generateAIResponse(text, lead, conversationHistory);
+
+  // Log inbound message
+  await supabase
+    .from('ai_channel_interactions')
+    .insert({
+      lead_id: lead.id,
+      channel: 'whatsapp',
+      direction: 'inbound',
+      status: 'completed',
+      transcript: text,
+      sentiment: aiResponse.sentiment,
+      metadata: {
+        message_id: messageId,
+        timestamp,
+        detected_intent: aiResponse.intent
+      }
+    });
+
+  // Send AI response. From here on the message counts as handled, even if a later step fails.
+  progress.replySent = true;
+  const sentSuccessfully = await sendWhatsAppReply(from, aiResponse.reply);
+
+  // Log outbound response
+  await supabase.from('ai_channel_interactions').insert({
+    lead_id: lead.id,
+    channel: 'whatsapp',
+    direction: 'outbound',
+    status: sentSuccessfully ? 'completed' : 'failed',
+    transcript: aiResponse.reply,
+    ai_model: OPENAI_FAST_MODEL,
+    metadata: {
+      in_reply_to: messageId,
+      intent: aiResponse.intent,
+      suggested_action: aiResponse.suggestedAction
+    }
+  });
+
+  await supabase
+    .from('leads')
+    .update({
+      last_ai_contact_at: new Date().toISOString(),
+      last_activity_at: new Date().toISOString(),
+      ai_engagement_score: (lead.ai_engagement_score || 0) + 1
+    })
+    .eq('id', lead.id);
+
+  // Log activity
+  await supabase.from('activities').insert({
+    lead_id: lead.id,
+    type: 'whatsapp',
+    title: 'AI WhatsApp Conversation',
+    body: `Lead: "${text.substring(0, 100)}..." | AI: "${aiResponse.reply.substring(0, 100)}..."`,
+    created_by_type: 'system',
+  });
+
+  // Handle suggested actions
+  if (aiResponse.suggestedAction === 'escalate_to_agent' || aiResponse.suggestedAction === 'schedule_callback') {
+    await supabase.from('activities').insert({
+      lead_id: lead.id,
+      type: 'task',
+      title: aiResponse.suggestedAction === 'escalate_to_agent'
+        ? '🚨 Lead requests human callback'
+        : '📞 Schedule callback for lead',
+      body: `AI detected: ${aiResponse.intent}. Last message: "${text.substring(0, 200)}"`,
+      created_by_type: 'system',
+    });
   }
 }
 
@@ -261,142 +485,30 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     for (const msg of messages) {
-      const from = msg.from;
-      const text = msg.text?.body || '';
-      const messageId = msg.id;
-      const timestamp = msg.timestamp;
+      const messageId: string | undefined = msg.id;
+      if (!messageId) continue;
 
-      console.log(`Incoming message from ${from}: ${text}`);
-
-      // Match lead by phone: exact digits, then by the last 9 digits (handles +, 00, leading 0)
-      const digits = String(from).replace(/\D/g, '');
-      let lead: any = null;
-      for (const candidate of [digits, `+${digits}`]) {
-        const { data } = await supabase.from('leads').select('*').eq('phone', candidate).limit(1).maybeSingle();
-        if (data) { lead = data; break; }
-      }
-      if (!lead && digits.length >= 9) {
-        const last9 = digits.slice(-9);
-        const { data } = await supabase.from('leads').select('*').ilike('phone', `%${last9}`)
-          .order('created_at', { ascending: false }).limit(1).maybeSingle();
-        lead = data;
-      }
-      if (!lead) console.warn('Inbound WhatsApp from unknown number, no lead matched');
-      if (lead) await notifyAssignedAgent(supabase, lead, text);
-
-      // Get conversation history
-      let conversationHistory: any[] = [];
-      if (lead) {
-        const { data: history } = await supabase
-          .from('ai_channel_interactions')
-          .select('*')
-          .eq('lead_id', lead.id)
-          .eq('channel', 'whatsapp')
-          .order('created_at', { ascending: true })
-          .limit(20);
-        
-        conversationHistory = history || [];
-      }
-
-      // Check if AI should respond
-      const shouldAIRespond = !lead?.do_not_contact && 
-                              (lead?.whatsapp_opt_in !== false) &&
-                              (lead?.ai_enabled_override !== false);
-
-      if (!shouldAIRespond && lead) {
-        // Log the message but don't auto-respond
-        await supabase.from('ai_channel_interactions').insert({
-          lead_id: lead.id,
-          channel: 'whatsapp',
-          direction: 'inbound',
-          status: 'completed',
-          transcript: text,
-          metadata: { message_id: messageId, timestamp, ai_response: false }
-        });
-
-        // Create task for human agent
-        await supabase.from('activities').insert({
-          lead_id: lead.id,
-          type: 'task',
-          title: 'WhatsApp message requires response',
-          body: `Lead sent: "${text.substring(0, 200)}..."`,
-          created_by_type: 'system',
-        });
-
+      // Claim the message id first: Meta retries deliveries, and each message must be
+      // handled (and replied to) at most once.
+      const { data: claimed, error: claimError } = await supabase
+        .from('whatsapp_inbound_messages')
+        .upsert({ message_id: messageId }, { onConflict: 'message_id', ignoreDuplicates: true })
+        .select('message_id');
+      if (claimError) throw new Error(`Could not record message ${messageId}: ${errSummary(claimError)}`);
+      if (!claimed || claimed.length === 0) {
+        console.log(`Duplicate WhatsApp message ${messageId}, already handled`);
         continue;
       }
 
-      // Generate AI response
-      const aiResponse = await generateAIResponse(text, lead, conversationHistory);
-
-      // Log inbound message
-      const { data: inboundInteraction } = await supabase
-        .from('ai_channel_interactions')
-        .insert({
-          lead_id: lead?.id,
-          channel: 'whatsapp',
-          direction: 'inbound',
-          status: 'completed',
-          transcript: text,
-          sentiment: aiResponse.sentiment,
-          metadata: { 
-            message_id: messageId, 
-            timestamp,
-            detected_intent: aiResponse.intent 
-          }
-        })
-        .select()
-        .single();
-
-      // Send AI response
-      const sentSuccessfully = await sendWhatsAppReply(from, aiResponse.reply);
-
-      // Log outbound response
-      await supabase.from('ai_channel_interactions').insert({
-        lead_id: lead?.id,
-        channel: 'whatsapp',
-        direction: 'outbound',
-        status: sentSuccessfully ? 'completed' : 'failed',
-        transcript: aiResponse.reply,
-        ai_model: OPENAI_FAST_MODEL,
-        metadata: { 
-          intent: aiResponse.intent,
-          suggested_action: aiResponse.suggestedAction
+      const progress = { replySent: false };
+      try {
+        await handleInboundMessage(supabase, msg, value, progress);
+      } catch (e) {
+        // Release the claim so Meta's retry can process it, unless a reply already went out.
+        if (!progress.replySent) {
+          await supabase.from('whatsapp_inbound_messages').delete().eq('message_id', messageId);
         }
-      });
-
-      // Update lead if exists
-      if (lead) {
-        await supabase
-          .from('leads')
-          .update({ 
-            last_ai_contact_at: new Date().toISOString(),
-            last_activity_at: new Date().toISOString(),
-            ai_engagement_score: (lead.ai_engagement_score || 0) + 1
-          })
-          .eq('id', lead.id);
-
-        // Log activity
-        await supabase.from('activities').insert({
-          lead_id: lead.id,
-          type: 'whatsapp',
-          title: 'AI WhatsApp Conversation',
-          body: `Lead: "${text.substring(0, 100)}..." | AI: "${aiResponse.reply.substring(0, 100)}..."`,
-          created_by_type: 'system',
-        });
-
-        // Handle suggested actions
-        if (aiResponse.suggestedAction === 'escalate_to_agent' || aiResponse.suggestedAction === 'schedule_callback') {
-          await supabase.from('activities').insert({
-            lead_id: lead.id,
-            type: 'task',
-            title: aiResponse.suggestedAction === 'escalate_to_agent' 
-              ? '🚨 Lead requests human callback'
-              : '📞 Schedule callback for lead',
-            body: `AI detected: ${aiResponse.intent}. Last message: "${text.substring(0, 200)}"`,
-            created_by_type: 'system',
-          });
-        }
+        throw e;
       }
     }
 
@@ -406,7 +518,7 @@ const handler = async (req: Request): Promise<Response> => {
     });
 
   } catch (error: unknown) {
-    console.error('Error in ai-whatsapp-bot function:', error);
+    console.error('Error in ai-whatsapp-bot function:', errSummary(error));
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return new Response(
       JSON.stringify({ error: 'Internal server error', details: errorMessage }),

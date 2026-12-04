@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRole, requireUser } from "../_shared/auth.ts";
+import { normalizePhone } from "../_shared/leads-phone.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +36,7 @@ serve(async (req) => {
     }
 
     console.log(`Fetching lead forms for Page ID: ${pageId}`);
-    console.log(`Looking for form: ${formName || 'all forms'}`);
+    console.log(`Looking for form: ${formName ? 'by name filter' : 'all forms'}`);
     console.log(`Update existing leads: ${updateExisting ? 'YES' : 'NO'}`);
 
     // First, try to get a page access token from the user token
@@ -51,7 +52,7 @@ serve(async (req) => {
         console.log(`Found page access token for page ${pageId}`);
         pageAccessToken = page.access_token;
       } else {
-        console.log('Available pages:', meAccountsData.data.map((p: any) => ({ id: p.id, name: p.name })));
+        console.log('Page not found among', meAccountsData.data.length, 'pages available to the token');
       }
     } else if (meAccountsData.error) {
       console.log('Could not get pages from user token, using token as-is:', meAccountsData.error.message);
@@ -69,9 +70,9 @@ serve(async (req) => {
 
     console.log(`Found ${formsData.data?.length || 0} lead forms`);
     
-    // Log all form names for debugging
+    // Log all form ids for debugging
     formsData.data?.forEach((form: any) => {
-      console.log(`Form: "${form.name}" (ID: ${form.id})`);
+      console.log(`Form ID: ${form.id}`);
     });
 
     // Step 2: Find the specific form by name (if provided)
@@ -80,7 +81,7 @@ serve(async (req) => {
       targetForms = targetForms.filter((form: any) => 
         form.name.toLowerCase().includes(formName.toLowerCase())
       );
-      console.log(`Matched ${targetForms.length} forms for "${formName}"`);
+      console.log(`Matched ${targetForms.length} forms for the name filter`);
     }
 
     if (targetForms.length === 0) {
@@ -105,7 +106,7 @@ serve(async (req) => {
     const errors: string[] = [];
 
     for (const form of targetForms) {
-      console.log(`Fetching leads from form: ${form.name} (${form.id})`);
+      console.log(`Fetching leads from form ${form.id}`);
       
       let nextUrl = `https://graph.facebook.com/v21.0/${form.id}/leads?access_token=${pageAccessToken}&limit=500`;
       
@@ -114,7 +115,7 @@ serve(async (req) => {
         const leadsData = await leadsResponse.json();
 
         if (leadsData.error) {
-          console.error(`Error fetching leads from form ${form.id}:`, leadsData.error);
+          console.error(`Error fetching leads from form ${form.id}:`, leadsData.error?.code, leadsData.error?.message);
           errors.push(`Form ${form.name}: ${leadsData.error.message}`);
           break;
         }
@@ -163,12 +164,24 @@ serve(async (req) => {
               continue;
             }
 
-            // Check for duplicate by phone
-            const { data: existing } = await supabase
+            // Check for duplicate: same Meta lead id (e.g. already received by the
+            // receive-meta-lead webhook), else same phone in normalized form.
+            const leadgenId = String(lead.id);
+            let { data: existing } = await supabase
               .from('leads')
               .select('id, lead_notes')
-              .eq('phone', phone)
+              .eq('meta_leadgen_id', leadgenId)
               .maybeSingle();
+            const phoneNormalized = normalizePhone(phone);
+            if (!existing && phoneNormalized) {
+              ({ data: existing } = await supabase
+                .from('leads')
+                .select('id, lead_notes')
+                .eq('phone_normalized', phoneNormalized)
+                .order('created_at', { ascending: true })
+                .limit(1)
+                .maybeSingle());
+            }
 
             // Build lead notes with professional Q&A formatting
             const formattedDate = new Date(lead.created_time).toLocaleDateString('en-GB', {
@@ -209,10 +222,10 @@ serve(async (req) => {
                   .eq('id', existing.id);
 
                 if (updateError) {
-                  console.error(`Error updating lead notes:`, updateError);
-                  errors.push(`Update ${phone}: ${updateError.message}`);
+                  console.error(`Error updating lead notes for ${existing.id}:`, updateError.code ?? updateError.message);
+                  errors.push(`Update lead ${existing.id}: ${updateError.message}`);
                 } else {
-                  console.log(`Updated notes for lead: ${fullName} (${phone})`);
+                  console.log(`Updated notes for lead ${existing.id}`);
                   totalUpdated++;
                   updatedLeads.push({
                     id: existing.id,
@@ -221,7 +234,7 @@ serve(async (req) => {
                   });
                 }
               } else {
-                console.log(`Skipping duplicate lead with phone: ${phone}`);
+                console.log(`Skipping Meta lead ${leadgenId}: duplicate of lead ${existing.id}`);
                 totalSkipped++;
               }
               continue;
@@ -230,6 +243,7 @@ serve(async (req) => {
 
             // Insert the lead
             const leadRecord = {
+              meta_leadgen_id: leadgenId,
               full_name: fullName,
               phone: phone,
               email: email || null,
@@ -248,10 +262,10 @@ serve(async (req) => {
               .single();
 
             if (insertError) {
-              console.error(`Error inserting lead:`, insertError);
-              errors.push(`Lead ${phone}: ${insertError.message}`);
+              console.error(`Error inserting Meta lead ${leadgenId}:`, insertError.code ?? insertError.message);
+              errors.push(`Meta lead ${leadgenId}: ${insertError.message}`);
             } else {
-              console.log(`Imported lead: ${fullName} (${phone})`);
+              console.log(`Imported Meta lead ${leadgenId} as lead ${inserted.id}`);
               totalImported++;
               importedLeads.push({
                 id: inserted.id,
@@ -270,7 +284,7 @@ serve(async (req) => {
               });
             }
           } catch (leadError) {
-            console.error(`Error processing lead ${lead.id}:`, leadError);
+            console.error(`Error processing lead ${lead.id}:`, leadError instanceof Error ? leadError.message : String(leadError));
             errors.push(`Lead ${lead.id}: ${String(leadError)}`);
           }
         }
