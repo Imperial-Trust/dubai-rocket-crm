@@ -42,7 +42,7 @@ const leadFormSchema = z.object({
   purpose: z.enum(['investment', 'end-user']).optional(),
   preferred_area: z.string().optional(),
   preferred_unit_type: z.string().optional(),
-  source: z.enum(['Meta', 'Google', 'TikTok', 'Referral', 'Website', 'WhatsApp', 'Other']),
+  source: z.enum(['Meta', 'Google', 'TikTok', 'Referral', 'Website', 'WhatsApp', 'Property Finder', 'Bayut', 'Dubizzle', 'Other']),
   source_campaign: z.string().optional(),
   temperature: z.enum(['Cold', 'Warm', 'Hot']).optional(),
   lead_notes: z.string().optional(),
@@ -236,6 +236,9 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                           <SelectItem value="Referral">Referral</SelectItem>
                           <SelectItem value="Website">Website</SelectItem>
                           <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+                          <SelectItem value="Property Finder">Property Finder</SelectItem>
+                          <SelectItem value="Bayut">Bayut</SelectItem>
+                          <SelectItem value="Dubizzle">dubizzle</SelectItem>
                           <SelectItem value="Other">Other</SelectItem>
                         </SelectContent>
                       </Select>

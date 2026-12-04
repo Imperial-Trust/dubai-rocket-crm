@@ -2,100 +2,17 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
 import { isMetaRequest } from "../_shared/guards.ts";
-import { leadUrl, nextRoundRobinAgent } from "../_shared/leads-routing.ts";
+import { nextRoundRobinAgent } from "../_shared/leads-routing.ts";
+import { type LeadAlert, sendNewLeadTelegram } from "../_shared/lead-notify.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Escape special characters for Telegram MarkdownV2
-function escapeMarkdown(text: string): string {
-  return text.replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
-}
-
-async function sendTelegramNotification(
-  supabaseAdmin: any,
-  lead: {
-    id: string;
-    full_name: string;
-    phone: string;
-    source: string;
-    source_campaign?: string;
-    assigned_to?: string | null;
-  },
-) {
-  const telegramBotToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
-  if (!telegramBotToken) return;
-
-  try {
-    const leadLink = leadUrl(lead.id);
-
-    // Notify every admin, plus the agent the lead was assigned to
-    const { data: adminRoles } = await supabaseAdmin
-      .from("user_roles")
-      .select("user_id")
-      .eq("role", "admin");
-
-    const chatIds = new Set<string>();
-
-    const recipientIds: string[] = (adminRoles || []).map((r: any) => r.user_id);
-    if (lead.assigned_to) recipientIds.push(lead.assigned_to);
-
-    if (recipientIds.length > 0) {
-      const { data: adminProfiles } = await supabaseAdmin
-        .from("profiles")
-        .select("telegram_chat_id")
-        .in("id", recipientIds);
-
-      adminProfiles?.forEach((profile: any) => {
-        const cid = profile.telegram_chat_id?.trim();
-        if (cid && /^-?\d+$/.test(cid)) chatIds.add(cid);
-      });
-    }
-
-    if (chatIds.size === 0) {
-      console.log("[receive-meta-lead] No Telegram chat IDs found for recipients");
-      return;
-    }
-
-    const name = escapeMarkdown(lead.full_name);
-    const phoneText = lead.phone || "(none, email only)";
-    const phone = escapeMarkdown(phoneText);
-    const source = escapeMarkdown(lead.source);
-    const campaign = lead.source_campaign ? escapeMarkdown(lead.source_campaign) : null;
-
-    let message = `🆕 *New Lead Received*\n\n*Name:* ${name}\n*Phone:* ${phone}\n*Source:* ${source}`;
-    if (campaign) message += `\n*Campaign:* ${campaign}`;
-    message += `\n\n[👤 View Lead](${leadLink})`;
-
-    for (const chatId of chatIds) {
-      try {
-        const response = await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: "MarkdownV2", disable_web_page_preview: true }),
-        });
-        const result = await response.json().catch(() => null);
-        if (!response.ok || !result?.ok) {
-          console.error("[receive-meta-lead] Telegram failed:", { chatId, error: result?.description });
-          // Fallback plain text
-          const plainMsg = `🆕 New Lead Received\n\nName: ${lead.full_name}\nPhone: ${phoneText}\nSource: ${lead.source}${lead.source_campaign ? `\nCampaign: ${lead.source_campaign}` : ""}\n\n👤 View Lead: ${leadLink}`;
-          await fetch(`https://api.telegram.org/bot${telegramBotToken}/sendMessage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: chatId, text: plainMsg }),
-          });
-        } else {
-          console.log(`[receive-meta-lead] Telegram sent to ${chatId}`);
-        }
-      } catch (tgErr) {
-        console.error("[receive-meta-lead] Telegram error:", chatId, tgErr);
-      }
-    }
-  } catch (err) {
-    console.error("[receive-meta-lead] Telegram notification error:", err);
-  }
+// Telegram alert to admins and the assigned agent (shared with the portal lead intake).
+function sendTelegramNotification(supabaseAdmin: any, lead: LeadAlert) {
+  return sendNewLeadTelegram(supabaseAdmin, lead, "receive-meta-lead");
 }
 
 serve(async (req: Request) => {

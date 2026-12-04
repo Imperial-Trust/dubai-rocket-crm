@@ -12,6 +12,9 @@ verify_jwt = false
 [functions.receive-meta-lead]
 verify_jwt = false
 
+[functions.receive-portal-lead]
+verify_jwt = false
+
 [functions.import-meta-leads]
 verify_jwt = false
 

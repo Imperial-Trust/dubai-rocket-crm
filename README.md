@@ -126,7 +126,8 @@ signed-in app calls them. Each function checks its caller with one of:
 
 - **Called by the app:** `requireUser` in `_shared/auth.ts` (signed-in user).
 - **Webhooks:** the provider's signature, checked in
-  `_shared/webhook-signatures.ts` (Twilio, ElevenLabs, Meta, WhatsApp, Resend).
+  `_shared/webhook-signatures.ts` (Twilio, ElevenLabs, Meta, WhatsApp, Resend);
+  property portals use a per-portal shared secret, checked in `_shared/portal-auth.ts`.
 - **Scheduled jobs:** an `x-cron-secret` header, checked in `_shared/guards.ts`.
 
 The checks fail closed: if a secret is missing, the request gets `401`. Never
@@ -138,7 +139,7 @@ add a function without one of these checks.
 | Twilio | `twilio-ai-call`, `twilio-call-status`, `twilio-inbound-voice`, `twilio-recording-webhook`, `twilio-stop-call` |
 | Email | `send-email`, `receive-email`, `resend-webhook`, `process-email-queue`, `ai-email-draft`, `ai-email-sequence` |
 | WhatsApp and AI | `send-whatsapp`, `ai-whatsapp-bot`, `ai-orchestrator` |
-| Leads | `receive-meta-lead`, `import-meta-leads`, `import-contacts` |
+| Leads | `receive-meta-lead`, `receive-portal-lead`, `import-meta-leads`, `import-contacts` |
 | Meetings | `schedule-meeting`, `cancel-meeting`, `process-meeting-reminders`, `process-event-reminders` |
 | Users | `create-user`, `forgot-password` |
 

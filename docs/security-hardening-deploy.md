@@ -19,6 +19,15 @@ Set these in the backend's edge function secrets.
 | `WHATSAPP_VERIFY_TOKEN` | `ai-whatsapp-bot` | Choose a new random value. The old default was public |
 | `RESEND_WEBHOOK_SECRET` | `resend-webhook`, `receive-email` | Resend, Webhooks, signing secret of the events webhook |
 | `RESEND_INBOUND_WEBHOOK_SECRET` | `receive-email` | Resend, signing secret of the inbound webhook, if it differs from the one above |
+| `PORTAL_PROPERTY_FINDER_SECRET` | `receive-portal-lead` | Only when Property Finder lead webhooks are switched on. A random value of at least 16 characters (Property Finder reportedly limits webhook secrets to 32). Use it as the webhook's signing secret, or append it to the URL as `&token=` |
+| `PORTAL_BAYUT_SECRET` | `receive-portal-lead` | Only when a Bayut webhook or bridge exists. Random value, at least 16 characters |
+| `PORTAL_DUBIZZLE_SECRET` | `receive-portal-lead` | Only when a dubizzle webhook or bridge exists. Random value, at least 16 characters |
+
+Each portal stays switched off (every delivery gets `401`) until its secret is
+set. Lead notification emails need no secret: they arrive through Resend inbound
+and `receive-email`. The webhook contract is in
+`supabase/functions/receive-portal-lead/index.ts` and
+`supabase/functions/_shared/portals/generic.ts`.
 
 The verify tokens are only asked for when a webhook subscription is created
 or re-verified in Meta. Existing subscriptions keep delivering, but use the

@@ -471,6 +471,46 @@ export type Database = {
         }
         Relationships: []
       }
+      portal_lead_events: {
+        Row: {
+          id: string
+          portal: string
+          portal_lead_id: string
+          via: string
+          received_at: string
+          lead_id: string | null
+          listing_ref: string | null
+          raw_payload: Json | null
+          status: string
+          error: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          portal: string
+          portal_lead_id: string
+          via: string
+          received_at?: string
+          lead_id?: string | null
+          listing_ref?: string | null
+          raw_payload?: Json | null
+          status?: string
+          error?: string | null
+        }
+        Update: {
+          id?: string
+          portal?: string
+          portal_lead_id?: string
+          via?: string
+          received_at?: string
+          lead_id?: string | null
+          listing_ref?: string | null
+          raw_payload?: Json | null
+          status?: string
+          error?: string | null
+        }
+        Relationships: []
+      }
       integration_status: {
         Row: {
           provider: string
@@ -1735,6 +1775,8 @@ export type Database = {
           nationality: string | null
           next_contact_date: string | null
           phone: string
+          portal: string | null
+          portal_lead_id: string | null
           preferred_area: string | null
           preferred_channel: string | null
           preferred_unit_type: string | null
@@ -1773,6 +1815,8 @@ export type Database = {
           nationality?: string | null
           next_contact_date?: string | null
           phone: string
+          portal?: string | null
+          portal_lead_id?: string | null
           preferred_area?: string | null
           preferred_channel?: string | null
           preferred_unit_type?: string | null
@@ -1810,6 +1854,8 @@ export type Database = {
           nationality?: string | null
           next_contact_date?: string | null
           phone?: string
+          portal?: string | null
+          portal_lead_id?: string | null
           preferred_area?: string | null
           preferred_channel?: string | null
           preferred_unit_type?: string | null
