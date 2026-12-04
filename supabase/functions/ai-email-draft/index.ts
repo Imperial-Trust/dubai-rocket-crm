@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -132,19 +133,19 @@ ${properties.map((p: any) => `- ${p.project_name} by ${p.developer || '?'} | ${p
       userPrompt = `Generate 5 subject line options for an email to this lead:\n\n${leadContext}\n\n${context ? `EMAIL TOPIC: ${context}` : ''}\n\nRespond with a JSON object: { "subject_lines": ["...", "...", "...", "...", "..."] }`;
     }
 
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const aiResponse = await fetch(`${OPENAI_API}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${Deno.env.get("LOVABLE_API_KEY")}`,
+        "Authorization": `Bearer ${openaiApiKey()}`,
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+        model: OPENAI_FAST_MODEL,
+        ...FAST_MODEL_OPTIONS,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.7,
       }),
     });
 

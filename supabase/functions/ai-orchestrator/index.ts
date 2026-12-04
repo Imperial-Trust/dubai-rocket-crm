@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireUser } from "../_shared/auth.ts";
+import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -25,11 +26,7 @@ async function analyzeLeadAndDecide(
   interactions: any[],
   activities: any[]
 ): Promise<ChannelDecision> {
-  const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-  
-  if (!LOVABLE_API_KEY) {
-    throw new Error('LOVABLE_API_KEY not configured');
-  }
+  const OPENAI_API_KEY = openaiApiKey();
 
   // Calculate engagement metrics
   const totalInteractions = interactions.length;
@@ -78,14 +75,15 @@ CHANNEL RULES:
 
 Choose the best channel and explain your reasoning.`;
 
-  const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+  const response = await fetch(`${OPENAI_API}/chat/completions`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+      'Authorization': `Bearer ${OPENAI_API_KEY}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'google/gemini-3-flash-preview',
+      model: OPENAI_FAST_MODEL,
+      ...FAST_MODEL_OPTIONS,
       messages: [
         { role: 'system', content: 'You are an AI orchestrator that decides the best communication channel for sales outreach.' },
         { role: 'user', content: prompt }
