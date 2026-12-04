@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkLeadAccess } from "../_shared/auth.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 
 const corsHeaders = {
@@ -52,7 +53,10 @@ serve(async (req: Request) => {
     }
 
     const body: MeetingRequest = await req.json();
-    console.log("Schedule meeting request:", body);
+    console.log("Schedule meeting request:", { leadId: body.leadId, meetingDate: body.meetingDate });
+
+    const denied = await checkLeadAccess({ ok: true, userId: user.id, isService: false }, body.leadId, corsHeaders);
+    if (denied) return denied;
 
     // Get lead details
     const { data: lead, error: leadError } = await supabaseAdmin

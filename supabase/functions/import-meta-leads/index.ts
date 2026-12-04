@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { requireUser } from "../_shared/auth.ts";
+import { checkRole, requireUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -16,6 +16,9 @@ serve(async (req) => {
   try {
     const auth = await requireUser(req, corsHeaders);
     if (!auth.ok) return auth.response;
+    // Pulls every lead from the Meta page with the company token: admins only.
+    const denied = await checkRole(auth, ['admin'], corsHeaders);
+    if (denied) return denied;
 
     const META_ACCESS_TOKEN = Deno.env.get('META_ACCESS_TOKEN');
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL');
@@ -25,29 +28,7 @@ serve(async (req) => {
       throw new Error('META_ACCESS_TOKEN not configured');
     }
 
-    const { pageId, formName, debugToken, updateExisting } = await req.json();
-    
-    // Debug mode: check what type of token we have
-    if (debugToken) {
-      console.log('Checking token type...');
-      const debugUrl = `https://graph.facebook.com/debug_token?input_token=${META_ACCESS_TOKEN}&access_token=${META_ACCESS_TOKEN}`;
-      const debugResponse = await fetch(debugUrl);
-      const debugData = await debugResponse.json();
-      console.log('Token debug info:', JSON.stringify(debugData, null, 2));
-      
-      // Also try to get the page token from user token
-      const meAccountsUrl = `https://graph.facebook.com/v21.0/me/accounts?access_token=${META_ACCESS_TOKEN}`;
-      const meAccountsResponse = await fetch(meAccountsUrl);
-      const meAccountsData = await meAccountsResponse.json();
-      console.log('Pages accessible:', JSON.stringify(meAccountsData, null, 2));
-      
-      return new Response(JSON.stringify({
-        tokenInfo: debugData,
-        pages: meAccountsData
-      }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
+    const { pageId, formName, updateExisting } = await req.json();
     
     if (!pageId) {
       throw new Error('pageId is required');

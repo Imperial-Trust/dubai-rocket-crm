@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { encode as base64Encode } from "https://deno.land/std@0.168.0/encoding/base64.ts";
-import { requireUser } from "../_shared/auth.ts";
+import { checkLeadAccess, requireUser } from "../_shared/auth.ts";
 import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
 
 const corsHeaders = {
@@ -220,6 +220,8 @@ const handler = async (req: Request): Promise<Response> => {
     // Get lead context if leadId provided
     let leadContext = null;
     if (leadId) {
+      const denied = await checkLeadAccess(auth, leadId, corsHeaders);
+      if (denied) return denied;
       const { data: lead } = await supabase
         .from('leads')
         .select('*')
@@ -238,7 +240,8 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Get conversation history
     let conversationHistory: ConversationMessage[] = [];
-    if (conversationId || leadId) {
+    // History is per lead: without a leadId this used to return transcripts from every lead.
+    if (leadId) {
       const query = supabase
         .from('ai_channel_interactions')
         .select('direction, transcript')

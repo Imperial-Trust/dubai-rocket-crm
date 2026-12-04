@@ -23,6 +23,14 @@ serve(async (req) => {
 
     const { text, voiceId } = await req.json();
 
+    // A preview is a sentence or two; refuse long text so the endpoint cannot be used to burn credit.
+    if (typeof text === 'string' && text.length > 300) {
+      return new Response(
+        JSON.stringify({ error: 'Preview text is limited to 300 characters' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     if (!text || !voiceId) {
       return new Response(
         JSON.stringify({ error: 'text and voiceId are required' }),

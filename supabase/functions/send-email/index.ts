@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkLeadAccess } from "../_shared/auth.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
@@ -134,12 +135,23 @@ const handler = async (req: Request): Promise<Response> => {
       }
     }
 
-    // Extract sender name and email from body.from if provided (e.g. "Name <email>")
-    const fromMatch = body.from?.match(/^(.+?)\s*<(.+)>$/);
-    const senderName = fromMatch ? fromMatch[1].trim() : "Imperial Trust";
-    const senderEmail = fromMatch ? fromMatch[2] : body.from;
+    // Emails about a lead may only be sent by someone who can work that lead.
+    if (body.leadId) {
+      const denied = await checkLeadAccess({ ok: true, userId: user.id, isService: false }, body.leadId, corsHeaders);
+      if (denied) return denied;
+    }
 
-    // Send directly from user's @imperialtrust.ae address (domain is now verified)
+    // The sender always comes from the caller's own profile, never from the request,
+    // so nobody can send as another member of staff. body.from is ignored.
+    const { data: senderProfile } = await supabaseAdmin
+      .from("profiles")
+      .select("sender_email, full_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    const senderName = senderProfile?.full_name?.trim() || "Imperial Trust";
+    const senderEmail = senderProfile?.sender_email?.trim().toLowerCase() || undefined;
+
+    // Send from the user's own @imperialtrust.ae address, otherwise from noreply.
     const fromAddress = senderEmail && senderEmail.endsWith("@imperialtrust.ae")
       ? `${senderName} <${senderEmail}>`
       : `${senderName} <noreply@imperialtrust.ae>`;

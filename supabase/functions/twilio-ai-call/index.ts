@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { requireUser } from "../_shared/auth.ts";
+import { checkLeadAccess, requireUser } from "../_shared/auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -9,7 +9,8 @@ const corsHeaders = {
 
 interface CallRequest {
   leadId: string;
-  to: string;
+  /** Ignored: the call always goes to the lead's stored phone number. */
+  to?: string;
 }
 
 serve(async (req) => {
@@ -33,11 +34,14 @@ serve(async (req) => {
     if (!ELEVENLABS_PHONE_NUMBER_ID) throw new Error('ELEVENLABS_PHONE_NUMBER_ID is not configured - import your Twilio number into ElevenLabs first');
 
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-    const { leadId, to }: CallRequest = await req.json();
+    const { leadId }: CallRequest = await req.json();
 
-    if (!leadId || !to) {
+    const denied = await checkLeadAccess(auth, leadId, corsHeaders);
+    if (denied) return denied;
+
+    if (!leadId) {
       return new Response(
-        JSON.stringify({ error: 'leadId and to (phone number) are required' }),
+        JSON.stringify({ error: 'leadId is required' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -53,6 +57,15 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ error: 'Lead not found' }),
         { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Dial the number stored on the lead, never one supplied by the caller.
+    const to: string | null = lead.phone ? String(lead.phone).replace(/[\s\-()]/g, '') : null;
+    if (!to || !/^\+[1-9]\d{6,14}$/.test(to)) {
+      return new Response(
+        JSON.stringify({ error: 'Lead has no valid phone number (E.164, e.g. +971501234567)' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 

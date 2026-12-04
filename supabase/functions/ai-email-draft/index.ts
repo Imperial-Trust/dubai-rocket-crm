@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkLeadAccess } from "../_shared/auth.ts";
 import { OPENAI_API, OPENAI_FAST_MODEL, FAST_MODEL_OPTIONS, openaiApiKey } from "../_shared/openai.ts";
 
 const corsHeaders = {
@@ -42,6 +43,9 @@ serve(async (req: Request) => {
 
     const body: DraftRequest = await req.json();
     const { leadId, action, context, existingContent, tone = "professional" } = body;
+
+    const denied = await checkLeadAccess({ ok: true, userId: user.id, isService: false }, leadId, corsHeaders);
+    if (denied) return denied;
 
     // Fetch lead with full context
     const { data: lead } = await supabaseAdmin

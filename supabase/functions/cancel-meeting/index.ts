@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkLeadAccess } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,6 +48,23 @@ serve(async (req: Request) => {
         status: 400,
         headers: { "Content-Type": "application/json", ...corsHeaders },
       });
+    }
+
+    // Only someone who can work the meeting's lead may cancel it.
+    const { data: target } = await supabaseAdmin
+      .from("meetings")
+      .select("lead_id, created_by")
+      .eq("id", meetingId)
+      .maybeSingle();
+    if (!target) {
+      return new Response(JSON.stringify({ error: "Meeting not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+    if (target.created_by !== user.id) {
+      const denied = await checkLeadAccess({ ok: true, userId: user.id, isService: false }, target.lead_id, corsHeaders);
+      if (denied) return denied;
     }
 
     // Cancel the meeting

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkRole } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,6 +44,10 @@ serve(async (req: Request) => {
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
+
+    // Bulk-creating leads is an admin or manager task.
+    const denied = await checkRole({ ok: true, userId: user.id, isService: false }, ["admin", "manager"], corsHeaders);
+    if (denied) return denied;
 
     const body: ImportRequest = await req.json();
     const { rows, columnMapping, importId, action } = body;
