@@ -520,4 +520,5 @@ export const ar: Record<string, string> = {
   "email.fullEditor": "فتح المحرر الكامل",
   "email.noEmail": "لا يوجد بريد لهذا العميل.",
   "profile.createDeal": "إنشاء صفقة",
+  "listings.deleteBody": "سيُحذف نهائياً. لا تتأثر الصفقات والعملاء.",
 };

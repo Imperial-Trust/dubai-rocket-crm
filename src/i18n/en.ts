@@ -509,4 +509,5 @@ export const en: Record<string, string> = {
   "email.fullEditor": "Open full editor",
   "email.noEmail": "This lead has no email address.",
   "profile.createDeal": "Create deal",
+  "listings.deleteBody": "This permanently removes it. Deals and leads are not affected.",
 };

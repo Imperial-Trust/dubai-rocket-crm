@@ -24,6 +24,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const Help = lazy(() => import("./pages/Help"));
 const Reports = lazy(() => import("./pages/Reports"));
 const Deals = lazy(() => import("./pages/Deals"));
+const Listings = lazy(() => import("./pages/Listings"));
 const Templates = lazy(() => import("./pages/settings/Templates"));
 const Company = lazy(() => import("./pages/settings/Company"));
 const Notifications = lazy(() => import("./pages/settings/Notifications"));
@@ -67,8 +68,9 @@ const App = () => (
             <Route path="/deals" element={<ProtectedRoute><Deals /></ProtectedRoute>} />
             <Route path="/users" element={<Navigate to="/settings/team" replace />} />
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
-            <Route path="/properties" element={<Navigate to="/leads" replace />} />
-            <Route path="/brochures" element={<Navigate to="/leads" replace />} />
+            <Route path="/listings" element={<ProtectedRoute><Listings /></ProtectedRoute>} />
+            <Route path="/properties" element={<Navigate to="/listings" replace />} />
+            <Route path="/brochures" element={<Navigate to="/listings?tab=media" replace />} />
             <Route path="/messages" element={<Navigate to="/settings/templates" replace />} />
             <Route path="/integrations" element={<Navigate to="/settings/integrations" replace />} />
             <Route path="/reports" element={<ProtectedRoute><Reports /></ProtectedRoute>} />

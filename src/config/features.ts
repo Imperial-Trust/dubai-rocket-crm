@@ -6,8 +6,8 @@
 export const features = {
   /** Deals board and table (deals table). */
   deals: true,
-  /** Needs `properties`, `projects` and `brochures` tables and a storage bucket. */
-  listings: false,
+  /** Units, off-plan projects and brochures. */
+  listings: true,
   /** Message templates (Settings › Templates and the reply box). */
   templates: true,
   /** Reports on real data. */
