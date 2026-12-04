@@ -14,600 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      calling_policy: {
-        Row: {
-          id: number
-          call_window_start: string
-          call_window_end: string
-          use_destination_time_zone: boolean
-          default_time_zone: string
-          time_zone_overrides: Json
-          allowed_weekdays: number[]
-          blocked_periods: Json
-          blocked_dates: string[]
-          max_attempts_per_day: number | null
-          max_attempts_per_week: number | null
-          cap_period: string
-          consent_required_purposes: string[]
-          recording_enabled: boolean
-          disclosure_text: string
-          objection_action: string
-          delete_recording_on_objection: boolean
-          recording_retention_days: number
-          staff_numbers_bypass: boolean
-          updated_at: string
-          updated_by: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: number
-          call_window_start?: string
-          call_window_end?: string
-          use_destination_time_zone?: boolean
-          default_time_zone?: string
-          time_zone_overrides?: Json
-          allowed_weekdays?: number[]
-          blocked_periods?: Json
-          blocked_dates?: string[]
-          max_attempts_per_day?: number | null
-          max_attempts_per_week?: number | null
-          cap_period?: string
-          consent_required_purposes?: string[]
-          recording_enabled?: boolean
-          disclosure_text?: string
-          objection_action?: string
-          delete_recording_on_objection?: boolean
-          recording_retention_days?: number
-          staff_numbers_bypass?: boolean
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          id?: number
-          call_window_start?: string
-          call_window_end?: string
-          use_destination_time_zone?: boolean
-          default_time_zone?: string
-          time_zone_overrides?: Json
-          allowed_weekdays?: number[]
-          blocked_periods?: Json
-          blocked_dates?: string[]
-          max_attempts_per_day?: number | null
-          max_attempts_per_week?: number | null
-          cap_period?: string
-          consent_required_purposes?: string[]
-          recording_enabled?: boolean
-          disclosure_text?: string
-          objection_action?: string
-          delete_recording_on_objection?: boolean
-          recording_retention_days?: number
-          staff_numbers_bypass?: boolean
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: []
-      }
-      calling_policy_history: {
-        Row: {
-          id: number
-          changed_at: string
-          changed_by: string | null
-          old_row: Json | null
-          new_row: Json | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: number
-          changed_at?: string
-          changed_by?: string | null
-          old_row?: Json | null
-          new_row?: Json | null
-        }
-        Update: {
-          id?: number
-          changed_at?: string
-          changed_by?: string | null
-          old_row?: Json | null
-          new_row?: Json | null
-        }
-        Relationships: []
-      }
-      job_runs: {
-        Row: {
-          id: string
-          job: string
-          started_at: string
-          finished_at: string | null
-          status: "ok" | "error"
-          duration_ms: number | null
-          summary: Json | null
-          error: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          job: string
-          started_at?: string
-          finished_at?: string | null
-          status: "ok" | "error"
-          duration_ms?: number | null
-          summary?: Json | null
-          error?: string | null
-        }
-        Update: {
-          id?: string
-          job?: string
-          started_at?: string
-          finished_at?: string | null
-          status?: "ok" | "error"
-          duration_ms?: number | null
-          summary?: Json | null
-          error?: string | null
-        }
-        Relationships: []
-      }
-      system_alerts: {
-        Row: {
-          id: string
-          created_at: string
-          source: string
-          severity: "info" | "warning" | "critical"
-          title: string
-          detail: string | null
-          resolved_at: string | null
-          resolved_by: string | null
-          occurrences: number
-          last_seen_at: string
-          last_notified_at: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          created_at?: string
-          source: string
-          severity: "info" | "warning" | "critical"
-          title: string
-          detail?: string | null
-          resolved_at?: string | null
-          resolved_by?: string | null
-          occurrences?: number
-          last_seen_at?: string
-          last_notified_at?: string | null
-        }
-        Update: {
-          id?: string
-          created_at?: string
-          source?: string
-          severity?: "info" | "warning" | "critical"
-          title?: string
-          detail?: string | null
-          resolved_at?: string | null
-          resolved_by?: string | null
-          occurrences?: number
-          last_seen_at?: string
-          last_notified_at?: string | null
-        }
-        Relationships: []
-      }
-      deals: {
-        Row: {
-          id: string
-          lead_id: string | null
-          title: string
-          deal_type: string
-          stage: string
-          value_aed: number | null
-          commission_pct: number | null
-          expected_close: string | null
-          community: string | null
-          next_step: string | null
-          next_step_due: string | null
-          lost_reason: string | null
-          owner_id: string | null
-          stage_changed_at: string
-          created_by: string | null
-          created_at: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          lead_id?: string | null
-          title: string
-          deal_type?: string
-          stage?: string
-          value_aed?: number | null
-          commission_pct?: number | null
-          expected_close?: string | null
-          community?: string | null
-          next_step?: string | null
-          next_step_due?: string | null
-          lost_reason?: string | null
-          owner_id?: string | null
-          stage_changed_at?: string
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          lead_id?: string | null
-          title?: string
-          deal_type?: string
-          stage?: string
-          value_aed?: number | null
-          commission_pct?: number | null
-          expected_close?: string | null
-          community?: string | null
-          next_step?: string | null
-          next_step_due?: string | null
-          lost_reason?: string | null
-          owner_id?: string | null
-          stage_changed_at?: string
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "deals_lead_id_fkey"
-            columns: ["lead_id"]
-            isOneToOne: false
-            referencedRelation: "leads"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      projects: {
-        Row: {
-          id: string
-          name: string
-          developer: string | null
-          community: string | null
-          handover_quarter: string | null
-          starting_price_aed: number | null
-          payment_plan: Json | null
-          units_available: number | null
-          status: string
-          created_by: string | null
-          created_at: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          name: string
-          developer?: string | null
-          community?: string | null
-          handover_quarter?: string | null
-          starting_price_aed?: number | null
-          payment_plan?: Json | null
-          units_available?: number | null
-          status?: string
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          name?: string
-          developer?: string | null
-          community?: string | null
-          handover_quarter?: string | null
-          starting_price_aed?: number | null
-          payment_plan?: Json | null
-          units_available?: number | null
-          status?: string
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      properties: {
-        Row: {
-          id: string
-          reference: string | null
-          listing_type: string
-          project_id: string | null
-          community: string | null
-          building: string | null
-          unit_number: string | null
-          property_type: string
-          bedrooms: number | null
-          size_sqft: number | null
-          price_aed: number | null
-          status: string
-          trakheesi_permit: string | null
-          permit_expires: string | null
-          listing_agent_id: string | null
-          description: string | null
-          created_by: string | null
-          created_at: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          reference?: string | null
-          listing_type?: string
-          project_id?: string | null
-          community?: string | null
-          building?: string | null
-          unit_number?: string | null
-          property_type?: string
-          bedrooms?: number | null
-          size_sqft?: number | null
-          price_aed?: number | null
-          status?: string
-          trakheesi_permit?: string | null
-          permit_expires?: string | null
-          listing_agent_id?: string | null
-          description?: string | null
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          reference?: string | null
-          listing_type?: string
-          project_id?: string | null
-          community?: string | null
-          building?: string | null
-          unit_number?: string | null
-          property_type?: string
-          bedrooms?: number | null
-          size_sqft?: number | null
-          price_aed?: number | null
-          status?: string
-          trakheesi_permit?: string | null
-          permit_expires?: string | null
-          listing_agent_id?: string | null
-          description?: string | null
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "properties_project_id_fkey"
-            columns: ["project_id"]
-            isOneToOne: false
-            referencedRelation: "projects"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      brochures: {
-        Row: {
-          id: string
-          title: string
-          language: string
-          project_id: string | null
-          property_id: string | null
-          storage_path: string
-          created_by: string | null
-          created_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          title: string
-          language?: string
-          project_id?: string | null
-          property_id?: string | null
-          storage_path: string
-          created_by?: string | null
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          title?: string
-          language?: string
-          project_id?: string | null
-          property_id?: string | null
-          storage_path?: string
-          created_by?: string | null
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "brochures_project_id_fkey"
-            columns: ["project_id"]
-            isOneToOne: false
-            referencedRelation: "projects"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "brochures_property_id_fkey"
-            columns: ["property_id"]
-            isOneToOne: false
-            referencedRelation: "properties"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      message_templates: {
-        Row: {
-          id: string
-          channel: string
-          name: string
-          language: string
-          subject: string | null
-          body: string
-          whatsapp_template_name: string | null
-          shared: boolean
-          created_by: string | null
-          created_at: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          channel: string
-          name: string
-          language?: string
-          subject?: string | null
-          body: string
-          whatsapp_template_name?: string | null
-          shared?: boolean
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          channel?: string
-          name?: string
-          language?: string
-          subject?: string | null
-          body?: string
-          whatsapp_template_name?: string | null
-          shared?: boolean
-          created_by?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      portal_lead_events: {
-        Row: {
-          id: string
-          portal: string
-          portal_lead_id: string
-          via: string
-          received_at: string
-          lead_id: string | null
-          listing_ref: string | null
-          raw_payload: Json | null
-          status: string
-          error: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          portal: string
-          portal_lead_id: string
-          via: string
-          received_at?: string
-          lead_id?: string | null
-          listing_ref?: string | null
-          raw_payload?: Json | null
-          status?: string
-          error?: string | null
-        }
-        Update: {
-          id?: string
-          portal?: string
-          portal_lead_id?: string
-          via?: string
-          received_at?: string
-          lead_id?: string | null
-          listing_ref?: string | null
-          raw_payload?: Json | null
-          status?: string
-          error?: string | null
-        }
-        Relationships: []
-      }
-      integration_status: {
-        Row: {
-          provider: string
-          ok: boolean | null
-          last_success_at: string | null
-          last_error: string | null
-          last_error_at: string | null
-          checked_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          provider: string
-          ok?: boolean | null
-          last_success_at?: string | null
-          last_error?: string | null
-          last_error_at?: string | null
-          checked_at?: string
-        }
-        Update: {
-          provider?: string
-          ok?: boolean | null
-          last_success_at?: string | null
-          last_error?: string | null
-          last_error_at?: string | null
-          checked_at?: string
-        }
-        Relationships: []
-      }
-      company_settings: {
-        Row: {
-          key: string
-          value: Json
-          updated_by: string | null
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          key: string
-          value?: Json
-          updated_by?: string | null
-          updated_at?: string
-        }
-        Update: {
-          key?: string
-          value?: Json
-          updated_by?: string | null
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      user_settings: {
-        Row: {
-          user_id: string
-          notifications: Json
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          user_id?: string
-          notifications?: Json
-          updated_at?: string
-        }
-        Update: {
-          user_id?: string
-          notifications?: Json
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      saved_lead_views: {
-        Row: {
-          id: string
-          user_id: string
-          name: string
-          filters: Json
-          shared: boolean
-          created_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string
-          user_id?: string
-          name: string
-          filters?: Json
-          shared?: boolean
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          user_id?: string
-          name?: string
-          filters?: Json
-          shared?: boolean
-          created_at?: string
-        }
-        Relationships: []
-      }
       activities: {
         Row: {
           body: string | null
@@ -1007,9 +413,6 @@ export type Database = {
       }
       call_campaigns: {
         Row: {
-          consent_confirmed: boolean
-          consent_confirmed_at: string | null
-          consent_confirmed_by: string | null
           ai_model: string | null
           ai_provider: string
           ai_voice: string | null
@@ -1042,9 +445,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          consent_confirmed?: boolean
-          consent_confirmed_at?: string | null
-          consent_confirmed_by?: string | null
           ai_model?: string | null
           ai_provider?: string
           ai_voice?: string | null
@@ -1076,9 +476,6 @@ export type Database = {
           wrapup_seconds?: number
         }
         Update: {
-          consent_confirmed?: boolean
-          consent_confirmed_at?: string | null
-          consent_confirmed_by?: string | null
           ai_model?: string | null
           ai_provider?: string
           ai_voice?: string | null
@@ -1155,7 +552,6 @@ export type Database = {
       }
       campaign_call_attempts: {
         Row: {
-          phone_normalized: string | null
           ai_summary: Json | null
           call_sid: string | null
           campaign_id: string
@@ -1179,7 +575,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          phone_normalized?: string | null
           ai_summary?: Json | null
           call_sid?: string | null
           campaign_id: string
@@ -1202,7 +597,6 @@ export type Database = {
           summary?: string | null
         }
         Update: {
-          phone_normalized?: string | null
           ai_summary?: Json | null
           call_sid?: string | null
           campaign_id?: string
@@ -1775,8 +1169,6 @@ export type Database = {
           nationality: string | null
           next_contact_date: string | null
           phone: string
-          portal: string | null
-          portal_lead_id: string | null
           preferred_area: string | null
           preferred_channel: string | null
           preferred_unit_type: string | null
@@ -1815,8 +1207,6 @@ export type Database = {
           nationality?: string | null
           next_contact_date?: string | null
           phone: string
-          portal?: string | null
-          portal_lead_id?: string | null
           preferred_area?: string | null
           preferred_channel?: string | null
           preferred_unit_type?: string | null
@@ -1854,8 +1244,6 @@ export type Database = {
           nationality?: string | null
           next_contact_date?: string | null
           phone?: string
-          portal?: string | null
-          portal_lead_id?: string | null
           preferred_area?: string | null
           preferred_channel?: string | null
           preferred_unit_type?: string | null
