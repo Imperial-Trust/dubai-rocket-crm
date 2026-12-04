@@ -1,8 +1,11 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
+import { useRealtimeTable } from "@/hooks/useRealtimeTable";
+import { NEW_LEAD_SLA_SEC, REPLY_SLA_SEC, newLeadItem, patchInbox, type InboxTable } from "@/lib/inboxPatch";
+import type { RowChange } from "@/lib/realtimeMerge";
 
 export type InboxTab = "new" | "replies" | "calls" | "today";
 export type InboxScope = "mine" | "unassigned" | "team";
@@ -37,10 +40,9 @@ export interface InboxItem {
   phone?: string;
 }
 
+/** Same columns as LEAD_KEYS in inboxPatch. */
 const LEAD_COLS = "id, full_name, phone, email, status, source, assigned_to, do_not_contact, preferred_area, budget_max, language, created_at";
-/** First reply to a new lead is promised within 3 minutes; replies within 15. */
-export const NEW_LEAD_SLA_SEC = 180;
-export const REPLY_SLA_SEC = 15 * 60;
+export { NEW_LEAD_SLA_SEC, REPLY_SLA_SEC };
 
 function endOfTodayDubai() {
   const now = new Date();
@@ -68,16 +70,7 @@ async function load(tab: InboxTab, scope: InboxScope, me: string): Promise<Inbox
     if (scope === "unassigned") q = q.is("assigned_to", null);
     const { data, error } = await q;
     if (error) throw error;
-    return (data as InboxLead[]).map((l) => ({
-      key: `lead-${l.id}`,
-      kind: "lead",
-      at: l.created_at,
-      lead: l,
-      title: l.full_name,
-      snippet: [l.preferred_area, l.budget_max ? `AED ${Math.round(l.budget_max).toLocaleString("en-US")}` : null].filter(Boolean).join(" · "),
-      sla: { since: l.created_at, targetSec: NEW_LEAD_SLA_SEC },
-      refId: l.id,
-    }));
+    return (data as InboxLead[]).map(newLeadItem);
   }
 
   if (tab === "replies") {
@@ -175,34 +168,74 @@ async function load(tab: InboxTab, scope: InboxScope, me: string): Promise<Inbox
   return items.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** Items for one Inbox tab. Refreshes on new leads, messages and emails, and every 60 s while visible. */
+/** Which tables can change the items of each tab. */
+const TAB_TABLES: Record<InboxTab, InboxTable[]> = {
+  new: ["leads"],
+  replies: ["leads", "emails", "ai_channel_interactions"],
+  calls: ["leads", "inbound_calls", "callbacks"],
+  today: ["leads", "activities", "callbacks"],
+};
+
+/**
+ * Items for one Inbox tab. Realtime changes are patched into the list (a row that needs
+ * other rows to show reads just this tab again); a slow reload every 120 s while visible
+ * covers events Realtime dropped.
+ */
 export function useInbox(tab: InboxTab, scope: InboxScope) {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const queryKey = useMemo(() => ["inbox", tab, scope, user?.id], [tab, scope, user?.id]);
   const query = useQuery({
-    queryKey: ["inbox", tab, scope, user?.id],
+    queryKey,
     enabled: !!user,
     queryFn: () => load(tab, scope, user!.id),
   });
 
+  // Several changes in a row (a bulk update, say) lead to one read.
+  const timers = useRef<{ tab?: ReturnType<typeof setTimeout>; counts?: ReturnType<typeof setTimeout> }>({});
   useEffect(() => {
-    if (!user) return;
-    const refresh = () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
-      void qc.invalidateQueries({ queryKey: ["inbox-count"] });
-    };
-    const channel = supabase
-      .channel(`inbox-${user.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "leads" }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "ai_channel_interactions" }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "emails" }, refresh)
-      .subscribe();
+    const t = timers.current;
     return () => {
-      void supabase.removeChannel(channel);
+      clearTimeout(t.tab);
+      clearTimeout(t.counts);
     };
-  }, [user, qc]);
+  }, []);
+  const refetchTab = useCallback(() => {
+    clearTimeout(timers.current.tab);
+    timers.current.tab = setTimeout(() => void qc.invalidateQueries({ queryKey, exact: true }), 500);
+  }, [qc, queryKey]);
+  const refreshCounts = useCallback(() => {
+    clearTimeout(timers.current.counts);
+    timers.current.counts = setTimeout(() => {
+      void qc.invalidateQueries({ queryKey: ["inbox", "counts"] });
+      void qc.invalidateQueries({ queryKey: ["inbox-count"] });
+    }, 3000);
+  }, [qc]);
 
-  useVisibleInterval(() => void query.refetch(), user ? 60_000 : null);
+  const apply = (table: InboxTable) => (changes: RowChange<{ id: string } & Record<string, unknown>>[]) => {
+    if (!user) return;
+    const until = tab === "calls" ? new Date(Date.now() + 24 * 3600000).toISOString() : tab === "today" ? endOfTodayDubai() : undefined;
+    const current = qc.getQueryData<InboxItem[]>(queryKey);
+    if (!current) return refetchTab();
+    const { items, refetch } = patchInbox(current, changes.map((change) => ({ table, change })), { tab, scope, me: user.id, until });
+    if (items !== current) qc.setQueryData(queryKey, items);
+    if (refetch) refetchTab();
+    refreshCounts();
+  };
+  const on = (table: InboxTable) => !!user && TAB_TABLES[tab].includes(table);
+  const resync = () => {
+    refetchTab();
+    refreshCounts();
+  };
+
+  useRealtimeTable({ table: "leads", enabled: on("leads"), onChanges: apply("leads"), onResync: resync });
+  useRealtimeTable({ table: "emails", enabled: on("emails"), onChanges: apply("emails"), onResync: resync });
+  useRealtimeTable({ table: "ai_channel_interactions", event: "INSERT", filter: "channel=eq.whatsapp", enabled: on("ai_channel_interactions"), onChanges: apply("ai_channel_interactions"), onResync: resync });
+  useRealtimeTable({ table: "inbound_calls", enabled: on("inbound_calls"), onChanges: apply("inbound_calls"), onResync: resync });
+  useRealtimeTable({ table: "callbacks", enabled: on("callbacks"), onChanges: apply("callbacks"), onResync: resync });
+  useRealtimeTable({ table: "activities", filter: "type=eq.task", enabled: on("activities"), onChanges: apply("activities"), onResync: resync });
+
+  useVisibleInterval(() => void query.refetch(), user ? 120_000 : null);
   return query;
 }
 
