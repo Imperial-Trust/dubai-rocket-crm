@@ -94,7 +94,8 @@ serve(async (req) => {
         return new Response('Unauthorized', { status: 401, headers: corsHeaders });
       }
       const jsonBody = JSON.parse(rawBody);
-      console.log('ElevenLabs post-call webhook received:', JSON.stringify(jsonBody).substring(0, 500));
+      // Never log the body: it holds the transcript and the caller's number.
+      console.log('ElevenLabs post-call webhook received:', jsonBody?.type ?? 'unknown type');
       
       // ElevenLabs wraps payload in a "data" field: { type, event_timestamp, data: { ... } }
       const payload = jsonBody.data || jsonBody;

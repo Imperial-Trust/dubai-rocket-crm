@@ -1,10 +1,19 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { missingAiCallingSecrets } from "../_shared/ai-calling-openai.ts";
 import { deleteTwilioRecording, RECORDING_RETENTION_DAYS, recordingSidFromUrl, summarizeCall } from "../_shared/call-intel.ts";
+import {
+  callingWindow, type ClaimResult, MAX_ATTEMPTS_PER_DAY, MAX_ATTEMPTS_PER_WEEK, needsConsent, parseStaffNumbers,
+} from "./compliance.ts";
 
 // Runs every minute (pg_cron). Starts and finishes calls for Running campaigns.
 // Compliance guardrails (calling hours, opt-outs, retries) are enforced HERE,
-// not only in Adam's prompt.
+// not only in Adam's prompt:
+// - calling window 09:00-18:00 in the destination's local time (+ UAE Friday prayer), see compliance.ts
+// - at most 1 call per number per 24h and 2 per 7 days across ALL campaigns (claim_campaign_contact)
+// - find_property / get_listing campaigns only run with consent_confirmed
+// TODO(compliance): no check against the UAE national Do Not Call Registry yet (no API available
+// here). Numbers on the registry must be imported into contact_opt_outs until an API is wired in.
+// Never log names, phone numbers or transcripts from this function.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,8 +25,12 @@ const json = (b: unknown, s = 200) =>
 const FINAL = new Set(["completed", "failed", "no_answer", "canceled", "busy"]);
 const HANGUP_AFTER_MS = 12 * 60 * 1000; // technical failsafe for runaway calls
 const GIVE_UP_AFTER_MS = 20 * 60 * 1000; // no status ever arrived
-const UAE_START_HOUR = 9;
-const UAE_END_HOUR = 18;
+const JOB_LOCK = "process-campaign-calls";
+const JOB_LEASE_SECONDS = 600; // longer than an edge function can run, so a killed run can't block for long
+// Speech-to-text for the recording fallback; can be changed with a secret, like the models in _shared/openai.ts.
+const OPENAI_TRANSCRIBE_MODEL = Deno.env.get("OPENAI_TRANSCRIBE_MODEL") || "gpt-4o-transcribe";
+// Adam puts this exact tag in submit_call_result.objections when the person objects to the recording.
+const RECORDING_OBJECTION = "recording_objection";
 
 const PURPOSE_LABEL: Record<string, string> = {
   find_property: "Find a Property — Imperial Trust is looking for a specific property for a buyer",
@@ -39,10 +52,6 @@ const BRIEF_LABELS: Record<string, string> = {
   ad_source: "Inquiry source",
   instructions: "Additional instructions",
 };
-
-function uaeHour(d = new Date()) {
-  return (d.getUTCHours() + 4) % 24; // UAE is UTC+4, no daylight saving
-}
 
 function lines(obj: Record<string, unknown>, labels: Record<string, string> = {}) {
   return Object.entries(obj ?? {})
@@ -81,6 +90,7 @@ function buildContext(campaign: any, contact: any, crm: string | null) {
     "Around 9 to 9.5 minutes, strongly consider a graceful close: confirm the next step, capture key information, say a Sales Manager will follow up (e.g. on WhatsApp), and say goodbye naturally. Do not cut off abruptly.",
     "Around 10 minutes is the normal maximum. Only finish the immediate important exchange if ending would damage a real opportunity, then hand over.",
     "If the person asks not to be contacted again, apologise, confirm they will not be called again, and end the call politely.",
+    "Your first turn must say that you are calling from Imperial Trust, that you are an AI assistant and that the call is recorded. If the person objects to the recording or to speaking with an AI, apologise, say you will not call again, set do_not_contact to true (and add \"recording_objection\" to objections if it was the recording), and end the call.",
   ].join("\n");
 
   return { campaignBrief, contactInfo, guidance };
@@ -94,7 +104,7 @@ async function transcribeRecording(recUrl: string): Promise<string> {
   if (!r.ok) throw new Error(`recording download ${r.status}`);
   const fd = new FormData();
   fd.append("file", new Blob([await r.arrayBuffer()], { type: "audio/mpeg" }), "call.mp3");
-  fd.append("model", "gpt-4o-transcribe");
+  fd.append("model", OPENAI_TRANSCRIBE_MODEL);
   const t = await fetch("https://api.openai.com/v1/audio/transcriptions", {
     method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("OPENAI_API_KEY")}` }, body: fd,
   });
@@ -153,6 +163,12 @@ async function moveToFallback(admin: any, campaignId: string, contactId: string,
   return false;
 }
 
+type Summary = {
+  finalized: number; hungUp: number; fallback: number; started: number; skipped: number; skippedCountry: number;
+  failed: number; completedCampaigns: number; outsideHours: number; capped: number; consentBlocked: number;
+  recordingsDeletedOnObjection: number; locked?: boolean; notConfigured?: string[];
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -162,13 +178,41 @@ Deno.serve(async (req) => {
   const { data: ok } = await admin.rpc("verify_cron_secret", { _name: "campaign_call_cron", _secret: secret });
   if (!ok) return json({ error: "Unauthorized" }, 401);
 
-  const summary = { finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, skippedCountry: 0, failed: 0, completedCampaigns: 0, outsideHours: false };
+  const summary: Summary = {
+    finalized: 0, hungUp: 0, fallback: 0, started: 0, skipped: 0, skippedCountry: 0, failed: 0, completedCampaigns: 0,
+    outsideHours: 0, capped: 0, consentBlocked: 0, recordingsDeletedOnObjection: 0,
+  };
 
+  // The job runs every minute; a slow run must never overlap the next one (double dials,
+  // double summaries). Skip this run if the previous one still holds the lock.
+  const { data: holder, error: lockErr } = await admin.rpc("acquire_job_lock", { _name: JOB_LOCK, _lease_seconds: JOB_LEASE_SECONDS });
+  if (lockErr) {
+    console.error("process-campaign-calls lock error", lockErr.message);
+    return json({ success: false, error: "lock unavailable" }, 500);
+  }
+  if (!holder) {
+    console.log("process-campaign-calls: previous run still active, skipping");
+    return json({ success: true, ...summary, locked: true });
+  }
+  try {
+    await run(admin, SUPABASE_URL, summary);
+  } catch (e) {
+    console.error("process-campaign-calls failed", e instanceof Error ? e.message : "unknown error");
+    return json({ success: false, ...summary }, 500);
+  } finally {
+    const { error } = await admin.rpc("release_job_lock", { _name: JOB_LOCK, _holder: holder });
+    if (error) console.error("process-campaign-calls lock release failed (lease expires on its own)", error.message);
+  }
+  console.log("process-campaign-calls", summary);
+  return json({ success: !summary.notConfigured, ...summary });
+});
+
+async function run(admin: any, SUPABASE_URL: string, summary: Summary) {
   // ---------- Phase A: finish calls in progress ----------
   const { data: open } = await admin
     .from("campaign_call_attempts")
-    .select("id, campaign_id, contact_id, interaction_id, call_sid, started_at")
-    .eq("state", "in_progress")
+    .select("id, campaign_id, contact_id, interaction_id, call_sid, started_at, state")
+    .in("state", ["in_progress", "finalizing"])
     .limit(100);
 
   for (const a of open ?? []) {
@@ -181,20 +225,53 @@ Deno.serve(async (req) => {
     const age = Date.now() - new Date(a.started_at).getTime();
     const done = inter && FINAL.has(inter.status);
 
-    if (!done && age > HANGUP_AFTER_MS && age <= GIVE_UP_AFTER_MS) {
-      if (await twilioHangup(a.call_sid ?? inter?.metadata?.twilio_call_sid)) summary.hungUp++;
-      continue; // status webhook will finalise it next minute
+    if (a.state === "in_progress") {
+      if (!done && age > HANGUP_AFTER_MS && age <= GIVE_UP_AFTER_MS) {
+        if (await twilioHangup(a.call_sid ?? inter?.metadata?.twilio_call_sid)) summary.hungUp++;
+        continue; // status webhook will finalise it next minute
+      }
+      if (!done && age <= GIVE_UP_AFTER_MS) continue;
     }
-    if (!done && age <= GIVE_UP_AFTER_MS) continue;
+
+    // Claim the attempt before summarising so a finished call is summarised once only.
+    // A "finalizing" attempt left by a run that died is taken over after 10 minutes.
+    const staleClaim = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: claimedAttempt } = await admin.from("campaign_call_attempts")
+      .update({ state: "finalizing", ended_at: new Date().toISOString() })
+      .eq("id", a.id)
+      .or(`state.eq.in_progress,and(state.eq.finalizing,ended_at.lt.${staleClaim})`)
+      .select("id");
+    if (!claimedAttempt?.length) continue;
 
     const outcome = done ? inter.status : "unknown";
     const duration = inter?.call_duration_seconds ?? null;
-    const recUrl = inter?.metadata?.recording_url ?? null;
+    let recUrl = inter?.metadata?.recording_url ?? null;
+    const recSid = inter?.metadata?.recording_sid ?? recordingSidFromUrl(recUrl);
+    let recordingDeletedAt: string | null = null;
+    let objected = false;
+
+    // The person objected to the recording: delete it from Twilio now instead of keeping it for
+    // RECORDING_RETENTION_DAYS. (Adam already ended the call and marked the number do-not-contact.)
+    if (recSid && a.interaction_id) {
+      const { data: results } = await admin.from("ai_call_results").select("objections").eq("interaction_id", a.interaction_id);
+      objected = (results ?? []).some((r: any) =>
+        Array.isArray(r.objections) && r.objections.some((o: unknown) => String(o).toLowerCase().includes(RECORDING_OBJECTION)));
+      if (objected) {
+        try {
+          if (await deleteTwilioRecording(recSid)) {
+            recordingDeletedAt = new Date().toISOString();
+            recUrl = null;
+            summary.recordingsDeletedOnObjection++;
+          }
+        } catch (e) { console.error("recording delete on objection failed", e instanceof Error ? e.message : ""); }
+      }
+    }
+
     let aiSummary: any = null;
     if (inter?.transcript_segments?.length) {
       const m = inter.metadata ?? {};
       try { aiSummary = await summarizeCall(inter.transcript_segments, `Contact: ${m.lead_name ?? ""}\nCampaign brief: ${JSON.stringify(m.campaign_brief ?? {}).slice(0, 1500)}`); }
-      catch (e) { console.error("summary error", String(e)); }
+      catch (e) { console.error("summary error", e instanceof Error ? e.message : ""); }
     }
     await admin.from("campaign_call_attempts").update({
       state: "done",
@@ -203,8 +280,11 @@ Deno.serve(async (req) => {
       summary: aiSummary?.summary || inter?.summary || null,
       ai_summary: aiSummary,
       recording_url: recUrl,
-      recording_sid: inter?.metadata?.recording_sid ?? recordingSidFromUrl(recUrl),
-      recording_expires_at: recUrl ? new Date(Date.now() + RECORDING_RETENTION_DAYS * 86400_000).toISOString() : null,
+      recording_sid: recSid,
+      recording_deleted_at: recordingDeletedAt,
+      // On an objection whose delete failed, expire now so the sweep below retries every minute.
+      recording_expires_at: !recSid || recordingDeletedAt ? null
+        : new Date(Date.now() + (objected ? 0 : RECORDING_RETENTION_DAYS * 86400_000)).toISOString(),
       ended_at: new Date().toISOString(),
     }).eq("id", a.id);
 
@@ -245,10 +325,10 @@ Deno.serve(async (req) => {
       if (await deleteTwilioRecording(r.recording_sid)) {
         await admin.from("campaign_call_attempts").update({ recording_deleted_at: new Date().toISOString(), recording_url: null }).eq("id", r.id);
       }
-    } catch (e) { console.error("recording delete failed", String(e)); }
+    } catch (e) { console.error("recording delete failed", e instanceof Error ? e.message : ""); }
   }
 
-  // ---------- Phase A2: transcript from recording when the live text link failed ----------
+  // ---------- Phase A3: transcript from recording when the live text link failed ----------
   {
     const since = new Date(Date.now() - 2 * 86400_000).toISOString();
     const { data: needs } = await admin.from("campaign_call_attempts")
@@ -264,10 +344,10 @@ Deno.serve(async (req) => {
         const segs = [{ t: 0, speaker: "call", text }];
         let ai: any = null;
         try { ai = await summarizeCall(segs, `Contact: ${m.lead_name ?? ""}\nCampaign brief: ${JSON.stringify(m.campaign_brief ?? {}).slice(0, 1500)}\n(Transcript is from the call recording; speakers are not labelled. Adam is the AI agent from Imperial Trust.)`); }
-        catch (e) { console.error("summary error", String(e)); }
+        catch (e) { console.error("summary error", e instanceof Error ? e.message : ""); }
         if (!inter?.transcript) await admin.from("ai_channel_interactions").update({ transcript: text, transcript_segments: segs, summary: ai?.summary ?? null }).eq("id", n.interaction_id);
         await admin.from("campaign_call_attempts").update({ summary: ai?.summary || text.slice(0, 500), ai_summary: ai }).eq("id", n.id);
-      } catch (e) { console.error("recording transcribe failed", String(e)); }
+      } catch (e) { console.error("recording transcribe failed", e instanceof Error ? e.message : ""); }
     }
   }
 
@@ -287,20 +367,18 @@ Deno.serve(async (req) => {
       backend_error: `AI Calling is not set up yet. Missing settings: ${missing.join(", ")}. Campaign paused automatically — no calls were made.`,
       backend_error_at: nowIso,
     }).eq("status", "running");
-    return json({ success: false, ...summary, notConfigured: missing });
+    summary.notConfigured = missing;
+    return;
   }
 
-  // Outside UAE calling hours only internal test campaigns (name starts with "[TEST]") may dial.
-  const hour = uaeHour();
-  const outsideHours = hour < UAE_START_HOUR || hour >= UAE_END_HOUR;
-  if (outsideHours) summary.outsideHours = true;
   const TW_SID = Deno.env.get("TWILIO_ACCOUNT_SID")!;
   const TW_TOKEN = Deno.env.get("TWILIO_AUTH_TOKEN")!;
   const TW_FROM = Deno.env.get("TWILIO_PHONE_NUMBER")!;
-  const OA_PROJECT = Deno.env.get("OPENAI_PROJECT_ID")!;
 
-  // Testing phase: outside calling hours ONLY these numbers may be dialled (any campaign).
-  const AFTER_HOURS_TEST_NUMBERS = new Set(["+971585878897", "+971585889987", "+971585042995", "+971586279007"]);
+  // Staff mobiles (STAFF_FORWARD_NUMBERS secret, comma-separated) are internal test numbers:
+  // they may be dialled outside calling hours and are exempt from the per-number caps.
+  // Unset secret = no exemptions; every number follows the normal rules.
+  const staffNumbers = new Set(parseStaffNumbers(Deno.env.get("STAFF_FORWARD_NUMBERS")));
   const { data: campaigns } = await admin.from("call_campaigns").select("*").eq("status", "running");
 
   for (const camp of campaigns ?? []) {
@@ -312,8 +390,18 @@ Deno.serve(async (req) => {
       }).eq("id", camp.id);
       continue;
     }
+    // Cold calls to property owners need confirmed consent (also enforced by a DB trigger on start).
+    if (needsConsent(camp)) {
+      await admin.from("call_campaigns").update({
+        status: "paused",
+        backend_error: "This campaign calls property owners. Confirm that the contacts consented to be called before starting it. Campaign paused automatically — no calls were made.",
+        backend_error_at: new Date().toISOString(),
+      }).eq("id", camp.id);
+      summary.consentBlocked++;
+      continue;
+    }
     const { count: active } = await admin.from("campaign_call_attempts")
-      .select("id", { count: "exact", head: true }).eq("campaign_id", camp.id).eq("state", "in_progress");
+      .select("id", { count: "exact", head: true }).eq("campaign_id", camp.id).in("state", ["in_progress", "finalizing"]);
 
     // Completed when nothing is in progress and nothing is left to try
     const { count: remaining } = await admin.from("campaign_contacts")
@@ -344,6 +432,7 @@ Deno.serve(async (req) => {
     const stage = (primaryLeft ?? 0) > 0 ? 1 : 2;
 
     // Retry schedule: gap in hours before each subsequent attempt (day 1, day 2, day 4, then stop).
+    // The per-number caps (1 per 24h, 2 per 7 days, all campaigns) are applied on top at claim time.
     const schedule: number[] = Array.isArray(camp.retry_schedule_hours) && camp.retry_schedule_hours.length
       ? camp.retry_schedule_hours : [camp.retry_hours || 24];
     const maxAttempts = Math.max(1, camp.max_attempts);
@@ -351,17 +440,20 @@ Deno.serve(async (req) => {
     // Queue order: everyone never called first (file order). Only once the whole first pass is
     // done do retries start — "second-day campaign" — and each retry still waits its gap
     // (24h after call 1, 48h after call 2 → day 1 / day 2 / day 4).
+    // Batches are larger than one call because some numbers may be outside their local
+    // calling hours or capped today.
+    const BATCH = 25;
     const candidates: any[] = [];
     // Manual "Call again" requests always go first, and only those are dialled for that session.
     const { data: redials } = await admin.from("campaign_contacts")
       .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
-      .eq("redial_requested", true).order("upload_seq", { ascending: true }).limit(5);
+      .eq("redial_requested", true).order("upload_seq", { ascending: true }).limit(BATCH);
     candidates.push(...(redials ?? []));
     if (candidates.length === 0) {
       const { data: fresh } = await admin.from("campaign_contacts")
         .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
         .eq("call_priority", stage).eq("attempts", 0)
-        .order("upload_seq", { ascending: true }).limit(5);
+        .order("upload_seq", { ascending: true }).limit(BATCH);
       candidates.push(...(fresh ?? []));
     }
     for (let a = 1; candidates.length === 0 && a < maxAttempts; a++) {
@@ -371,14 +463,22 @@ Deno.serve(async (req) => {
         .select("*").eq("campaign_id", camp.id).eq("status", "pending").eq("do_not_contact", false)
         .eq("call_priority", stage).eq("attempts", a)
         .lt("last_attempt_at", cutoff)
-        .order("upload_seq", { ascending: true }).limit(5);
+        .order("upload_seq", { ascending: true }).limit(BATCH);
       candidates.push(...(batch ?? []));
     }
 
     for (const contact of candidates ?? []) {
-      if (outsideHours && !AFTER_HOURS_TEST_NUMBERS.has(toE164(contact.phone))) continue;
+      const to = toE164(contact.phone);
+      const isStaff = staffNumbers.has(to);
+      // Calling window in the destination's local time (UAE: also not during Friday prayer).
+      // Outside it only staff test numbers may be dialled.
+      if (!isStaff && !callingWindow(to).allowed) { summary.outsideHours++; continue; }
+
       // System-level opt-out checks (all campaigns + CRM leads)
       const { data: opt } = await admin.from("contact_opt_outs").select("id").eq("phone_normalized", contact.phone_normalized).maybeSingle();
+      // Lead match on the last 9 digits (leads.phone is free text: +971…, 05…, 00971…). This is an
+      // unindexed ilike scan; leads.phone_normalized keeps the local format (05… -> +05…), so an exact
+      // match on it would miss local-format leads. Switch once leads store a full E.164 number.
       const tail = contact.phone_normalized.slice(-9);
       const { data: dncLead } = await admin.from("leads").select("id")
         .ilike("phone", `%${tail}`).or("do_not_call.eq.true,do_not_contact.eq.true").limit(1);
@@ -389,8 +489,7 @@ Deno.serve(async (req) => {
       }
 
       // Never call a number twice once it has answered (any campaign), unless explicitly approved.
-      const isTest = AFTER_HOURS_TEST_NUMBERS.has(toE164(contact.phone));
-      if (!isTest && !contact.duplicate_approved) {
+      if (!isStaff && !contact.duplicate_approved) {
         const { data: ans } = await admin.from("answered_numbers").select("contact_id")
           .eq("phone_normalized", contact.phone_normalized).maybeSingle();
         if (ans) {
@@ -399,26 +498,18 @@ Deno.serve(async (req) => {
           continue;
         }
       }
-      // Not answered before: if any campaign tried this number in the last 24h, wait for another day.
-      if (!isTest) {
-        const { data: sameNum } = await admin.from("campaign_contacts").select("id")
-          .eq("phone_normalized", contact.phone_normalized).neq("id", contact.id);
-        const ids = (sameNum ?? []).map((x: any) => x.id);
-        if (ids.length) {
-          const dayAgo = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-          const { count: recent } = await admin.from("campaign_call_attempts")
-            .select("id", { count: "exact", head: true }).in("contact_id", ids)
-            .or(`state.eq.in_progress,started_at.gt.${dayAgo}`);
-          if ((recent ?? 0) > 0) continue;
-        }
-      }
 
-
-      // Claim atomically so the contact is never dialled twice
-      const { data: claimed } = await admin.from("campaign_contacts")
-        .update({ status: "calling", attempts: contact.attempts + 1, last_attempt_at: new Date().toISOString(), duplicate_approved: false, redial_requested: false })
-        .eq("id", contact.id).eq("status", "pending").select("id");
-      if (!claimed?.length) continue;
+      // Claim atomically so the contact is never dialled twice. The same SQL call enforces the
+      // per-number caps across ALL campaigns (1 call per 24h, 2 per rolling 7 days) and refuses
+      // a number another campaign is dialling right now. Capped contacts stay pending.
+      const { data: claim, error: claimErr } = await admin.rpc("claim_campaign_contact", {
+        _contact_id: contact.id, _enforce_caps: !isStaff,
+        _max_per_day: MAX_ATTEMPTS_PER_DAY, _max_per_week: MAX_ATTEMPTS_PER_WEEK,
+      });
+      if (claimErr) { console.error("claim failed", claimErr.message); continue; }
+      const result = claim as ClaimResult;
+      if (result === "cap_day" || result === "cap_week" || result === "number_busy") { summary.capped++; continue; }
+      if (result !== "claimed") continue;
 
       let crm: string | null = null;
       if (contact.lead_id) {
@@ -426,7 +517,7 @@ Deno.serve(async (req) => {
         if (l) crm = lines(l as any);
       }
       const ctx = buildContext(camp, contact, crm);
-      const to = toE164(contact.phone);
+      const dialled = to.replace(/\D/g, "");
 
       // Context is stored server-side on the interaction; the OpenAI SIP webhook reads it
       // and combines it with Adam's Master Agent Prompt when accepting the call.
@@ -446,7 +537,7 @@ Deno.serve(async (req) => {
         if (!inter?.id) throw new Error("Could not create call record");
         // The owner joins a private conference; openai-call-status adds Adam (OpenAI SIP)
         // as soon as the owner answers. A conference lets managers listen in muted.
-        void OA_PROJECT;
+        // The call is recorded (Record=true); Adam's opening line discloses this (master prompt).
         const twiml = `<Response><Dial><Conference beep="false" waitUrl="" startConferenceOnEnter="true" endConferenceOnExit="true">ai-${inter.id}</Conference></Dial></Response>`;
         const cb = `${SUPABASE_URL}/functions/v1/openai-call-status?interaction_id=${inter.id}`;
         const form = new URLSearchParams({
@@ -477,7 +568,7 @@ Deno.serve(async (req) => {
         const geoBlocked = /Twilio error 400.*\b(2121[5-9]|2122[0-4])\b|not allowed to call|not authorized to call/i.test(errorMsg);
         if (geoBlocked) {
           await admin.from("campaign_call_attempts").insert({
-            campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
+            campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null, phone_normalized: dialled,
             state: "done", outcome: "skipped_country", error: errorMsg, ended_at: new Date().toISOString(),
           });
           if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
@@ -491,7 +582,7 @@ Deno.serve(async (req) => {
         const numberProblem = /Twilio error 400/i.test(errorMsg);
         if (numberProblem) {
           await admin.from("campaign_call_attempts").insert({
-            campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
+            campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null, phone_normalized: dialled,
             state: "done", outcome: "could_not_dial", error: errorMsg, ended_at: new Date().toISOString(),
           });
           if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
@@ -502,7 +593,7 @@ Deno.serve(async (req) => {
         // Account-wide problem (no funds, inactive account, Twilio outage): don't burn the list and
         // don't pause. Leave the contact waiting, show a warning, and retry on the next run.
         await admin.from("campaign_call_attempts").insert({
-          campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null,
+          campaign_id: camp.id, contact_id: contact.id, interaction_id: inter?.id ?? null, phone_normalized: dialled,
           state: "done", outcome: "failed_to_start", error: errorMsg, ended_at: new Date().toISOString(),
         });
         if (inter?.id) await admin.from("ai_channel_interactions").update({ status: "failed", metadata: { ...baseMeta, error: errorMsg } }).eq("id", inter.id);
@@ -521,6 +612,7 @@ Deno.serve(async (req) => {
       }).eq("id", inter!.id);
       await admin.from("campaign_call_attempts").insert({
         campaign_id: camp.id, contact_id: contact.id, interaction_id: inter!.id, call_sid: callData.sid ?? null,
+        phone_normalized: dialled,
       });
       await admin.from("call_campaigns").update({
         last_call_started_at: new Date().toISOString(), backend_error: null, backend_error_at: null,
@@ -530,7 +622,4 @@ Deno.serve(async (req) => {
       break; // one new call per campaign per run keeps the wait between calls honest
     }
   }
-
-  console.log("process-campaign-calls", summary);
-  return json({ success: true, ...summary });
-});
+}

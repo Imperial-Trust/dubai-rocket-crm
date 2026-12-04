@@ -98,7 +98,7 @@ serve(async (req) => {
       console.error('Failed to log interaction:', interactionError);
     }
 
-    console.log('Initiating ElevenLabs outbound call to:', to);
+    console.log('Initiating ElevenLabs outbound call');
     console.log('Agent ID:', ELEVENLABS_AGENT_ID);
     console.log('Phone Number ID:', ELEVENLABS_PHONE_NUMBER_ID);
 
@@ -133,10 +133,10 @@ serve(async (req) => {
     );
 
     const responseText = await elevenLabsResponse.text();
-    console.log('ElevenLabs API response:', elevenLabsResponse.status, responseText);
+    console.log('ElevenLabs API response:', elevenLabsResponse.status);
 
     if (!elevenLabsResponse.ok) {
-      console.error('ElevenLabs API error:', responseText);
+      console.error('ElevenLabs API error:', elevenLabsResponse.status, responseText.slice(0, 200).replace(/\+?\d{7,}/g, '[number]'));
       
       if (interaction?.id) {
         await supabase
@@ -158,7 +158,7 @@ serve(async (req) => {
     }
 
     const callData = JSON.parse(responseText);
-    console.log('ElevenLabs outbound call initiated:', callData);
+    console.log('ElevenLabs outbound call initiated:', callData?.callSid ?? callData?.conversation_id ?? '');
 
     // Update interaction with call details
     if (interaction?.id) {
@@ -204,7 +204,7 @@ serve(async (req) => {
     );
 
   } catch (error: unknown) {
-    console.error('Error in twilio-ai-call:', error);
+    console.error('Error in twilio-ai-call:', error instanceof Error ? error.message : 'unknown error');
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return new Response(
       JSON.stringify({ error: errorMessage }),

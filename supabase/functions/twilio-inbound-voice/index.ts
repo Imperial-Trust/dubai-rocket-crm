@@ -3,9 +3,20 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyTwilioSignature } from "../_shared/ai-calling-openai.ts";
 
-const FORWARD_TO = Deno.env.get("CALLBACK_FORWARD_NUMBER") || "+971585878897";
+// Callbacks ring CALLBACK_FORWARD_NUMBER, else the first number in STAFF_FORWARD_NUMBERS
+// (comma-separated secret). With neither set the caller goes straight to voicemail.
+const toE164 = (raw: string) => {
+  const d = raw.trim().replace(/[^\d+]/g, "").replace(/^00/, "+").replace(/^\+/, "").replace(/\D/g, "");
+  return d.length >= 7 ? `+${d}` : null;
+};
+const FORWARD_TO = [Deno.env.get("CALLBACK_FORWARD_NUMBER") ?? "", ...(Deno.env.get("STAFF_FORWARD_NUMBERS") ?? "").split(",")]
+  .map(toE164).find((n): n is string => !!n) ?? null;
 const BASE = `${Deno.env.get("SUPABASE_URL")}/functions/v1/twilio-inbound-voice`;
 const db = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+const voicemail = () =>
+  `<Say voice="Polly.Joanna">Sorry, we can't take your call right now. Please leave your name and message after the tone, and a Sales Manager from Imperial Trust will call you back.</Say>` +
+  `<Record maxLength="120" playBeep="true" action="${BASE}?step=done" recordingStatusCallback="${BASE}?step=voicemail"/>`;
 
 const xml = (body: string) =>
   new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`, {
@@ -34,6 +45,10 @@ Deno.serve(async (req) => {
         call_sid: sid, from_number: from, from_normalized: digits || null,
         contact_id: contact?.id ?? null, campaign_id: contact?.campaign_id ?? null, contact_name: contact?.full_name ?? null,
       }, { onConflict: "call_sid" });
+      if (!FORWARD_TO) {
+        console.error("twilio-inbound-voice: no forwarding number set (CALLBACK_FORWARD_NUMBER / STAFF_FORWARD_NUMBERS)");
+        return xml(voicemail());
+      }
       return xml(
         `<Say voice="Polly.Joanna">Thank you for calling Imperial Trust. Connecting you now.</Say>` +
         `<Dial timeout="25" callerId="${Deno.env.get("TWILIO_PHONE_NUMBER")}" action="${BASE}?step=after-dial">${FORWARD_TO}</Dial>`,
@@ -47,10 +62,7 @@ Deno.serve(async (req) => {
         duration_seconds: answered ? Number(params.get("DialCallDuration") ?? 0) : null,
       }).eq("call_sid", sid);
       if (answered) return xml("<Hangup/>");
-      return xml(
-        `<Say voice="Polly.Joanna">Sorry, we can't take your call right now. Please leave your name and message after the tone, and a Sales Manager from Imperial Trust will call you back.</Say>` +
-        `<Record maxLength="120" playBeep="true" action="${BASE}?step=done" recordingStatusCallback="${BASE}?step=voicemail"/>`,
-      );
+      return xml(voicemail());
     }
 
     if (step === "done") return xml(`<Say voice="Polly.Joanna">Thank you. Goodbye.</Say><Hangup/>`);
@@ -64,8 +76,8 @@ Deno.serve(async (req) => {
       return new Response("ok");
     }
   } catch (e) {
-    console.error("twilio-inbound-voice", step, e);
-    if (step === "incoming") return xml(`<Dial timeout="25" callerId="${Deno.env.get("TWILIO_PHONE_NUMBER")}">${FORWARD_TO}</Dial>`);
+    console.error("twilio-inbound-voice", step, e instanceof Error ? e.message : "unknown error");
+    if (step === "incoming") return xml(!FORWARD_TO ? voicemail() : `<Dial timeout="25" callerId="${Deno.env.get("TWILIO_PHONE_NUMBER")}">${FORWARD_TO}</Dial>`);
   }
   return new Response("ok");
 });
