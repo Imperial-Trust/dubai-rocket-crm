@@ -184,7 +184,7 @@ export function AddEventDialog({ open, onOpenChange, onSave, initialDate, editEv
                   <Badge key={i} variant="secondary" className="flex items-center gap-1.5 py-1">
                     {r.channel === 'email' ? <Mail className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
                     {getOffsetLabel(r.offset)}
-                    <button onClick={() => removeReminder(i)}>
+                    <button aria-label="Remove reminder" onClick={() => removeReminder(i)}>
                       <X className="h-3 w-3" />
                     </button>
                   </Badge>
@@ -218,7 +218,7 @@ export function AddEventDialog({ open, onOpenChange, onSave, initialDate, editEv
                     </label>
                   </div>
                 </div>
-                <Button size="sm" variant="outline" className="h-8" onClick={addReminder}>
+                <Button aria-label="Add reminder" size="sm" variant="outline" className="h-8" onClick={addReminder}>
                   <Plus className="h-3 w-3" />
                 </Button>
               </div>

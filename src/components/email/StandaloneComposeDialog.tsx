@@ -367,7 +367,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
             {recipients.map((r, i) => (
               <Badge key={i} variant="secondary" className="gap-1 py-0.5 pe-1 text-xs font-normal">
                 {r.name ? `${r.name} <${r.email}>` : r.email}
-                <button onClick={() => setRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ms-0.5">
+                <button aria-label="Remove recipient" onClick={() => setRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ms-0.5">
                   <X className="h-3 w-3" />
                 </button>
               </Badge>
@@ -405,7 +405,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
               {ccRecipients.map((r, i) => (
                 <Badge key={i} variant="secondary" className="gap-1 py-0.5 pe-1 text-xs font-normal">
                   {r.name ? `${r.name} <${r.email}>` : r.email}
-                  <button onClick={() => setCcRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ms-0.5">
+                  <button aria-label="Remove CC recipient" onClick={() => setCcRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ms-0.5">
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>
@@ -457,7 +457,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
                 <Badge key={i} variant="secondary" className="gap-1.5 py-1 px-2 text-xs">
                   {getFileIcon(att.type)}
                   <span className="truncate max-w-[120px]">{att.name}</span>
-                  <button onClick={() => setAttachments(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive">
+                  <button aria-label="Remove attachment" onClick={() => setAttachments(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive">
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>

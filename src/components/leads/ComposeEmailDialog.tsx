@@ -383,7 +383,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
                     <span className="text-xs text-muted-foreground whitespace-nowrap">
                       ({formatFileSize(att.size)})
                     </span>
-                    <button
+                    <button aria-label="Remove attachment"
                       onClick={() => removeAttachment(i)}
                       className="ms-1 hover:text-destructive"
                     >

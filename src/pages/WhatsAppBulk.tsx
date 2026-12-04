@@ -300,10 +300,10 @@ export default function WhatsAppBulk() {
                         )}
                         {r.status === 'sending' && <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />}
                         {r.status === 'pending' && !isSending && (
-                          <Button
+                          <Button aria-label="Remove recipient"
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                            className="h-6 w-6 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                             onClick={() => removeRecipient(r.id)}
                           >
                             <X className="h-3 w-3" />

@@ -340,7 +340,7 @@ export default function Mailbox() {
       <div className="flex-1 flex flex-col bg-background overflow-hidden">
         <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4 border-b shrink-0 gap-2">
           {isMobile && (
-            <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setSelectedEmail(null)}>
+            <Button aria-label="Back to inbox" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setSelectedEmail(null)}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
           )}
@@ -380,7 +380,7 @@ export default function Mailbox() {
               <Forward className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Forward</span>
             </Button>
-            <Button size="sm" variant="ghost" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => confirmDelete('single')}>
+            <Button aria-label="Delete email" size="sm" variant="ghost" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => confirmDelete('single')}>
               <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -548,9 +548,9 @@ export default function Mailbox() {
               {hasSelection ? (
                 <>
                   <span className="text-xs text-muted-foreground me-1">{selectedIds.size}</span>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkRead}><MailOpen className="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkUnread}><MailCheck className="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => confirmDelete('selected')}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="Mark selected as read" variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkRead}><MailOpen className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="Mark selected as unread" variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkUnread}><MailCheck className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="Delete selected" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => confirmDelete('selected')}><Trash2 className="h-3.5 w-3.5" /></Button>
                   <div className="flex-1" />
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearSelection}>Cancel</Button>
                 </>
@@ -560,7 +560,7 @@ export default function Mailbox() {
                     <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                     <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="ps-8 h-7 text-sm" />
                   </div>
-                  <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails}><RefreshCw className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="Refresh" variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails}><RefreshCw className="h-3.5 w-3.5" /></Button>
                 </>
               )}
             </div>

@@ -524,10 +524,11 @@ const AdminUsers = () => {
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowTempPassword(!showTempPassword)}
+                  aria-label={showTempPassword ? 'Hide temporary password' : 'Show temporary password'}
                 >
                   {showTempPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>
-                <Button
+                <Button aria-label="Copy temporary password"
                   variant="ghost"
                   size="icon"
                   onClick={copyTempPassword}

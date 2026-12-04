@@ -373,7 +373,7 @@ export default function EmailCampaigns() {
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <Badge variant="secondary" className="text-xs">{importedContacts.length} imported</Badge>
-                        <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setImportedContacts([])}>
+                        <Button aria-label="Clear imported contacts" variant="ghost" size="sm" className="h-6 text-xs" onClick={() => setImportedContacts([])}>
                           <Trash2 className="h-3 w-3" />
                         </Button>
                       </div>

@@ -140,7 +140,7 @@ export function DayExpandedView({
       {/* Header */}
       <div className="flex items-center justify-between px-5 py-4 border-b bg-card sticky top-0 z-10">
         <div className="flex items-center gap-3">
-          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose}>
+          <Button aria-label="Back to month" size="icon" variant="ghost" className="h-8 w-8" onClick={onClose}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <div>
@@ -154,7 +154,7 @@ export function DayExpandedView({
           <Button size="sm" onClick={onAddEvent}>
             <Plus className="h-4 w-4 me-1" /> Add Event
           </Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose}>
+          <Button aria-label="Close day view" size="icon" variant="ghost" className="h-8 w-8" onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -244,10 +244,10 @@ export function DayExpandedView({
                               size="icon"
                               variant="ghost"
                             />
-                            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); onEditEvent(event); }}>
+                            <Button aria-label="Edit event" size="icon" variant="ghost" className="h-6 w-6" onClick={(e) => { e.stopPropagation(); onEditEvent(event); }}>
                               <Edit2 className="h-3 w-3" />
                             </Button>
-                            <Button size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => { e.stopPropagation(); onDeleteEvent(event.id); }}>
+                            <Button aria-label="Delete event" size="icon" variant="ghost" className="h-6 w-6 text-destructive" onClick={(e) => { e.stopPropagation(); onDeleteEvent(event.id); }}>
                               <Trash2 className="h-3 w-3" />
                             </Button>
                           </div>
