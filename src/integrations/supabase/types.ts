@@ -1038,6 +1038,7 @@ export type Database = {
       }
       campaign_call_attempts: {
         Row: {
+          phone_normalized: string | null
           ai_summary: Json | null
           call_sid: string | null
           campaign_id: string
@@ -1061,6 +1062,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          phone_normalized?: string | null
           ai_summary?: Json | null
           call_sid?: string | null
           campaign_id: string
@@ -1083,6 +1085,7 @@ export type Database = {
           summary?: string | null
         }
         Update: {
+          phone_normalized?: string | null
           ai_summary?: Json | null
           call_sid?: string | null
           campaign_id?: string

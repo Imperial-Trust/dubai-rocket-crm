@@ -37,6 +37,7 @@ import { useCallbacks } from '@/hooks/useCallbacks';
 import { useLead } from '@/hooks/useLeads';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 
 const LeadProfile = () => {
   const { id } = useParams<{ id: string }>();
@@ -472,7 +473,16 @@ const LeadProfile = () => {
         },
       });
 
-      if (error) throw error;
+      if (error) {
+        // twilio-ai-call answers 409 { error, code } when the calling policy
+        // stops the call (outside hours, blocked date, daily or weekly cap).
+        let message = error.message || 'Failed to start AI call';
+        if (error instanceof FunctionsHttpError) {
+          const body = await error.context.json().catch(() => null);
+          if (typeof body?.error === 'string') message = body.error;
+        }
+        throw new Error(message);
+      }
 
       if (!data.success) {
         throw new Error(data.error || 'Failed to initiate call');
