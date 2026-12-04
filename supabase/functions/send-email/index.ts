@@ -4,7 +4,6 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkLeadAccess } from "../_shared/auth.ts";
 import { findBlockedAddresses, findDoNotContactLeads, normalizeEmail } from "../_shared/email-optout.ts";
 
-const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -241,6 +240,16 @@ const handler = async (req: Request): Promise<Response> => {
       emailPayload.attachments = files;
     }
 
+    // Created here, after the access checks: the Resend SDK throws on a missing key, which
+    // used to crash the function on load for every caller.
+    const resendKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendKey) {
+      return new Response(JSON.stringify({ error: "Email sending is not set up yet.", code: "EMAIL_NOT_CONFIGURED" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
+    const resend = new Resend(resendKey);
     const { data: sendData, error: sendError } = await resend.emails.send(emailPayload as any);
     const sendFailed = Boolean(sendError) || !sendData?.id;
     const sendErrorMessage = sendFailed ? (sendError?.message || "Email provider returned no message id") : null;

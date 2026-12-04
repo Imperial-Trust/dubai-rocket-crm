@@ -28,8 +28,16 @@ serve(async (req: Request) => {
   const denied = await requireCronOrUser(req, corsHeaders, "email_queue_cron");
   if (denied) return denied;
 
+  // Until Resend is set up, leave queued emails pending instead of failing every minute.
+  const resendKey = Deno.env.get("RESEND_API_KEY");
+  if (!resendKey) {
+    return new Response(JSON.stringify({ skipped: "RESEND_API_KEY is not set; queued emails stay pending" }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   try {
-    const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+    const resend = new Resend(resendKey);
     const supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
