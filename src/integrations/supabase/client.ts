@@ -24,7 +24,6 @@ const regionFetch: typeof fetch = (input, init) => {
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   global: { fetch: regionFetch },
   auth: {
-    storage: localStorage,
     persistSession: true,
     autoRefreshToken: true,
   }
