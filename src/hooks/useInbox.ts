@@ -6,7 +6,8 @@ import { useVisibleInterval } from "@/hooks/useVisibleInterval";
 
 export type InboxTab = "new" | "replies" | "calls" | "today";
 export type InboxScope = "mine" | "unassigned" | "team";
-export type InboxKind = "lead" | "whatsapp" | "email" | "missed" | "callback" | "task";
+/** "portal": a new enquiry from a property portal on a lead we already have. */
+export type InboxKind = "lead" | "whatsapp" | "email" | "portal" | "missed" | "callback" | "task";
 
 export interface InboxLead {
   id: string;
@@ -82,7 +83,7 @@ async function load(tab: InboxTab, scope: InboxScope, me: string): Promise<Inbox
 
   if (tab === "replies") {
     const since = new Date(Date.now() - 7 * 86400000).toISOString();
-    const [wa, mail] = await Promise.all([
+    const [wa, mail, portal] = await Promise.all([
       supabase
         .from("ai_channel_interactions")
         .select("id, lead_id, direction, transcript, created_at")
@@ -97,20 +98,42 @@ async function load(tab: InboxTab, scope: InboxScope, me: string): Promise<Inbox
         .is("read_at", null)
         .order("created_at", { ascending: false })
         .limit(100),
+      // Re-enquiries from portals (ingest.ts logs them as open portal_enquiry activities).
+      supabase
+        .from("activities")
+        .select("id, lead_id, title, body, created_at")
+        .eq("type", "portal_enquiry")
+        .eq("completed", false)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(100),
     ]);
     if (wa.error) throw wa.error;
     if (mail.error) throw mail.error;
+    if (portal.error) throw portal.error;
     // A WhatsApp conversation waits for us when its newest message came from the lead.
     const newest = new Map<string, (typeof wa.data)[number]>();
     for (const m of wa.data ?? []) if (m.lead_id && !newest.has(m.lead_id)) newest.set(m.lead_id, m);
     const waiting = [...newest.values()].filter((m) => m.direction === "inbound");
-    const leadIds = [...new Set([...waiting.map((m) => m.lead_id!), ...(mail.data ?? []).map((m) => m.lead_id).filter(Boolean) as string[]])];
+    const leadIds = [
+      ...new Set([
+        ...waiting.map((m) => m.lead_id!),
+        ...((mail.data ?? []).map((m) => m.lead_id).filter(Boolean) as string[]),
+        ...((portal.data ?? []).map((a) => a.lead_id).filter(Boolean) as string[]),
+      ]),
+    ];
     const leads = await leadsById(leadIds);
     const items: InboxItem[] = [];
     for (const m of waiting) {
       const lead = leads.get(m.lead_id!);
       if (!lead || !inScope(lead)) continue;
       items.push({ key: `wa-${m.id}`, kind: "whatsapp", at: m.created_at, lead, title: lead.full_name, snippet: m.transcript ?? "", sla: { since: m.created_at, targetSec: REPLY_SLA_SEC }, refId: m.id });
+    }
+    for (const a of portal.data ?? []) {
+      const lead = a.lead_id ? leads.get(a.lead_id) : undefined;
+      if (!lead || !inScope(lead)) continue;
+      // A portal enquiry is a fresh buying signal: same 3-minute promise as a new lead.
+      items.push({ key: `portal-${a.id}`, kind: "portal", at: a.created_at, lead, title: lead.full_name, snippet: a.title, sla: { since: a.created_at, targetSec: NEW_LEAD_SLA_SEC }, refId: a.id });
     }
     for (const m of mail.data ?? []) {
       const lead = m.lead_id ? leads.get(m.lead_id) : undefined;

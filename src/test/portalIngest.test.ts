@@ -146,6 +146,12 @@ describe("ingestPortalLead", () => {
     expect(d.notify).toHaveBeenCalledWith(db, expect.objectContaining({ id: "L1", assigned_to: "agent-9" }));
   });
 
+  it("logs the enquiry as already handled when the lead still waits unanswered in Inbox > New", async () => {
+    const db = fakeDb({ leads: [{ id: "L3", full_name: "Known", phone: "+971500000001", status: "New", answered_at: null, assigned_to: "a", created_at: "2026-01-01" }] });
+    await ingestPortalLead(db, { lead: enquiry({ portalLeadId: "B-9", listingRef: "X" }), via: "webhook", rawPayload: {} }, deps());
+    expect(db.tables.activities[0]).toMatchObject({ type: "portal_enquiry", completed: true });
+  });
+
   it("matches by email when there is no phone, and assigns an unowned lead", async () => {
     const db = fakeDb({ leads: [{ id: "L2", full_name: "Known", phone: "", email: "Buyer@Example.test", status: "Contacted", assigned_to: null, created_at: "2026-01-01" }] });
     const d = deps("agent-2");

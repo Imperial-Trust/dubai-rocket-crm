@@ -32,7 +32,7 @@ export const SAME_ENQUIRY_WINDOW_MS = 15 * 60 * 1000;
 /** A claim still "received" after this long is from a crashed run and may be retried. */
 const STALE_CLAIM_MS = 2 * 60 * 1000;
 
-const LEAD_COLS = "id, full_name, phone, email, status, assigned_to, portal, created_at";
+const LEAD_COLS = "id, full_name, phone, email, status, answered_at, assigned_to, portal, created_at";
 const FINAL_EVENT_STATUSES = new Set(["created", "matched", "duplicate", "ignored"]);
 
 function dbError(step: string, error: any): Error {
@@ -212,7 +212,8 @@ export async function ingestPortalLead(
         type: "portal_enquiry",
         title: enquiryTitle(lead),
         body: enquiryBody(lead, via),
-        completed: false,
+        // A still-unanswered New lead already waits in Inbox > New; don't list it twice.
+        completed: existing.status === "New" && !existing.answered_at,
         created_by_type: "system",
         metadata: {
           portal: lead.portal,

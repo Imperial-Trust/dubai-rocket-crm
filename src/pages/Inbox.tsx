@@ -18,17 +18,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/i18n";
 import { getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { PORTAL_SOURCE } from "@/types/crm";
 
 const kindIcon: Record<InboxKind, typeof Phone> = {
   lead: Globe,
   whatsapp: MessageCircle,
   email: Mail,
+  portal: Building2,
   missed: PhoneMissed,
   callback: Phone,
   task: CalendarDays,
 };
 
 const TABS: InboxTab[] = ["new", "replies", "calls", "today"];
+const PORTAL_SOURCES = new Set<string>(Object.values(PORTAL_SOURCE));
 
 export default function Inbox() {
   const { t, formatDate, formatNumber } = useI18n();
@@ -79,7 +82,7 @@ export default function Inbox() {
   const markDone = async (item: InboxItem) => {
     let error: unknown = null;
     if (item.kind === "callback") ({ error } = await supabase.from("callbacks").update({ completed: true }).eq("id", item.refId));
-    if (item.kind === "task") ({ error } = await supabase.from("activities").update({ completed: true }).eq("id", item.refId));
+    if (item.kind === "task" || item.kind === "portal") ({ error } = await supabase.from("activities").update({ completed: true }).eq("id", item.refId));
     if (item.kind === "email") ({ error } = await supabase.from("emails").update({ read_at: new Date().toISOString() }).eq("id", item.refId));
     if (item.kind === "missed") ({ error } = await supabase.from("inbound_calls").update({ handled: true }).eq("id", item.refId));
     if (error) return toast.error((error as Error).message);
@@ -94,7 +97,7 @@ export default function Inbox() {
       .catch((e: Error) => toast.error(e.message));
 
   const label = (k: InboxKind) =>
-    k === "whatsapp" ? t("inbox.waReply") : k === "email" ? t("inbox.emailReply") : k === "missed" ? t("inbox.missedCall") : k === "callback" ? t("inbox.callback") : k === "task" ? t("inbox.task") : "";
+    k === "whatsapp" ? t("inbox.waReply") : k === "email" ? t("inbox.emailReply") : k === "missed" ? t("inbox.missedCall") : k === "callback" ? t("inbox.callback") : k === "task" ? t("inbox.task") : k === "portal" ? t("inbox.portalEnquiry") : "";
 
   const groups = useMemo(() => {
     if (tab === "new" && scope !== "unassigned") {
@@ -192,7 +195,7 @@ export default function Inbox() {
               )}
               <ul>
                 {g.items.map((item) => {
-                  const Icon = item.kind === "lead" && item.lead?.source?.toLowerCase().includes("bayut") ? Building2 : kindIcon[item.kind];
+                  const Icon = item.kind === "lead" && PORTAL_SOURCES.has(item.lead?.source ?? "") ? Building2 : kindIcon[item.kind];
                   const active = item.key === selectedKey;
                   return (
                     <li key={item.key}>
