@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { CalendarDays, Inbox, Menu, Plus, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useInboxCount } from "@/hooks/useInboxCount";
+import { useCriticalAlertCount } from "@/hooks/useSystemHealth";
 import { useI18n } from "@/i18n";
 
 /** Bottom tab bar on phones: within thumb reach, 48px targets, safe-area padding. */
@@ -10,6 +11,7 @@ export function MobileTabBar({ onMore }: { onMore: () => void }) {
   const navigate = useNavigate();
   const { t, tn } = useI18n();
   const count = useInboxCount();
+  const criticalAlerts = useCriticalAlertCount();
   const tabs = [
     { href: "/inbox", label: t("nav.inbox"), icon: Inbox, match: ["/inbox", "/mailbox"], count },
     { href: "/leads", label: t("nav.leads"), icon: Users, match: ["/leads"], count: 0 },
@@ -58,6 +60,13 @@ export function MobileTabBar({ onMore }: { onMore: () => void }) {
       <button type="button" onClick={onMore} className={cls}>
         <Menu className="h-[22px] w-[22px]" aria-hidden="true" />
         {t("nav.more")}
+        {criticalAlerts > 0 && (
+          <span
+            className="absolute start-[calc(50%+6px)] top-1 h-2.5 w-2.5 rounded-full bg-[#E5484D]"
+            role="img"
+            aria-label={tn("nav.criticalAlerts", criticalAlerts)}
+          />
+        )}
       </button>
     </nav>
   );

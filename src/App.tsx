@@ -29,6 +29,7 @@ const Templates = lazy(() => import("./pages/settings/Templates"));
 const Company = lazy(() => import("./pages/settings/Company"));
 const Notifications = lazy(() => import("./pages/settings/Notifications"));
 const CallingPolicy = lazy(() => import("./pages/settings/CallingPolicy"));
+const SystemHealth = lazy(() => import("./pages/settings/SystemHealth"));
 const WhatsAppBulk = lazy(() => import("./pages/WhatsAppBulk"));
 
 /** Keeps old bookmarks working: /ai-calling/x/contact/y becomes /campaigns/calls/x/contact/y. */
@@ -83,6 +84,7 @@ const App = () => (
             <Route path="/settings/company" element={<ProtectedRoute><Company /></ProtectedRoute>} />
             <Route path="/settings/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
             <Route path="/settings/calling-policy" element={<ProtectedRoute><CallingPolicy /></ProtectedRoute>} />
+            <Route path="/settings/system-health" element={<ProtectedRoute roles={["admin", "manager"]}><SystemHealth /></ProtectedRoute>} />
             <Route path="/admin/users" element={<Navigate to="/settings/team" replace />} />
             <Route path="/ai" element={<Navigate to="/campaigns/calls" replace />} />
             <Route path="/mailbox" element={<ProtectedRoute><Mailbox /></ProtectedRoute>} />

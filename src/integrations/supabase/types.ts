@@ -112,6 +112,83 @@ export type Database = {
         }
         Relationships: []
       }
+      job_runs: {
+        Row: {
+          id: string
+          job: string
+          started_at: string
+          finished_at: string | null
+          status: "ok" | "error"
+          duration_ms: number | null
+          summary: Json | null
+          error: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          job: string
+          started_at?: string
+          finished_at?: string | null
+          status: "ok" | "error"
+          duration_ms?: number | null
+          summary?: Json | null
+          error?: string | null
+        }
+        Update: {
+          id?: string
+          job?: string
+          started_at?: string
+          finished_at?: string | null
+          status?: "ok" | "error"
+          duration_ms?: number | null
+          summary?: Json | null
+          error?: string | null
+        }
+        Relationships: []
+      }
+      system_alerts: {
+        Row: {
+          id: string
+          created_at: string
+          source: string
+          severity: "info" | "warning" | "critical"
+          title: string
+          detail: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          occurrences: number
+          last_seen_at: string
+          last_notified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          created_at?: string
+          source: string
+          severity: "info" | "warning" | "critical"
+          title: string
+          detail?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          occurrences?: number
+          last_seen_at?: string
+          last_notified_at?: string | null
+        }
+        Update: {
+          id?: string
+          created_at?: string
+          source?: string
+          severity?: "info" | "warning" | "critical"
+          title?: string
+          detail?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          occurrences?: number
+          last_seen_at?: string
+          last_notified_at?: string | null
+        }
+        Relationships: []
+      }
       deals: {
         Row: {
           id: string
