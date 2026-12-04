@@ -22,6 +22,8 @@ export interface DatabaseLead {
   tags: string[] | null;
   source: string;
   source_campaign: string | null;
+  portal?: string | null;
+  portal_lead_id?: string | null;
   status: string;
   temperature: string | null;
   assigned_to: string | null;
@@ -47,6 +49,9 @@ function normalizeSource(source: string): LeadSource {
     'referral': 'Referral',
     'website': 'Website',
     'whatsapp': 'WhatsApp',
+    'property finder': 'Property Finder',
+    'bayut': 'Bayut',
+    'dubizzle': 'Dubizzle',
     'other': 'Other',
   };
   return sourceMap[source.toLowerCase()] || 'Other';
@@ -71,6 +76,8 @@ export function mapDatabaseLeadToLead(dbLead: DatabaseLead): Lead {
     tags: dbLead.tags || undefined,
     source: normalizeSource(dbLead.source),
     source_campaign: dbLead.source_campaign || undefined,
+    portal: dbLead.portal || undefined,
+    portal_lead_id: dbLead.portal_lead_id || undefined,
     status: (dbLead.status as LeadStatus) || 'New',
     temperature: (dbLead.temperature as LeadTemperature) || undefined,
     assigned_to: dbLead.assigned_to || undefined,

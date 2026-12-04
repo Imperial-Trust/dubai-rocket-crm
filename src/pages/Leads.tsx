@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 import type { Lead } from "@/types/crm";
 
 const PAGE_SIZE = 50;
-const SOURCES = ["Meta", "Google", "TikTok", "Referral", "Website", "WhatsApp", "Other"];
+const SOURCES = ["Meta", "Google", "TikTok", "Referral", "Website", "WhatsApp", "Property Finder", "Bayut", "Dubizzle", "Other"];
 const PREFS_KEY = "crm.leads-view";
 
 function readPrefs(): { view: LeadView; density: "compact" | "comfortable" } {

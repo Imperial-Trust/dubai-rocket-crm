@@ -95,6 +95,35 @@ export const useTemplateWrites = () => useWrite<MessageTemplateInsert>("message_
 export const useIntegrationStatus = (enabled: boolean) =>
   useTable<IntegrationStatus>("integration-status", () => supabase.from("integration_status").select("*"), enabled);
 
+export const PORTALS = ["property_finder", "bayut", "dubizzle"] as const;
+export type PortalId = (typeof PORTALS)[number];
+
+/** When each portal last delivered an enquiry that became or matched a lead (admins and managers). */
+export function usePortalLastLeads(enabled: boolean) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["portal-last-leads", user?.id],
+    enabled: !!user && enabled,
+    queryFn: async () => {
+      const rows = await Promise.all(
+        PORTALS.map(async (portal) => {
+          const { data, error } = await supabase
+            .from("portal_lead_events")
+            .select("received_at")
+            .eq("portal", portal)
+            .in("status", ["created", "matched"])
+            .order("received_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (error) throw error;
+          return [portal, data?.received_at ?? null] as const;
+        }),
+      );
+      return Object.fromEntries(rows) as Record<PortalId, string | null>;
+    },
+  });
+}
+
 export const useSavedViews = () =>
   useTable<SavedLeadView>("saved-views", () => supabase.from("saved_lead_views").select("*").order("created_at"));
 export const useSavedViewWrites = () => useWrite<Tables["saved_lead_views"]["Insert"]>("saved_lead_views", ["saved-views"]);

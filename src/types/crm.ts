@@ -9,7 +9,14 @@ export type LeadTemperature = 'Cold' | 'Warm' | 'Hot';
 
 export type CallOutcome = 'Answered' | 'No Answer' | 'Busy' | 'Call Back' | 'Wrong Number' | 'Voicemail';
 
-export type LeadSource = 'Meta' | 'Google' | 'TikTok' | 'Referral' | 'Website' | 'WhatsApp' | 'Other';
+export type LeadSource = 'Meta' | 'Google' | 'TikTok' | 'Referral' | 'Website' | 'WhatsApp' | 'Property Finder' | 'Bayut' | 'Dubizzle' | 'Other';
+
+/** leads.source value of each property portal (leads.portal). */
+export const PORTAL_SOURCE: Record<string, LeadSource> = {
+  property_finder: 'Property Finder',
+  bayut: 'Bayut',
+  dubizzle: 'Dubizzle',
+};
 
 export type LeadPurpose = 'investment' | 'end-user';
 
@@ -55,6 +62,9 @@ export interface Lead {
   tags?: string[];
   source: LeadSource;
   source_campaign?: string;
+  /** Property portal the lead first came from: property_finder, bayut or dubizzle. */
+  portal?: string;
+  portal_lead_id?: string;
   status: LeadStatus;
   temperature?: LeadTemperature;
   assigned_to?: string;

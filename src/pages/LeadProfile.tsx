@@ -30,7 +30,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useI18n } from '@/i18n';
 import { LEAD_STATUSES } from '@/lib/status';
 import { getInitials } from '@/lib/format';
-import { LeadStatus, LeadTemperature, CallOutcome, Activity } from '@/types/crm';
+import { LeadStatus, LeadTemperature, CallOutcome, Activity, PORTAL_SOURCE } from '@/types/crm';
 import { cn } from '@/lib/utils';
 import { useActivities } from '@/hooks/useActivities';
 import { useCallbacks } from '@/hooks/useCallbacks';
@@ -48,6 +48,8 @@ const LeadProfile = () => {
 
   // Fetch lead from database
   const { lead, loading: leadLoading, updateLead } = useLead(id);
+  // Source value of the property portal the lead came from (Property Finder, Bayut, Dubizzle).
+  const portalSource = lead?.portal ? PORTAL_SOURCE[lead.portal] : undefined;
   
   const [highlightedActivities, setHighlightedActivities] = useState<string[]>([]);
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
@@ -749,6 +751,12 @@ const LeadProfile = () => {
           <bdi dir="ltr" className="num">{lead.phone}</bdi>
           {lead.language && <span className="rounded bg-secondary px-1.5 text-xs font-medium">{lead.language}</span>}
           <span>{t(`source.${lead.source}`, lead.source)} · {formatRelative(lead.created_at)}</span>
+          {portalSource && portalSource !== lead.source && (
+            <span className="rounded bg-secondary px-1.5 text-xs font-medium">{t(`source.${portalSource}`, portalSource)}</span>
+          )}
+          {portalSource === lead.source && lead.source_campaign && (
+            <bdi className="text-xs">{t('profile.listingRef', undefined, { ref: lead.source_campaign })}</bdi>
+          )}
           {lead.last_activity_at && <span>{t('profile.lastContact', undefined, { when: formatRelative(lead.last_activity_at) })}</span>}
         </div>
       </div>

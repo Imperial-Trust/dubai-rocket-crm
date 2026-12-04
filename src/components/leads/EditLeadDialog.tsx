@@ -266,6 +266,9 @@ export function EditLeadDialog({ lead, open, onOpenChange, onSave }: EditLeadDia
                           <SelectItem value="Referral">Referral</SelectItem>
                           <SelectItem value="Website">Website</SelectItem>
                           <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+                          <SelectItem value="Property Finder">Property Finder</SelectItem>
+                          <SelectItem value="Bayut">Bayut</SelectItem>
+                          <SelectItem value="Dubizzle">dubizzle</SelectItem>
                           <SelectItem value="Other">Other</SelectItem>
                         </SelectContent>
                       </Select>
