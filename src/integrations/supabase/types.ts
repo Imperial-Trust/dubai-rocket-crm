@@ -14,6 +14,385 @@ export type Database = {
   }
   public: {
     Tables: {
+      deals: {
+        Row: {
+          id: string
+          lead_id: string | null
+          title: string
+          deal_type: string
+          stage: string
+          value_aed: number | null
+          commission_pct: number | null
+          expected_close: string | null
+          community: string | null
+          next_step: string | null
+          next_step_due: string | null
+          lost_reason: string | null
+          owner_id: string | null
+          stage_changed_at: string
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          lead_id?: string | null
+          title: string
+          deal_type?: string
+          stage?: string
+          value_aed?: number | null
+          commission_pct?: number | null
+          expected_close?: string | null
+          community?: string | null
+          next_step?: string | null
+          next_step_due?: string | null
+          lost_reason?: string | null
+          owner_id?: string | null
+          stage_changed_at?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          lead_id?: string | null
+          title?: string
+          deal_type?: string
+          stage?: string
+          value_aed?: number | null
+          commission_pct?: number | null
+          expected_close?: string | null
+          community?: string | null
+          next_step?: string | null
+          next_step_due?: string | null
+          lost_reason?: string | null
+          owner_id?: string | null
+          stage_changed_at?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deals_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projects: {
+        Row: {
+          id: string
+          name: string
+          developer: string | null
+          community: string | null
+          handover_quarter: string | null
+          starting_price_aed: number | null
+          payment_plan: Json | null
+          units_available: number | null
+          status: string
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          name: string
+          developer?: string | null
+          community?: string | null
+          handover_quarter?: string | null
+          starting_price_aed?: number | null
+          payment_plan?: Json | null
+          units_available?: number | null
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          developer?: string | null
+          community?: string | null
+          handover_quarter?: string | null
+          starting_price_aed?: number | null
+          payment_plan?: Json | null
+          units_available?: number | null
+          status?: string
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      properties: {
+        Row: {
+          id: string
+          reference: string | null
+          listing_type: string
+          project_id: string | null
+          community: string | null
+          building: string | null
+          unit_number: string | null
+          property_type: string
+          bedrooms: number | null
+          size_sqft: number | null
+          price_aed: number | null
+          status: string
+          trakheesi_permit: string | null
+          permit_expires: string | null
+          listing_agent_id: string | null
+          description: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          reference?: string | null
+          listing_type?: string
+          project_id?: string | null
+          community?: string | null
+          building?: string | null
+          unit_number?: string | null
+          property_type?: string
+          bedrooms?: number | null
+          size_sqft?: number | null
+          price_aed?: number | null
+          status?: string
+          trakheesi_permit?: string | null
+          permit_expires?: string | null
+          listing_agent_id?: string | null
+          description?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          reference?: string | null
+          listing_type?: string
+          project_id?: string | null
+          community?: string | null
+          building?: string | null
+          unit_number?: string | null
+          property_type?: string
+          bedrooms?: number | null
+          size_sqft?: number | null
+          price_aed?: number | null
+          status?: string
+          trakheesi_permit?: string | null
+          permit_expires?: string | null
+          listing_agent_id?: string | null
+          description?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "properties_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brochures: {
+        Row: {
+          id: string
+          title: string
+          language: string
+          project_id: string | null
+          property_id: string | null
+          storage_path: string
+          created_by: string | null
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          title: string
+          language?: string
+          project_id?: string | null
+          property_id?: string | null
+          storage_path: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          language?: string
+          project_id?: string | null
+          property_id?: string | null
+          storage_path?: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brochures_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brochures_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "properties"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_templates: {
+        Row: {
+          id: string
+          channel: string
+          name: string
+          language: string
+          subject: string | null
+          body: string
+          whatsapp_template_name: string | null
+          shared: boolean
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          channel: string
+          name: string
+          language?: string
+          subject?: string | null
+          body: string
+          whatsapp_template_name?: string | null
+          shared?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          channel?: string
+          name?: string
+          language?: string
+          subject?: string | null
+          body?: string
+          whatsapp_template_name?: string | null
+          shared?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      integration_status: {
+        Row: {
+          provider: string
+          ok: boolean | null
+          last_success_at: string | null
+          last_error: string | null
+          last_error_at: string | null
+          checked_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          provider: string
+          ok?: boolean | null
+          last_success_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          checked_at?: string
+        }
+        Update: {
+          provider?: string
+          ok?: boolean | null
+          last_success_at?: string | null
+          last_error?: string | null
+          last_error_at?: string | null
+          checked_at?: string
+        }
+        Relationships: []
+      }
+      company_settings: {
+        Row: {
+          key: string
+          value: Json
+          updated_by: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          value?: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          key?: string
+          value?: Json
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_settings: {
+        Row: {
+          user_id: string
+          notifications: Json
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          user_id?: string
+          notifications?: Json
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          notifications?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      saved_lead_views: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          filters: Json
+          shared: boolean
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          user_id?: string
+          name: string
+          filters?: Json
+          shared?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          filters?: Json
+          shared?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
       activities: {
         Row: {
           body: string | null
