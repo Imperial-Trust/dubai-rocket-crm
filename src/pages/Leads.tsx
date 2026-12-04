@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AlertTriangle, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, Mail, MessageCircle, Phone, Plus, Search, Trash2, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, BookmarkPlus, ChevronLeft, X, ChevronRight, FileSpreadsheet, Loader2, Mail, MessageCircle, Phone, Plus, Search, Trash2, UserPlus, Users } from "lucide-react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +28,11 @@ import { useLeads } from "@/hooks/useLeads";
 import { useTeamDirectory } from "@/hooks/useTeamDirectory";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { usePrivileged, useSavedViewWrites, useSavedViews, type SavedLeadView } from "@/hooks/useCrmTables";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/i18n";
 import { LEAD_STATUSES } from "@/lib/status";
 import { getInitials } from "@/lib/format";
@@ -72,6 +77,33 @@ export default function Leads() {
   const [importOpen, setImportOpen] = useState(false);
   const [emailLead, setEmailLead] = useState<Lead | null>(null);
   const [waLead, setWaLead] = useState<Lead | null>(null);
+  const privileged = usePrivileged();
+  const saved = useSavedViews();
+  const savedW = useSavedViewWrites();
+  const [activeSaved, setActiveSaved] = useState<string | null>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState("");
+  const [saveShared, setSaveShared] = useState(false);
+  const applySaved = (v: SavedLeadView) => {
+    const f = (v.filters ?? {}) as { view?: LeadView; status?: string; source?: string; search?: string; sort?: LeadSort };
+    setView(f.view ?? "all");
+    setStatus(f.status ?? "all");
+    setSource(f.source ?? "all");
+    setSearch(f.search ?? "");
+    setSort(f.sort ?? "next");
+    setActiveSaved(v.id);
+  };
+  const saveCurrent = () => {
+    if (!saveName.trim()) return;
+    savedW.create
+      .mutateAsync({ name: saveName.trim(), filters: { view, status, source, search, sort }, shared: privileged && saveShared })
+      .then(() => {
+        toast.success(t("views.saved"));
+        setSaveOpen(false);
+        setSaveName("");
+      })
+      .catch((e: Error) => toast.error(e.message));
+  };
 
   useEffect(() => {
     if (searchParams.get("new") === "1") {
@@ -253,15 +285,86 @@ export default function Leads() {
               <button
                 key={v.key}
                 type="button"
-                aria-current={view === v.key ? "page" : undefined}
-                onClick={() => setView(v.key)}
+                aria-current={view === v.key && !activeSaved ? "page" : undefined}
+                onClick={() => {
+                  setView(v.key);
+                  setActiveSaved(null);
+                }}
                 className="-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-text-2 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
               >
                 {v.label}
               </button>
             ))}
+            {(saved.data ?? []).map((v) => (
+              <span key={v.id} className="-mb-px inline-flex items-center border-b-2 border-transparent has-[[aria-current=page]]:border-primary">
+                <button
+                  type="button"
+                  aria-current={activeSaved === v.id ? "page" : undefined}
+                  onClick={() => applySaved(v)}
+                  className="whitespace-nowrap py-2.5 ps-3 pe-1 text-sm font-medium text-text-2 aria-[current=page]:text-foreground"
+                >
+                  {v.name}
+                </button>
+                {v.user_id === user?.id && (
+                  <button
+                    type="button"
+                    className="rounded p-1 text-muted-foreground hover:bg-secondary"
+                    aria-label={`${t("views.delete")}: ${v.name}`}
+                    onClick={() =>
+                      savedW.remove
+                        .mutateAsync(v.id)
+                        .then(() => {
+                          if (activeSaved === v.id) setActiveSaved(null);
+                          toast.success(t("views.deleted"));
+                        })
+                        .catch((e: Error) => toast.error(e.message))
+                    }
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </span>
+            ))}
+            <button
+              type="button"
+              onClick={() => setSaveOpen(true)}
+              className="-mb-px inline-flex items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+              {t("views.save")}
+            </button>
           </div>
         </nav>
+        <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>{t("views.save")}</DialogTitle>
+            </DialogHeader>
+            <form
+              id="save-view"
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveCurrent();
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="view-name">{t("views.name")}</Label>
+                <Input id="view-name" required maxLength={60} value={saveName} onChange={(e) => setSaveName(e.target.value)} />
+              </div>
+              {privileged && (
+                <div className="flex items-center gap-3">
+                  <Switch id="view-shared" checked={saveShared} onCheckedChange={setSaveShared} />
+                  <Label htmlFor="view-shared">{t("views.share")}</Label>
+                </div>
+              )}
+            </form>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setSaveOpen(false)}>{t("common.cancel")}</Button>
+              <Button type="submit" form="save-view" disabled={savedW.create.isPending}>{t("common.save")}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[200px] flex-1 sm:max-w-xs">
