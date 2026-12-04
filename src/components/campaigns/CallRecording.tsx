@@ -69,7 +69,7 @@ export function CallRecording({ attempt, onChanged }: Props) {
         </div>
       ) : (
         <Button size="sm" variant="outline" onClick={load} disabled={loading}>
-          {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Play className="mr-1 h-4 w-4" />}Play recording
+          {loading ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : <Play className="me-1 h-4 w-4" />}Play recording
         </Button>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">

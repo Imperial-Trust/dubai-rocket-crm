@@ -323,11 +323,11 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
                           <Button
                             variant="outline"
                             className={cn(
-                              'w-full justify-start text-left font-normal',
+                              'w-full justify-start text-start font-normal',
                               !meetingDate && 'text-muted-foreground'
                             )}
                           >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            <CalendarIcon className="me-2 h-4 w-4" />
                             {meetingDate ? format(meetingDate, 'PPP') : 'Pick a meeting date'}
                           </Button>
                         </PopoverTrigger>
@@ -400,11 +400,11 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
                   <Button
                     variant="outline"
                     className={cn(
-                      'w-full justify-start text-left font-normal',
+                      'w-full justify-start text-start font-normal',
                       !nextContactDate && 'text-muted-foreground'
                     )}
                   >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    <CalendarIcon className="me-2 h-4 w-4" />
                     {nextContactDate ? format(nextContactDate, 'PPP') : 'Pick a date'}
                   </Button>
                 </PopoverTrigger>
@@ -448,7 +448,7 @@ export function LogCallDialog({ open, onOpenChange, onSave, leadName, agentName,
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-xs text-muted-foreground ml-auto"
+                  className="text-xs text-muted-foreground ms-auto"
                   onClick={() => { setNextContactDate(undefined); setNextContactTime(''); }}
                 >
                   Clear

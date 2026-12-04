@@ -127,8 +127,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Full Name *</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input placeholder="John Doe" className="pl-9" {...field} />
+                          <User className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input placeholder="John Doe" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -143,8 +143,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Phone Number *</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input placeholder="+971 50 123 4567" className="pl-9" {...field} />
+                          <Phone className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input placeholder="+971 50 123 4567" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -159,8 +159,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Email</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input placeholder="john@example.com" className="pl-9" {...field} />
+                          <Mail className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input placeholder="john@example.com" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -175,8 +175,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Nationality</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Globe className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input placeholder="e.g., UAE, UK, India" className="pl-9" {...field} />
+                          <Globe className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input placeholder="e.g., UAE, UK, India" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -314,8 +314,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Preferred Area</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input placeholder="e.g., Downtown Dubai, Marina" className="pl-9" {...field} />
+                          <MapPin className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input placeholder="e.g., Downtown Dubai, Marina" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -330,8 +330,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Unit Type</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Home className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input placeholder="e.g., 2BR Apartment, Villa" className="pl-9" {...field} />
+                          <Home className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input placeholder="e.g., 2BR Apartment, Villa" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -348,8 +348,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Min Budget (AED)</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input type="number" placeholder="500,000" className="pl-9" {...field} />
+                          <DollarSign className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input type="number" placeholder="500,000" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -364,8 +364,8 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                       <FormLabel>Max Budget (AED)</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input type="number" placeholder="2,000,000" className="pl-9" {...field} />
+                          <DollarSign className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input type="number" placeholder="2,000,000" className="ps-9" {...field} />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -384,10 +384,10 @@ export function AddLeadDialog({ open, onOpenChange, onLeadAdded }: AddLeadDialog
                   <FormLabel>Notes</FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <MessageSquare className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                      <MessageSquare className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                       <Textarea 
                         placeholder="Any additional notes about the lead..." 
-                        className="pl-9 min-h-[100px]" 
+                        className="ps-9 min-h-[100px]" 
                         {...field} 
                       />
                     </div>

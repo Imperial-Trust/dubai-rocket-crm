@@ -53,10 +53,10 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
       <CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            {onOpen ? <Button variant="link" className="h-auto max-w-full justify-start whitespace-normal p-0 text-left text-lg font-semibold text-foreground" onClick={onOpen}>{name}</Button> : <p className="break-words text-lg font-semibold">{name}</p>}
+            {onOpen ? <Button variant="link" className="h-auto max-w-full justify-start whitespace-normal p-0 text-start text-lg font-semibold text-foreground" onClick={onOpen}>{name}</Button> : <p className="break-words text-lg font-semibold">{name}</p>}
             <p className="break-words text-sm text-muted-foreground">{phone}{property && ` · ${property}`}</p>
           </div>
-          <div className="text-right">
+          <div className="text-end">
             <Badge className="gap-1"><span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-primary-foreground" />{status}</Badge>
             <p className="mt-1 font-mono text-xl">{fmt(secs)}</p><p className="text-xs text-muted-foreground">Since dialed</p>
           </div>
@@ -70,11 +70,11 @@ export function LiveCallCard({ inter, name, phone, property, campaign, provider,
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={!!busy || !!m.end_request} onClick={() => control('graceful')}>
-            {busy === 'graceful' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Hand className="mr-1 h-4 w-4" />}
+            {busy === 'graceful' ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : <Hand className="me-1 h-4 w-4" />}
             {m.end_request ? 'Wrapping up…' : 'End Gracefully'}
           </Button>
           <Button variant="destructive" disabled={!!busy} onClick={() => setConfirmNow(true)}>
-            {busy === 'now' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <PhoneOff className="mr-1 h-4 w-4" />}End Now
+            {busy === 'now' ? <Loader2 className="me-1 h-4 w-4 animate-spin" /> : <PhoneOff className="me-1 h-4 w-4" />}End Now
           </Button>
         </div>
       </CardContent>

@@ -92,11 +92,11 @@ export function ScheduleCallbackDialog({
                 <Button
                   variant="outline"
                   className={cn(
-                    'w-full justify-start text-left font-normal',
+                    'w-full justify-start text-start font-normal',
                     !date && 'text-muted-foreground'
                   )}
                 >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  <CalendarIcon className="me-2 h-4 w-4" />
                   {date ? format(date, 'PPP') : 'Pick a date'}
                 </Button>
               </PopoverTrigger>
@@ -165,7 +165,7 @@ export function ScheduleCallbackDialog({
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!date || !time}>
-            <CalendarIcon className="h-4 w-4 mr-2" />
+            <CalendarIcon className="h-4 w-4 me-2" />
             Schedule Callback
           </Button>
         </div>

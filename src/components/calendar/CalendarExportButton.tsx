@@ -141,7 +141,7 @@ END:VCALENDAR`;
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant={variant} size={size} disabled={isExporting}>
-          <Calendar className="h-4 w-4 mr-2" />
+          <Calendar className="h-4 w-4 me-2" />
           Add to Calendar
         </Button>
       </DropdownMenuTrigger>
@@ -149,20 +149,20 @@ END:VCALENDAR`;
         <DropdownMenuLabel>Add to Calendar</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={openGoogleCalendar}>
-          <ExternalLink className="h-4 w-4 mr-2" />
+          <ExternalLink className="h-4 w-4 me-2" />
           Google Calendar
         </DropdownMenuItem>
         <DropdownMenuItem onClick={openOutlookCalendar}>
-          <ExternalLink className="h-4 w-4 mr-2" />
+          <ExternalLink className="h-4 w-4 me-2" />
           Microsoft Outlook
         </DropdownMenuItem>
         <DropdownMenuItem onClick={openAppleCalendar}>
-          <Download className="h-4 w-4 mr-2" />
+          <Download className="h-4 w-4 me-2" />
           Apple Calendar (iCal)
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={downloadICS}>
-          <Download className="h-4 w-4 mr-2" />
+          <Download className="h-4 w-4 me-2" />
           Download .ics File
         </DropdownMenuItem>
       </DropdownMenuContent>

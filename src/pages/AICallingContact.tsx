@@ -22,7 +22,7 @@ interface Attempt { id: string; interaction_id: string | null; call_sid: string 
 const label = (k: string) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const fmtDur = (s: number | null) => (s ? `${Math.floor(s / 60)}m ${s % 60}s` : '—');
 const Field = ({ k, v }: { k: string; v: React.ReactNode }) => (
-  <div className="flex justify-between gap-3 border-b py-1.5 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className="text-right">{v || '—'}</span></div>
+  <div className="flex justify-between gap-3 border-b py-1.5 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className="text-end">{v || '—'}</span></div>
 );
 
 export default function AICallingContact() {
@@ -96,7 +96,7 @@ export default function AICallingContact() {
   return (
     <AppLayout>
       <div className="space-y-4 p-4 md:p-6">
-        <Button variant="ghost" size="sm" onClick={() => navigate(`/campaigns/calls/${camp.id}`)}><ArrowLeft className="mr-1 h-4 w-4" />{camp.name}</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(`/campaigns/calls/${camp.id}`)}><ArrowLeft className="me-1 h-4 w-4" />{camp.name}</Button>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold">{contact.full_name || contact.phone}</h1>
           <Badge variant="outline" className="capitalize">{contact.status.replace(/_/g, ' ')}</Badge>
@@ -150,11 +150,11 @@ export default function AICallingContact() {
               </div>)}
               {(current.ai_summary?.key_moments?.length || inter?.transcript_segments?.length) ? (<div>
                 <p className="mb-1 text-xs text-muted-foreground">{current.ai_summary?.key_moments?.length ? 'Key moments' : 'Live conversation'}</p>
-                <ol className="space-y-1.5 border-l pl-3 text-sm">
+                <ol className="space-y-1.5 border-l ps-3 text-sm">
                   {(current.ai_summary?.key_moments?.length
                     ? current.ai_summary.key_moments.map((k: any) => ({ t: k.time, text: k.text }))
                     : inter.transcript_segments.slice(-8).map((sg: any) => ({ t: mmss(sg.t), text: `${sg.speaker === 'ai' ? 'AI' : 'Customer'}: ${sg.text}` }))
-                  ).map((k: any, i: number) => <li key={i}><span className="mr-2 font-mono text-xs text-muted-foreground">{k.t}</span>{k.text}</li>)}
+                  ).map((k: any, i: number) => <li key={i}><span className="me-2 font-mono text-xs text-muted-foreground">{k.t}</span>{k.text}</li>)}
                 </ol></div>) : null}
               {inter?.transcript && (<div>
                 <Button size="sm" variant="outline" onClick={() => setShowTranscript(!showTranscript)}>{showTranscript ? 'Hide' : 'View'} Full Transcript</Button>
@@ -169,8 +169,8 @@ export default function AICallingContact() {
 
           <Card><CardHeader className="pb-2"><CardTitle className="text-base">Timeline</CardTitle></CardHeader><CardContent>
             {timeline.length === 0 ? <p className="text-sm text-muted-foreground">Nothing yet.</p> : (
-              <ol className="space-y-3 border-l pl-4">{timeline.map((e, i) => (
-                <li key={i} className="relative"><span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-primary" />
+              <ol className="space-y-3 border-l ps-4">{timeline.map((e, i) => (
+                <li key={i} className="relative"><span className="absolute -start-[21px] top-1.5 h-2 w-2 rounded-full bg-primary" />
                   <p className="text-xs text-muted-foreground">{format(new Date(e.at), 'dd MMM, HH:mm:ss')}</p><p className="text-sm">{e.text}</p></li>))}</ol>
             )}
           </CardContent></Card>

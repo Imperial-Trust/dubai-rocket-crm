@@ -196,17 +196,17 @@ export default function AICallingCampaign() {
   return (
     <AppLayout>
       <div className="space-y-5 p-4 md:p-6">
-        <Button variant="ghost" size="sm" onClick={() => navigate('/campaigns/calls')}><ArrowLeft className="mr-1 h-4 w-4" />AI Calling</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate('/campaigns/calls')}><ArrowLeft className="me-1 h-4 w-4" />AI Calling</Button>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2"><h1 className="text-2xl font-semibold">{camp.name}</h1><StatusBadge status={camp.status} /></div>
             <p className="text-sm text-muted-foreground">{purposeLabel(camp.purpose, camp.purpose_custom)}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {camp.status === 'draft' && <Button onClick={() => setStatus('running')} disabled={!!busy}><Play className="mr-1 h-4 w-4" />Start Calling</Button>}
-            {camp.status === 'running' && <Button variant="outline" onClick={() => setStatus('paused')} disabled={!!busy}><Pause className="mr-1 h-4 w-4" />Pause</Button>}
-            {camp.status === 'paused' && <Button onClick={() => setStatus('running')} disabled={!!busy}><Play className="mr-1 h-4 w-4" />Resume</Button>}
-            {['running', 'paused'].includes(camp.status) && <Button variant="destructive" onClick={() => setStatus('completed')} disabled={!!busy}><Square className="mr-1 h-4 w-4" />Stop</Button>}
+            {camp.status === 'draft' && <Button onClick={() => setStatus('running')} disabled={!!busy}><Play className="me-1 h-4 w-4" />Start Calling</Button>}
+            {camp.status === 'running' && <Button variant="outline" onClick={() => setStatus('paused')} disabled={!!busy}><Pause className="me-1 h-4 w-4" />Pause</Button>}
+            {camp.status === 'paused' && <Button onClick={() => setStatus('running')} disabled={!!busy}><Play className="me-1 h-4 w-4" />Resume</Button>}
+            {['running', 'paused'].includes(camp.status) && <Button variant="destructive" onClick={() => setStatus('completed')} disabled={!!busy}><Square className="me-1 h-4 w-4" />Stop</Button>}
           </div>
         </div>
         {(camp as any).backend_error && (
@@ -259,8 +259,8 @@ export default function AICallingCampaign() {
                 <Button size="sm" variant="outline" onClick={() => setSelected(new Set(held.map((c) => c.id)))}>Select these</Button>
               </div>) : null; })()}
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="mr-1 h-4 w-4" />Upload Excel / CSV</Button>
-              <Button disabled={!selected.size || busy === 'redial'} onClick={() => callAgain([...selected])}><PhoneOutgoing className="mr-1 h-4 w-4" />Call selected again{selected.size ? ` (${selected.size})` : ''}</Button>
+              <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="me-1 h-4 w-4" />Upload Excel / CSV</Button>
+              <Button disabled={!selected.size || busy === 'redial'} onClick={() => callAgain([...selected])}><PhoneOutgoing className="me-1 h-4 w-4" />Call selected again{selected.size ? ` (${selected.size})` : ''}</Button>
               <div className="flex items-center gap-1 rounded-md border border-border px-2">
                 <span className="text-sm text-muted-foreground">Select next</span>
                 <input type="number" min={1} value={nextCount} onChange={(e) => setNextCount(Math.max(1, Number(e.target.value) || 1))} aria-label="How many contacts to select" className="h-8 w-16 rounded border border-input bg-background px-1 text-sm" />
@@ -280,16 +280,16 @@ export default function AICallingCampaign() {
                 {contacts.map((c) => { const a = lastAttempt.get(c.id); return (
                   <TableRow key={c.id}>
                     <TableCell><Checkbox aria-label={`Select ${c.full_name || c.phone}`} checked={selected.has(c.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); v ? n.add(c.id) : n.delete(c.id); return n; })} /></TableCell>
-                    <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
+                    <TableCell className="font-medium"><button className="text-start text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
                     <TableCell><div className="flex items-center gap-1"><span className="whitespace-nowrap">{c.phone || '—'}</span><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Edit phone for ${c.full_name || c.phone}`} title={c.status === 'calling' ? 'Wait until the call ends to edit' : 'Edit phone number'} disabled={c.status === 'calling'} onClick={() => setPhoneContact(c)}><Pencil className="h-3.5 w-3.5" /></Button></div></TableCell>
-                    <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
-                    <TableCell><Badge variant={c.status === 'held_duplicate' ? 'destructive' : 'outline'} className="capitalize">{CONTACT_STATUS[c.status] ?? c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
+                    <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ms-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
+                    <TableCell><Badge variant={c.status === 'held_duplicate' ? 'destructive' : 'outline'} className="capitalize">{CONTACT_STATUS[c.status] ?? c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ms-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
                     <TableCell>{resultLabel(c.result)}</TableCell>
                     <TableCell>{fmtDur(a?.duration_seconds ?? null)}</TableCell>
                     <TableCell className="max-w-[260px] text-xs text-muted-foreground">{a?.summary || c.notes || '—'}</TableCell>
-                    <TableCell className="flex gap-1">{c.status !== 'calling' && !c.do_not_contact && <Button size="sm" variant="outline" disabled={busy === 'redial'} onClick={() => callAgain([c.id])}><PhoneOutgoing className="mr-1 h-3 w-3" />Call again</Button>}{c.lead_id
+                    <TableCell className="flex gap-1">{c.status !== 'calling' && !c.do_not_contact && <Button size="sm" variant="outline" disabled={busy === 'redial'} onClick={() => callAgain([c.id])}><PhoneOutgoing className="me-1 h-3 w-3" />Call again</Button>}{c.lead_id
                       ? <Button size="sm" variant="ghost" onClick={() => navigate(`/leads/${c.lead_id}`)}>View Lead</Button>
-                      : <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => addToLeads(c)}><UserPlus className="mr-1 h-3 w-3" />Add to Leads</Button>}</TableCell>
+                      : <Button size="sm" variant="outline" disabled={busy === c.id} onClick={() => addToLeads(c)}><UserPlus className="me-1 h-3 w-3" />Add to Leads</Button>}</TableCell>
                   </TableRow>); })}
               </TableBody>
             </Table></div></Card>
@@ -303,7 +303,7 @@ export default function AICallingCampaign() {
                 {attempts.map((a) => { const c = contacts.find((x) => x.id === a.contact_id); return (
                   <TableRow key={a.id}>
                     <TableCell className="whitespace-nowrap text-xs">{format(new Date(a.started_at), 'dd MMM yyyy, HH:mm')}</TableCell>
-                    <TableCell>{c ? <button className="text-left text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
+                    <TableCell>{c ? <button className="text-start text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs">{a.phone_number || (a.interaction_id ? dialedNumbers[a.interaction_id] : null) || '—'}</TableCell>
                     <TableCell className="capitalize">{(a.outcome ?? 'in progress').replace(/_/g, ' ')}</TableCell>
                     <TableCell>{fmtDur(a.duration_seconds)}</TableCell>
@@ -316,7 +316,7 @@ export default function AICallingCampaign() {
 
           <TabsContent value="details">
             <Card><CardContent className="space-y-3 p-4">
-              <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}><Pencil className="mr-1 h-3 w-3" />Edit</Button>
+              <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}><Pencil className="me-1 h-3 w-3" />Edit</Button>
               {BRIEF_FIELDS[camp.purpose]?.map((f) => camp.brief?.[f.key] ? (
                 <div key={f.key}><p className="text-xs text-muted-foreground">{f.label}</p><p className="whitespace-pre-wrap text-sm">{camp.brief[f.key]}</p></div>
               ) : null)}

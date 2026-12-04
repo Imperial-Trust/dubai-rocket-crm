@@ -265,12 +265,12 @@ export default function WhatsAppBulk() {
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm">
-                  <Users className="h-4 w-4 inline mr-1" />
+                  <Users className="h-4 w-4 inline me-1" />
                   Recipients ({recipients.length})
                 </CardTitle>
                 <div className="flex gap-1">
                   <Button variant="outline" size="sm" className="h-7 text-xs" onClick={loadAvailableLeads}>
-                    <Plus className="h-3 w-3 mr-1" />
+                    <Plus className="h-3 w-3 me-1" />
                     From Leads
                   </Button>
                 </div>
@@ -321,7 +321,7 @@ export default function WhatsAppBulk() {
           <Card className="lg:col-span-2">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm">
-                <MessageCircle className="h-4 w-4 inline mr-1" />
+                <MessageCircle className="h-4 w-4 inline me-1" />
                 Message & Settings
               </CardTitle>
             </CardHeader>
@@ -500,12 +500,12 @@ export default function WhatsAppBulk() {
             </AlertDialogHeader>
             <div className="space-y-3">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search leads..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="pl-9"
+                  className="ps-9"
                 />
               </div>
               <ScrollArea className="h-[300px] border rounded-lg">

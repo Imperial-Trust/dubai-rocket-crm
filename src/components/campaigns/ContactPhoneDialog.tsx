@@ -42,7 +42,7 @@ export function ContactPhoneDialog({ contact, onClose, onSaved }: { contact: Cam
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" disabled={saving || contact.status === 'calling'}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save number</Button>
+          <Button type="submit" disabled={saving || contact.status === 'calling'}>{saving ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Save className="me-2 h-4 w-4" />}Save number</Button>
         </DialogFooter>
       </form>
     </DialogContent>

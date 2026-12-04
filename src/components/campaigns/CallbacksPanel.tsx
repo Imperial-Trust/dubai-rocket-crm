@@ -60,7 +60,7 @@ export function CallbacksPanel({ campaignId }: { campaignId?: string }) {
                 <div className="min-w-[140px] text-xs text-muted-foreground">{format(new Date(r.created_at), 'dd MMM, HH:mm')}</div>
                 <div className="min-w-[180px] flex-1">
                   {r.contact_id && r.campaign_id ? (
-                    <button className="text-left font-medium text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${r.campaign_id}/contact/${r.contact_id}`)}>
+                    <button className="text-start font-medium text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${r.campaign_id}/contact/${r.contact_id}`)}>
                       {r.contact_name || r.from_number}
                     </button>
                   ) : <span className="font-medium">Unknown caller</span>}
@@ -70,7 +70,7 @@ export function CallbacksPanel({ campaignId }: { campaignId?: string }) {
                 {r.duration_seconds ? <span className="text-xs text-muted-foreground">{Math.floor(r.duration_seconds / 60)}:{String(r.duration_seconds % 60).padStart(2, '0')}</span> : null}
                 {r.recording_url && <audio controls preload="none" src={r.recording_url} className="h-8 max-w-[220px]" />}
                 <Button size="sm" variant={r.handled ? 'ghost' : 'outline'} onClick={() => markHandled(r.id, !r.handled)}>
-                  <Check className="mr-1 h-3 w-3" />{r.handled ? 'Done' : 'Mark done'}
+                  <Check className="me-1 h-3 w-3" />{r.handled ? 'Done' : 'Mark done'}
                 </Button>
               </div>
             ))}

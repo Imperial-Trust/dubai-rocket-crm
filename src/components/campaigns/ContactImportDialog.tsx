@@ -223,7 +223,7 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
         {step === 'map' && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">{rows.length.toLocaleString()} rows found. Match each column — "Keep as extra info" saves the column name and value so Adam can use it on the call.</p>
-            <ScrollArea className="max-h-[50vh] pr-3">
+            <ScrollArea className="max-h-[50vh] pe-3">
               <div className="space-y-2">
                 {headers.map((h) => (
                   <div key={h} className="grid grid-cols-2 items-center gap-3">
@@ -243,7 +243,7 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
         )}
 
         {step === 'review' && analysis && (
-          <ScrollArea className="max-h-[60vh] pr-3">
+          <ScrollArea className="max-h-[60vh] pe-3">
             <div className="space-y-4">
               <p className="text-lg font-medium">{rows.length.toLocaleString()} rows found — nothing has been saved yet</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -296,7 +296,7 @@ export function ContactImportDialog({ open, onOpenChange, campaignId, onDone }: 
           </>)}
           {step === 'review' && (<>
             <Button variant="outline" onClick={() => setStep('map')} disabled={busy}>Back to mapping</Button>
-            <Button onClick={doImport} disabled={busy || !analysis?.records.length}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Add {analysis?.records.length.toLocaleString()} contacts</Button>
+            <Button onClick={doImport} disabled={busy || !analysis?.records.length}>{busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}Add {analysis?.records.length.toLocaleString()} contacts</Button>
           </>)}
         </DialogFooter>
       </DialogContent>

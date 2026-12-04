@@ -104,12 +104,12 @@ export function ForgotPasswordDialog({ open, onOpenChange }: ForgotPasswordDialo
             <div className="space-y-2">
               <Label htmlFor="reset-email">Login Email</Label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Mail className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="reset-email"
                   type="email"
                   placeholder="name@imperialtrust.ae"
-                  className="pl-9"
+                  className="ps-9"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
@@ -131,7 +131,7 @@ export function ForgotPasswordDialog({ open, onOpenChange }: ForgotPasswordDialo
               <Button type="submit" className="flex-1" disabled={loading}>
                 {loading ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
                     Sending...
                   </>
                 ) : (

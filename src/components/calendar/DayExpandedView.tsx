@@ -152,7 +152,7 @@ export function DayExpandedView({
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={onAddEvent}>
-            <Plus className="h-4 w-4 mr-1" /> Add Event
+            <Plus className="h-4 w-4 me-1" /> Add Event
           </Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose}>
             <X className="h-4 w-4" />
@@ -181,10 +181,10 @@ export function DayExpandedView({
           {HOURS.map(hour => (
             <div
               key={hour}
-              className="absolute left-0 right-0 flex border-b border-border/40"
+              className="absolute start-0 end-0 flex border-b border-border/40"
               style={{ top: hour * HOUR_HEIGHT, height: HOUR_HEIGHT }}
             >
-              <div className="w-16 shrink-0 pr-2 text-right">
+              <div className="w-16 shrink-0 pe-2 text-end">
                 <span className="text-[11px] text-muted-foreground font-medium relative -top-2">
                   {formatHour(hour)}
                 </span>
@@ -196,16 +196,16 @@ export function DayExpandedView({
           {/* Current time indicator */}
           {isToday && (
             <div
-              className="absolute left-16 right-0 z-20 pointer-events-none flex items-center"
+              className="absolute start-16 end-0 z-20 pointer-events-none flex items-center"
               style={{ top: (currentMinutes / 60) * HOUR_HEIGHT }}
             >
-              <div className="w-2.5 h-2.5 rounded-full bg-destructive -ml-[5px] shrink-0" />
+              <div className="w-2.5 h-2.5 rounded-full bg-destructive -ms-[5px] shrink-0" />
               <div className="flex-1 h-[2px] bg-destructive" />
             </div>
           )}
 
           {/* Events container - positioned to the right of the time labels */}
-          <div className="absolute top-0 bottom-0 left-16 right-0">
+          <div className="absolute top-0 bottom-0 start-16 end-0">
             {timelineEvents.map((item, idx) => {
               const top = (item.startMin / 60) * HOUR_HEIGHT;
               const height = Math.max(((item.endMin - item.startMin) / 60) * HOUR_HEIGHT, 28);
@@ -228,7 +228,7 @@ export function DayExpandedView({
                     }}
                   >
                     <div className={cn(
-                      'h-full rounded-lg border-l-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-2 py-1 overflow-hidden flex flex-col',
+                      'h-full rounded-lg border-s-4 border-primary bg-primary/10 hover:bg-primary/15 transition-colors px-2 py-1 overflow-hidden flex flex-col',
                     )}>
                       <div className="flex items-center justify-between gap-1 min-w-0">
                         <span className={cn("font-semibold truncate", isCompact ? "text-xs" : "text-sm")}>{event.title}</span>
@@ -285,7 +285,7 @@ export function DayExpandedView({
                     onClick={() => navigate(`/leads/${callback.lead_id}`)}
                   >
                     <div className={cn(
-                      'h-full rounded-lg border-l-4 px-2 py-1 overflow-hidden hover:opacity-90 transition-opacity',
+                      'h-full rounded-lg border-s-4 px-2 py-1 overflow-hidden hover:opacity-90 transition-opacity',
                       callback.lead?.temperature === 'Hot' && 'border-destructive bg-destructive/10',
                       callback.lead?.temperature === 'Warm' && 'border-warning bg-warning/10',
                       callback.lead?.temperature === 'Cold' && 'border-info bg-info/10',

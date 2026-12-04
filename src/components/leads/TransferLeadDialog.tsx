@@ -165,7 +165,7 @@ export function TransferLeadDialog({
             {loading ? (
               <div className="flex items-center justify-center py-4">
                 <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                <span className="ml-2 text-sm text-muted-foreground">Loading team members...</span>
+                <span className="ms-2 text-sm text-muted-foreground">Loading team members...</span>
               </div>
             ) : (
               <Select value={targetUserId} onValueChange={setTargetUserId}>
@@ -192,8 +192,8 @@ export function TransferLeadDialog({
                               <span className="text-xs text-muted-foreground">{user.department_name}</span>
                             )}
                           </div>
-                          <Badge variant="outline" className="ml-2 capitalize text-xs">
-                            <Shield className="h-3 w-3 mr-1" />
+                          <Badge variant="outline" className="ms-2 capitalize text-xs">
+                            <Shield className="h-3 w-3 me-1" />
                             {user.role}
                           </Badge>
                         </div>
@@ -225,7 +225,7 @@ export function TransferLeadDialog({
             Cancel
           </Button>
           <Button onClick={handleTransfer} disabled={!targetUserId || loading}>
-            <ArrowRightLeft className="h-4 w-4 mr-2" />
+            <ArrowRightLeft className="h-4 w-4 me-2" />
             Transfer Lead
           </Button>
         </div>

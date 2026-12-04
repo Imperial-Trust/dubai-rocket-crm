@@ -542,12 +542,12 @@ export default function Mailbox() {
               <Checkbox
                 checked={filteredEmails.length > 0 && selectedIds.size === filteredEmails.length}
                 onCheckedChange={toggleSelectAll}
-                className="mr-1"
+                className="me-1"
                 aria-label="Select all"
               />
               {hasSelection ? (
                 <>
-                  <span className="text-xs text-muted-foreground mr-1">{selectedIds.size}</span>
+                  <span className="text-xs text-muted-foreground me-1">{selectedIds.size}</span>
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkRead}><MailOpen className="h-3.5 w-3.5" /></Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleBulkMarkUnread}><MailCheck className="h-3.5 w-3.5" /></Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => confirmDelete('selected')}><Trash2 className="h-3.5 w-3.5" /></Button>
@@ -557,8 +557,8 @@ export default function Mailbox() {
               ) : (
                 <>
                   <div className="relative flex-1">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-8 h-7 text-sm" />
+                    <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="ps-8 h-7 text-sm" />
                   </div>
                   <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails}><RefreshCw className="h-3.5 w-3.5" /></Button>
                 </>
@@ -599,7 +599,7 @@ export default function Mailbox() {
                           )}
                         >
                           <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(email.id)} className="shrink-0" onClick={(e) => e.stopPropagation()} />
-                          <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-left flex items-center justify-between gap-2">
+                          <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-start flex items-center justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground shrink-0" />}
@@ -612,7 +612,7 @@ export default function Mailbox() {
                                 <span className="text-muted-foreground/60"> — {email.body_text || '(No preview)'}</span>
                               </p>
                             </div>
-                            <div className="shrink-0 w-[60px] text-right flex flex-col items-end gap-0.5">
+                            <div className="shrink-0 w-[60px] text-end flex flex-col items-end gap-0.5">
                               {getStatusIcon(email)}
                               <span className="text-[10px] text-muted-foreground whitespace-nowrap">{formatEmailDate(email.created_at)}</span>
                             </div>
@@ -640,12 +640,12 @@ export default function Mailbox() {
               <Checkbox
                 checked={filteredEmails.length > 0 && selectedIds.size === filteredEmails.length}
                 onCheckedChange={toggleSelectAll}
-                className="mr-1"
+                className="me-1"
                 aria-label="Select all"
               />
               {hasSelection ? (
                 <>
-                  <span className="text-xs text-muted-foreground mr-1">{selectedIds.size} selected</span>
+                  <span className="text-xs text-muted-foreground me-1">{selectedIds.size} selected</span>
                   <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as read" onClick={handleBulkMarkRead}><MailOpen className="h-3.5 w-3.5" /></Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7" title="Mark as unread" onClick={handleBulkMarkUnread}><MailCheck className="h-3.5 w-3.5" /></Button>
                   <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Delete" onClick={() => confirmDelete('selected')}><Trash2 className="h-3.5 w-3.5" /></Button>
@@ -655,8 +655,8 @@ export default function Mailbox() {
               ) : (
                 <>
                   <div className="relative flex-1">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                    <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-8 h-7 text-sm" />
+                    <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="ps-8 h-7 text-sm" />
                   </div>
                   <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={fetchEmails} title="Refresh"><RefreshCw className="h-3.5 w-3.5" /></Button>
                 </>
@@ -691,14 +691,14 @@ export default function Mailbox() {
                         <div
                           className={cn(
                             'flex items-center gap-2 px-3 py-[10px] transition-colors group',
-                            isSelected ? 'bg-primary/10 border-l-2 border-primary' : '',
+                            isSelected ? 'bg-primary/10 border-s-2 border-primary' : '',
                             isUnread && !isSelected && !isChecked && 'bg-white dark:bg-card',
                             !isUnread && !isSelected && !isChecked && 'bg-muted/30 hover:bg-muted/50',
                             isChecked && 'bg-accent/50'
                           )}
                         >
                           <Checkbox checked={isChecked} onCheckedChange={() => toggleSelect(email.id)} className="shrink-0" onClick={(e) => e.stopPropagation()} />
-                          <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-left flex items-center justify-between gap-3">
+                          <button onClick={() => markAsRead(email)} className="flex-1 min-w-0 text-start flex items-center justify-between gap-3">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 {hasAttachments && <Paperclip className="h-3 w-3 text-muted-foreground shrink-0" />}
@@ -714,7 +714,7 @@ export default function Mailbox() {
                                 <span className="text-muted-foreground/60"> — {email.body_text || '(No preview)'}</span>
                               </p>
                             </div>
-                            <div className="shrink-0 w-[60px] text-right flex flex-col items-end gap-0.5">
+                            <div className="shrink-0 w-[60px] text-end flex flex-col items-end gap-0.5">
                               {getStatusIcon(email)}
                               <span className="text-[10px] text-muted-foreground whitespace-nowrap">{formatEmailDate(email.created_at)}</span>
                             </div>

@@ -198,7 +198,7 @@ export function AIEngagementPanel({ lead, onRefresh }: AIEngagementPanelProps) {
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <>
-                      <Sparkles className="h-4 w-4 mr-1" />
+                      <Sparkles className="h-4 w-4 me-1" />
                       Auto-Decide
                     </>
                   )}
@@ -233,7 +233,7 @@ export function AIEngagementPanel({ lead, onRefresh }: AIEngagementPanelProps) {
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <>
-                      <Play className="h-4 w-4 mr-1" />
+                      <Play className="h-4 w-4 me-1" />
                       Call
                     </>
                   )}

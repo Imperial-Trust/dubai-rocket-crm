@@ -10,8 +10,8 @@ export const features = {
   listings: false,
   /** Needs a `templates` table (replaces the old Quick Messages page). */
   templates: false,
-  /** Reports on real data; switched on when the Reports screen ships. */
-  reports: false,
+  /** Reports on real data. */
+  reports: true,
 } as const;
 
 export type FeatureKey = keyof typeof features;

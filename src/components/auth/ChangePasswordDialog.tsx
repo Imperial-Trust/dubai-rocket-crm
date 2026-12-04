@@ -148,7 +148,7 @@ export function ChangePasswordDialog({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="absolute right-0 top-0 h-full px-3"
+                className="absolute end-0 top-0 h-full px-3"
                 onClick={() => setShowPassword(!showPassword)}
               >
                 {showPassword ? (
@@ -208,7 +208,7 @@ export function ChangePasswordDialog({
               </Button>
             )}
             <Button type="submit" disabled={loading}>
-              {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {loading && <Loader2 className="h-4 w-4 me-2 animate-spin" />}
               {isRequired ? 'Set Password' : 'Change Password'}
             </Button>
           </DialogFooter>

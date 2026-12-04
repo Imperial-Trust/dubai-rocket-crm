@@ -76,7 +76,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
         <DialogHeader>
           <DialogTitle>{campaign ? 'Edit campaign' : 'New campaign'}</DialogTitle>
         </DialogHeader>
-        <ScrollArea className="max-h-[70vh] pr-3">
+        <ScrollArea className="max-h-[70vh] pe-3">
           <div className="space-y-5">
             <div className="space-y-2">
               <Label>Campaign name</Label>
@@ -92,7 +92,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
                     type="button"
                     onClick={() => setPurpose(p.value)}
                     className={cn(
-                      'rounded-lg border p-3 text-left transition-colors',
+                      'rounded-lg border p-3 text-start transition-colors',
                       purpose === p.value ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted',
                     )}
                   >
@@ -148,7 +148,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={saving}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
             {campaign ? 'Save changes' : 'Create campaign'}
           </Button>
         </DialogFooter>

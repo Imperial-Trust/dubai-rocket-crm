@@ -385,7 +385,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
                     </span>
                     <button
                       onClick={() => removeAttachment(i)}
-                      className="ml-1 hover:text-destructive"
+                      className="ms-1 hover:text-destructive"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -413,7 +413,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
               size="sm"
               onClick={() => fileInputRef.current?.click()}
             >
-              <Paperclip className="h-4 w-4 mr-1" />
+              <Paperclip className="h-4 w-4 me-1" />
               Attach
             </Button>
             <Button
@@ -422,13 +422,13 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
               onClick={handleAIDraft}
               disabled={aiGenerating}
             >
-              {aiGenerating ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Sparkles className="h-4 w-4 mr-1" />}
+              {aiGenerating ? <Loader2 className="h-4 w-4 me-1 animate-spin" /> : <Sparkles className="h-4 w-4 me-1" />}
               AI Draft
             </Button>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="ghost" size="sm" disabled={aiGenerating}>
-                  <Sparkles className="h-4 w-4 mr-1" />
+                  <Sparkles className="h-4 w-4 me-1" />
                   Rewrite
                 </Button>
               </PopoverTrigger>
@@ -437,7 +437,7 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
                   <button
                     key={tone}
                     onClick={() => handleAIRewrite(tone)}
-                    className="w-full text-left px-3 py-1.5 text-sm rounded hover:bg-muted capitalize"
+                    className="w-full text-start px-3 py-1.5 text-sm rounded hover:bg-muted capitalize"
                   >
                     {tone}
                   </button>
@@ -452,9 +452,9 @@ export function ComposeEmailDialog({ open, onOpenChange, lead, replyTo, forwardB
             </Button>
             <Button onClick={handleSend} disabled={sending || !senderEmail} size="sm">
               {sending ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                <Loader2 className="h-4 w-4 me-2 animate-spin" />
               ) : (
-                <Send className="h-4 w-4 mr-2" />
+                <Send className="h-4 w-4 me-2" />
               )}
               Send
             </Button>

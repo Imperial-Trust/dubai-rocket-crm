@@ -174,7 +174,7 @@ const Calendar = () => {
             </p>
           </div>
           <Button onClick={() => handleAddEventForDate(new Date())}>
-            <Plus className="h-4 w-4 mr-1.5" /> New Event
+            <Plus className="h-4 w-4 me-1.5" /> New Event
           </Button>
         </div>
 
@@ -287,7 +287,7 @@ const Calendar = () => {
               <Card>
                 <CardContent className="p-4">
                   <Button className="w-full" onClick={() => handleAddEventForDate(new Date())}>
-                    <Plus className="h-4 w-4 mr-1.5" /> Quick Add Event
+                    <Plus className="h-4 w-4 me-1.5" /> Quick Add Event
                   </Button>
                 </CardContent>
               </Card>
@@ -310,7 +310,7 @@ const Calendar = () => {
                             <p className="text-[10px] text-muted-foreground flex items-center gap-1">
                               <Clock className="h-2.5 w-2.5" />
                               {format(item.date, 'EEE d')} · {item.time}
-                              {item.repeat && <Badge variant="outline" className="text-[8px] px-1 py-0 ml-1"><Repeat className="h-2 w-2" /></Badge>}
+                              {item.repeat && <Badge variant="outline" className="text-[8px] px-1 py-0 ms-1"><Repeat className="h-2 w-2" /></Badge>}
                             </p>
                           </div>
                         </div>

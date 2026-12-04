@@ -341,7 +341,7 @@ export function ExcelImportDialog({ open, onOpenChange, onImportComplete, mode =
                 <ScrollArea className="max-h-48 border rounded-lg">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="text-left text-muted-foreground border-b">
+                      <tr className="text-start text-muted-foreground border-b">
                         <th className="px-3 py-2 w-20">Row</th>
                         <th className="px-3 py-2">Reason</th>
                       </tr>

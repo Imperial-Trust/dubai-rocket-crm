@@ -47,7 +47,7 @@ export default function AICalling() {
             <h2 className="text-lg font-semibold">AI Calling</h2>
             <p className="text-sm text-muted-foreground">AI phone-call campaigns. Contacts uploaded here stay in the campaign; they become leads only when you choose.</p>
           </div>
-          <Button onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" />New Calling Campaign</Button>
+          <Button onClick={() => setOpen(true)}><Plus className="me-2 h-4 w-4" />New Calling Campaign</Button>
         </div>
 
         <CallbacksPanel />
@@ -58,7 +58,7 @@ export default function AICalling() {
           <Card><CardContent className="flex flex-col items-center gap-3 py-16 text-center">
             <PhoneCall className="h-10 w-10 text-primary" />
             <p className="text-muted-foreground">No calling campaigns yet.</p>
-            <Button onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" />Create your first one</Button>
+            <Button onClick={() => setOpen(true)}><Plus className="me-2 h-4 w-4" />Create your first one</Button>
           </CardContent></Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

@@ -315,7 +315,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
   // Minimized pill at bottom
   if (minimized) {
     return (
-      <div className="fixed bottom-4 right-4 z-50">
+      <div className="fixed bottom-4 end-4 z-50">
         <button
           onClick={() => setMinimized(false)}
           className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 rounded-full shadow-lg text-sm font-medium hover:bg-primary/90 transition-colors"
@@ -331,7 +331,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
   const totalAttachmentSize = attachments.reduce((sum, a) => sum + a.size, 0);
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-[580px] max-w-[calc(100vw-2rem)] bg-background border rounded-xl shadow-2xl flex flex-col overflow-hidden"
+    <div className="fixed bottom-4 end-4 z-50 w-[580px] max-w-[calc(100vw-2rem)] bg-background border rounded-xl shadow-2xl flex flex-col overflow-hidden"
       style={{ maxHeight: 'calc(100vh - 2rem)' }}
     >
       {/* Header */}
@@ -365,9 +365,9 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
           <span className="text-muted-foreground text-sm w-10 shrink-0 mt-1.5">To</span>
           <div className="flex-1 flex flex-wrap items-center gap-1 min-h-[32px]">
             {recipients.map((r, i) => (
-              <Badge key={i} variant="secondary" className="gap-1 py-0.5 pr-1 text-xs font-normal">
+              <Badge key={i} variant="secondary" className="gap-1 py-0.5 pe-1 text-xs font-normal">
                 {r.name ? `${r.name} <${r.email}>` : r.email}
-                <button onClick={() => setRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ml-0.5">
+                <button onClick={() => setRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ms-0.5">
                   <X className="h-3 w-3" />
                 </button>
               </Badge>
@@ -403,9 +403,9 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
             <span className="text-muted-foreground text-sm w-10 shrink-0 mt-1.5">Cc</span>
             <div className="flex-1 flex flex-wrap items-center gap-1 min-h-[32px]">
               {ccRecipients.map((r, i) => (
-                <Badge key={i} variant="secondary" className="gap-1 py-0.5 pr-1 text-xs font-normal">
+                <Badge key={i} variant="secondary" className="gap-1 py-0.5 pe-1 text-xs font-normal">
                   {r.name ? `${r.name} <${r.email}>` : r.email}
-                  <button onClick={() => setCcRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ml-0.5">
+                  <button onClick={() => setCcRecipients(prev => prev.filter((_, idx) => idx !== i))} className="hover:text-destructive ms-0.5">
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>
@@ -492,7 +492,7 @@ export function StandaloneComposeDialog({ open, onOpenChange, onSent, replyTo, f
             <PopoverContent className="w-36 p-1" align="start" side="top">
               {['professional', 'friendly', 'casual', 'urgent'].map(tone => (
                 <button key={tone} onClick={() => handleAIRewrite(tone)}
-                  className="w-full text-left px-3 py-1.5 text-xs rounded hover:bg-muted capitalize">
+                  className="w-full text-start px-3 py-1.5 text-xs rounded hover:bg-muted capitalize">
                   {tone}
                 </button>
               ))}

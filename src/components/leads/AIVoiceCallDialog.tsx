@@ -225,7 +225,7 @@ export function AIVoiceCallDialog({
             )}
 
             {/* Preset voices */}
-            <div className="grid gap-2 max-h-[240px] overflow-y-auto pr-1">
+            <div className="grid gap-2 max-h-[240px] overflow-y-auto pe-1">
               {PRESET_VOICES.map((voice) => (
                 <div
                   key={voice.id}

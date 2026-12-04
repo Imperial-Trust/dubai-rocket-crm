@@ -390,9 +390,9 @@ const Settings = () => {
 
                 <Button onClick={handleSaveProfile} disabled={saving}>
                   {saving ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 me-2 animate-spin" />
                   ) : (
-                    <Save className="h-4 w-4 mr-2" />
+                    <Save className="h-4 w-4 me-2" />
                   )}
                   Save Changes
                 </Button>
@@ -444,7 +444,7 @@ const Settings = () => {
                 </div>
 
                 <Button onClick={handleSaveCompany}>
-                  <Save className="h-4 w-4 mr-2" />
+                  <Save className="h-4 w-4 me-2" />
                   Save Changes
                 </Button>
               </CardContent>
@@ -536,7 +536,7 @@ const Settings = () => {
                 </div>
 
                 <Button onClick={handleSaveNotifications}>
-                  <Save className="h-4 w-4 mr-2" />
+                  <Save className="h-4 w-4 me-2" />
                   Save Preferences
                 </Button>
               </CardContent>
@@ -618,7 +618,7 @@ const Settings = () => {
                 </div>
 
                 <Button onClick={handleSaveAI}>
-                  <Save className="h-4 w-4 mr-2" />
+                  <Save className="h-4 w-4 me-2" />
                   Save AI Settings
                 </Button>
               </CardContent>
@@ -705,9 +705,9 @@ const Settings = () => {
                   disabled={saving}
                 >
                   {saving ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 me-2 animate-spin" />
                   ) : (
-                    <Save className="h-4 w-4 mr-2" />
+                    <Save className="h-4 w-4 me-2" />
                   )}
                   Save Signature
                 </Button>
