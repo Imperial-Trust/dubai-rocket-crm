@@ -196,7 +196,7 @@ export default function AICallingCampaign() {
   return (
     <AppLayout>
       <div className="space-y-5 p-4 md:p-6">
-        <Button variant="ghost" size="sm" onClick={() => navigate('/ai-calling')}><ArrowLeft className="mr-1 h-4 w-4" />AI Calling</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate('/campaigns/calls')}><ArrowLeft className="mr-1 h-4 w-4" />AI Calling</Button>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2"><h1 className="text-2xl font-semibold">{camp.name}</h1><StatusBadge status={camp.status} /></div>
@@ -252,7 +252,7 @@ export default function AICallingCampaign() {
           <TabsContent value="report"><CallReport contacts={contacts} campaignName={camp.name} /></TabsContent>
 
           <TabsContent value="contacts" className="space-y-3">
-            <CampaignCallMonitor campaign={camp} contacts={contacts} attempts={attempts} live={live} updatedAt={updatedAt} onRefresh={load} onOpen={(contactId) => navigate(`/ai-calling/${camp.id}/contact/${contactId}`)} />
+            <CampaignCallMonitor campaign={camp} contacts={contacts} attempts={attempts} live={live} updatedAt={updatedAt} onRefresh={load} onOpen={(contactId) => navigate(`/campaigns/calls/${camp.id}/contact/${contactId}`)} />
             {(() => { const held = contacts.filter((c) => c.status === 'held_duplicate'); return held.length ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
                 <p><span className="font-medium">{held.length} number{held.length > 1 ? 's were' : ' was'} not called</span> because {held.length > 1 ? 'they have' : 'it has'} already spoken with Adam. They stay on hold until you decide.</p>
@@ -280,7 +280,7 @@ export default function AICallingCampaign() {
                 {contacts.map((c) => { const a = lastAttempt.get(c.id); return (
                   <TableRow key={c.id}>
                     <TableCell><Checkbox aria-label={`Select ${c.full_name || c.phone}`} checked={selected.has(c.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); v ? n.add(c.id) : n.delete(c.id); return n; })} /></TableCell>
-                    <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
+                    <TableCell className="font-medium"><button className="text-left text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button></TableCell>
                     <TableCell><div className="flex items-center gap-1"><span className="whitespace-nowrap">{c.phone || '—'}</span><Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Edit phone for ${c.full_name || c.phone}`} title={c.status === 'calling' ? 'Wait until the call ends to edit' : 'Edit phone number'} disabled={c.status === 'calling'} onClick={() => setPhoneContact(c)}><Pencil className="h-3.5 w-3.5" /></Button></div></TableCell>
                     <TableCell className="max-w-[180px] truncate text-xs" title={[...Object.entries(c.property ?? {}), ...Object.entries(c.extra ?? {})].filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('\n')}>{Object.values(c.property ?? {}).filter(Boolean).join(' · ') || '—'}{Object.keys(c.extra ?? {}).length > 0 && <span className="ml-1 text-muted-foreground">+{Object.keys(c.extra).length} more</span>}</TableCell>
                     <TableCell><Badge variant={c.status === 'held_duplicate' ? 'destructive' : 'outline'} className="capitalize">{CONTACT_STATUS[c.status] ?? c.status.replace(/_/g, ' ')}</Badge>{c.attempts > 0 && <span className="ml-1 text-xs text-muted-foreground">×{c.attempts}</span>}</TableCell>
@@ -303,7 +303,7 @@ export default function AICallingCampaign() {
                 {attempts.map((a) => { const c = contacts.find((x) => x.id === a.contact_id); return (
                   <TableRow key={a.id}>
                     <TableCell className="whitespace-nowrap text-xs">{format(new Date(a.started_at), 'dd MMM yyyy, HH:mm')}</TableCell>
-                    <TableCell>{c ? <button className="text-left text-primary hover:underline" onClick={() => navigate(`/ai-calling/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
+                    <TableCell>{c ? <button className="text-left text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${camp.id}/contact/${c.id}`)}>{c.full_name || c.phone}</button> : '—'}</TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs">{a.phone_number || (a.interaction_id ? dialedNumbers[a.interaction_id] : null) || '—'}</TableCell>
                     <TableCell className="capitalize">{(a.outcome ?? 'in progress').replace(/_/g, ' ')}</TableCell>
                     <TableCell>{fmtDur(a.duration_seconds)}</TableCell>

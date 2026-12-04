@@ -1,3 +1,4 @@
+import { SettingsTabs } from '@/components/layout/SectionTabs';
 import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useAuth } from '@/hooks/useAuth';
@@ -240,14 +241,15 @@ const AdminUsers = () => {
 
   return (
     <AppLayout>
+      <SettingsTabs />
       <div className="space-y-6">
         {/* Page Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <h2 className="text-lg font-semibold flex items-center gap-2">
               <Shield className="h-6 w-6" />
               Admin: User Management
-            </h1>
+            </h2>
             <p className="text-muted-foreground">
               Create and manage CRM users with role-based access
             </p>

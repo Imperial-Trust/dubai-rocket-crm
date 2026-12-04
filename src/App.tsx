@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { features } from "@/config/features";
 import { lazy, Suspense } from "react";
 import { AuthProvider } from "@/hooks/useAuth";
@@ -26,7 +26,14 @@ const AICalling = lazy(() => import("./pages/AICalling"));
 const AICallingCampaign = lazy(() => import("./pages/AICallingCampaign"));
 const AICallingContact = lazy(() => import("./pages/AICallingContact"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+const Help = lazy(() => import("./pages/Help"));
 const WhatsAppBulk = lazy(() => import("./pages/WhatsAppBulk"));
+
+/** Keeps old bookmarks working: /ai-calling/x/contact/y becomes /campaigns/calls/x/contact/y. */
+function LegacyRedirect({ from, to }: { from: string; to: string }) {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`${to}${pathname.slice(from.length)}${search}`} replace />;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } },
@@ -55,22 +62,28 @@ const App = () => (
             <Route path="/leads" element={<ProtectedRoute><Leads /></ProtectedRoute>} />
             <Route path="/leads/:id" element={<ProtectedRoute><LeadProfile /></ProtectedRoute>} />
             <Route path="/deals" element={features.deals ? <ProtectedRoute><DealsPipeline /></ProtectedRoute> : <Navigate to="/leads" replace />} />
-            <Route path="/users" element={<Navigate to="/admin/users" replace />} />
+            <Route path="/users" element={<Navigate to="/settings/team" replace />} />
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="/properties" element={features.listings ? <ProtectedRoute><Properties /></ProtectedRoute> : <Navigate to="/leads" replace />} />
             <Route path="/brochures" element={features.listings ? <ProtectedRoute><Brochures /></ProtectedRoute> : <Navigate to="/leads" replace />} />
             <Route path="/messages" element={features.templates ? <ProtectedRoute><QuickMessages /></ProtectedRoute> : <Navigate to="/leads" replace />} />
-            <Route path="/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
+            <Route path="/integrations" element={<Navigate to="/settings/integrations" replace />} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-            <Route path="/admin/users" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
-            <Route path="/ai" element={<Navigate to="/ai-calling" replace />} />
+            <Route path="/settings/team" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
+            <Route path="/settings/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
+            <Route path="/settings/help" element={<ProtectedRoute><Help /></ProtectedRoute>} />
+            <Route path="/admin/users" element={<Navigate to="/settings/team" replace />} />
+            <Route path="/ai" element={<Navigate to="/campaigns/calls" replace />} />
             <Route path="/mailbox" element={<ProtectedRoute><Mailbox /></ProtectedRoute>} />
-            <Route path="/campaigns" element={<ProtectedRoute><EmailCampaigns /></ProtectedRoute>} />
-            <Route path="/ai-calling" element={<ProtectedRoute><AICalling /></ProtectedRoute>} />
-            <Route path="/ai-calling/:id" element={<ProtectedRoute><AICallingCampaign /></ProtectedRoute>} />
-            <Route path="/ai-calling/:id/contact/:contactId" element={<ProtectedRoute><AICallingContact /></ProtectedRoute>} />
-            <Route path="/docs" element={<Navigate to="/settings" replace />} />
-            <Route path="/whatsapp-bulk" element={<ProtectedRoute><WhatsAppBulk /></ProtectedRoute>} />
+            <Route path="/campaigns" element={<Navigate to="/campaigns/email" replace />} />
+            <Route path="/campaigns/email" element={<ProtectedRoute><EmailCampaigns /></ProtectedRoute>} />
+            <Route path="/campaigns/whatsapp" element={<ProtectedRoute><WhatsAppBulk /></ProtectedRoute>} />
+            <Route path="/campaigns/calls" element={<ProtectedRoute><AICalling /></ProtectedRoute>} />
+            <Route path="/campaigns/calls/:id" element={<ProtectedRoute><AICallingCampaign /></ProtectedRoute>} />
+            <Route path="/campaigns/calls/:id/contact/:contactId" element={<ProtectedRoute><AICallingContact /></ProtectedRoute>} />
+            <Route path="/ai-calling/*" element={<LegacyRedirect from="/ai-calling" to="/campaigns/calls" />} />
+            <Route path="/docs" element={<Navigate to="/settings/help" replace />} />
+            <Route path="/whatsapp-bulk" element={<Navigate to="/campaigns/whatsapp" replace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           </Suspense>

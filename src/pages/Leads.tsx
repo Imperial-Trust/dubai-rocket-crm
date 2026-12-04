@@ -406,7 +406,7 @@ export default function Leads() {
                     <Button variant="primary" onClick={() => setAddOpen(true)}>{t("leads.add")}</Button>
                     {(isAdmin || isManager) && (
                       <Button variant="secondary" asChild>
-                        <Link to="/integrations">{t("nav.settings")}</Link>
+                        <Link to="/settings/integrations">{t("nav.settings")}</Link>
                       </Button>
                     )}
                   </>

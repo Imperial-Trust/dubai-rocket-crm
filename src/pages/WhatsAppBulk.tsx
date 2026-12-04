@@ -1,3 +1,4 @@
+import { CampaignsTabs } from '@/components/layout/SectionTabs';
 import { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
@@ -231,9 +232,10 @@ export default function WhatsAppBulk() {
 
   return (
     <AppLayout pageTitle="WhatsApp Bulk Sender">
+      <CampaignsTabs />
       <div className="space-y-6 max-w-5xl">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">WhatsApp Bulk Sender</h1>
+          <h2 className="text-lg font-semibold">WhatsApp Bulk Sender</h2>
           <p className="text-muted-foreground">Send WhatsApp messages safely in batches with smart delays</p>
         </div>
 

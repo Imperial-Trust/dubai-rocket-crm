@@ -1,3 +1,4 @@
+import { SettingsTabs } from '@/components/layout/SectionTabs';
 import { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button } from '@/components/ui/button';
@@ -262,13 +263,14 @@ const Settings = () => {
 
   return (
     <AppLayout>
+      <SettingsTabs />
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h2 className="text-lg font-semibold flex items-center gap-2">
             <SettingsIcon className="h-6 w-6" />
             Settings
-          </h1>
+          </h2>
           <p className="text-muted-foreground mt-1">
             Manage your account and CRM preferences
           </p>

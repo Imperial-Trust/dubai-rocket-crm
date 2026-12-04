@@ -1,3 +1,4 @@
+import { CampaignsTabs } from '@/components/layout/SectionTabs';
 import { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { supabase } from '@/integrations/supabase/client';
@@ -330,10 +331,11 @@ export default function EmailCampaigns() {
 
   return (
     <AppLayout pageTitle="Email Campaigns">
+      <CampaignsTabs />
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Email Campaigns</h1>
+            <h2 className="text-lg font-semibold">Email Campaigns</h2>
             <p className="text-sm text-muted-foreground">Mass email, scheduled sends & tracking</p>
           </div>
           <Button variant="outline" size="sm" onClick={fetchData} className="gap-2">

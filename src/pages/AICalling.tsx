@@ -1,3 +1,4 @@
+import { CampaignsTabs } from '@/components/layout/SectionTabs';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -39,11 +40,12 @@ export default function AICalling() {
 
   return (
     <AppLayout>
+      <CampaignsTabs />
       <div className="space-y-6 p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold text-foreground">AI Calling</h1>
-            <p className="text-sm text-muted-foreground">Adam's phone-call campaigns. Contacts uploaded here stay here — they only become Leads when you choose.</p>
+            <h2 className="text-lg font-semibold">AI Calling</h2>
+            <p className="text-sm text-muted-foreground">AI phone-call campaigns. Contacts uploaded here stay in the campaign; they become leads only when you choose.</p>
           </div>
           <Button onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" />New Calling Campaign</Button>
         </div>
@@ -61,7 +63,7 @@ export default function AICalling() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {rows.map((c) => (
-              <Card key={c.id} className="cursor-pointer transition hover:border-primary/50" onClick={() => navigate(`/ai-calling/${c.id}`)}>
+              <Card key={c.id} className="cursor-pointer transition hover:border-primary/50" onClick={() => navigate(`/campaigns/calls/${c.id}`)}>
                 <CardHeader className="pb-2">
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle className="text-base">{c.name}</CardTitle>
@@ -78,7 +80,7 @@ export default function AICalling() {
           </div>
         )}
       </div>
-      <CampaignFormDialog open={open} onOpenChange={setOpen} onSaved={(id) => navigate(`/ai-calling/${id}`)} />
+      <CampaignFormDialog open={open} onOpenChange={setOpen} onSaved={(id) => navigate(`/campaigns/calls/${id}`)} />
     </AppLayout>
   );
 }

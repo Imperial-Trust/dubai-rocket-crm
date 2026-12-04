@@ -1,3 +1,4 @@
+import { SettingsTabs } from '@/components/layout/SectionTabs';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Facebook, Globe, Mail, MessageCircle, Phone, Sparkles, HelpCircle, type LucideIcon } from 'lucide-react';
@@ -23,9 +24,10 @@ const providers: Provider[] = [
 export default function Integrations() {
   return (
     <AppLayout pageTitle="Integrations">
+      <SettingsTabs />
       <div className="mx-auto max-w-4xl space-y-6">
         <div>
-          <h1 className="text-xl font-semibold">Integrations</h1>
+          <h2 className="text-lg font-semibold">Integrations</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             The services the CRM connects to and where each one is configured.
           </p>

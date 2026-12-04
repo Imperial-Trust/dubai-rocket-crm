@@ -60,7 +60,7 @@ export function CallbacksPanel({ campaignId }: { campaignId?: string }) {
                 <div className="min-w-[140px] text-xs text-muted-foreground">{format(new Date(r.created_at), 'dd MMM, HH:mm')}</div>
                 <div className="min-w-[180px] flex-1">
                   {r.contact_id && r.campaign_id ? (
-                    <button className="text-left font-medium text-primary hover:underline" onClick={() => navigate(`/ai-calling/${r.campaign_id}/contact/${r.contact_id}`)}>
+                    <button className="text-left font-medium text-primary hover:underline" onClick={() => navigate(`/campaigns/calls/${r.campaign_id}/contact/${r.contact_id}`)}>
                       {r.contact_name || r.from_number}
                     </button>
                   ) : <span className="font-medium">Unknown caller</span>}

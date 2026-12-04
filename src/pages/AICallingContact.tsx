@@ -96,7 +96,7 @@ export default function AICallingContact() {
   return (
     <AppLayout>
       <div className="space-y-4 p-4 md:p-6">
-        <Button variant="ghost" size="sm" onClick={() => navigate(`/ai-calling/${camp.id}`)}><ArrowLeft className="mr-1 h-4 w-4" />{camp.name}</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(`/campaigns/calls/${camp.id}`)}><ArrowLeft className="mr-1 h-4 w-4" />{camp.name}</Button>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold">{contact.full_name || contact.phone}</h1>
           <Badge variant="outline" className="capitalize">{contact.status.replace(/_/g, ' ')}</Badge>
