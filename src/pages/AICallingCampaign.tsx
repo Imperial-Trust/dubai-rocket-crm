@@ -4,7 +4,7 @@ import { useRealtimeTable } from '@/hooks/useRealtimeTable';
 import { applyRowChange, applyRowChanges, asUpdates, byNewestAttempt, incompleteIds, inFilter, type RowChange } from '@/lib/realtimeMerge';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase } from '@/integrations/supabase/repoClient';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';

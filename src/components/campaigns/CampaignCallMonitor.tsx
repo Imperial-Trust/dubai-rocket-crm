@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { LiveCallCard, type LiveInteraction } from './LiveCallCard';
 import { previewCallQueue, isLiveInteraction, queueWait, type AttemptForCaps } from './callMonitorQueue';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase } from '@/integrations/supabase/repoClient';
 import { useCallingPolicy } from '@/hooks/useCallingPolicy';
 import type { CallCampaign, CampaignContact } from './campaignConfig';
 import { normalizePhone } from './campaignConfig';
