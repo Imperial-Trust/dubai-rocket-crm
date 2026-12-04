@@ -272,6 +272,13 @@ const LeadProfile = () => {
             leadId: lead.id,
             agentName,
             meetingDate: data.meeting.meetingDate.toISOString(),
+            // The exact start instant in the user's own time zone; the server prefers this.
+            meetingAt: (() => {
+              const [h, m] = data.meeting.meetingTime.split(':').map(Number);
+              const at = new Date(data.meeting.meetingDate);
+              at.setHours(h, m, 0, 0);
+              return at.toISOString();
+            })(),
             meetingTime: data.meeting.meetingTime,
             withReminder: data.meeting.withReminder,
             message: data.meeting.message || `Your meeting with ${agentName} has been successfully scheduled for ${format(data.meeting.meetingDate, 'EEEE, MMMM d, yyyy')} at ${data.meeting.meetingTime}.`,

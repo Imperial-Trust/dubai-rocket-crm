@@ -11,6 +11,8 @@ const corsHeaders = {
 
 interface MeetingRequest {
   leadId: string;
+  /** ISO timestamp of the meeting start, built in the browser. Preferred over meetingDate + meetingTime. */
+  meetingAt?: string;
   agentName: string;
   meetingDate: string; // ISO string
   meetingTime: string;
@@ -72,10 +74,27 @@ serve(async (req: Request) => {
       });
     }
 
-    // Parse meeting datetime
-    const meetingDateTime = new Date(body.meetingDate);
-    const [hours, minutes] = body.meetingTime.split(":").map(Number);
-    meetingDateTime.setHours(hours, minutes, 0, 0);
+    // Work out the meeting instant. Preferred: meetingAt, an ISO timestamp built in the
+    // browser. Fallback for older clients: take the calendar day of meetingDate in Dubai
+    // and the HH:MM of meetingTime as Dubai time (UTC+4, no daylight saving). The old code
+    // called setHours() on a server running in UTC, storing meetings ~20 hours early.
+    let meetingDateTime: Date;
+    if (body.meetingAt) {
+      meetingDateTime = new Date(body.meetingAt);
+    } else {
+      const dubaiDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" })
+        .format(new Date(body.meetingDate));
+      const [hours, minutes] = String(body.meetingTime ?? "").split(":").map(Number);
+      const hh = String(hours).padStart(2, "0");
+      const mm = String(minutes).padStart(2, "0");
+      meetingDateTime = new Date(`${dubaiDay}T${hh}:${mm}:00+04:00`);
+    }
+    if (Number.isNaN(meetingDateTime.getTime())) {
+      return new Response(JSON.stringify({ error: "Invalid meeting date or time" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      });
+    }
 
     // Create meeting record
     const { data: meeting, error: meetingError } = await supabaseAdmin
@@ -106,9 +125,6 @@ serve(async (req: Request) => {
       const reminderIntervals = [
         { label: "24h", minutes: 24 * 60 },
         { label: "60min", minutes: 60 },
-        { label: "30min", minutes: 30 },
-        { label: "5min", minutes: 5 },
-        { label: "1min", minutes: 1 },
       ];
 
       const reminders = [];
