@@ -14,6 +14,104 @@ export type Database = {
   }
   public: {
     Tables: {
+      calling_policy: {
+        Row: {
+          id: number
+          call_window_start: string
+          call_window_end: string
+          use_destination_time_zone: boolean
+          default_time_zone: string
+          time_zone_overrides: Json
+          allowed_weekdays: number[]
+          blocked_periods: Json
+          blocked_dates: string[]
+          max_attempts_per_day: number | null
+          max_attempts_per_week: number | null
+          cap_period: string
+          consent_required_purposes: string[]
+          recording_enabled: boolean
+          disclosure_text: string
+          objection_action: string
+          delete_recording_on_objection: boolean
+          recording_retention_days: number
+          staff_numbers_bypass: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          call_window_start?: string
+          call_window_end?: string
+          use_destination_time_zone?: boolean
+          default_time_zone?: string
+          time_zone_overrides?: Json
+          allowed_weekdays?: number[]
+          blocked_periods?: Json
+          blocked_dates?: string[]
+          max_attempts_per_day?: number | null
+          max_attempts_per_week?: number | null
+          cap_period?: string
+          consent_required_purposes?: string[]
+          recording_enabled?: boolean
+          disclosure_text?: string
+          objection_action?: string
+          delete_recording_on_objection?: boolean
+          recording_retention_days?: number
+          staff_numbers_bypass?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: number
+          call_window_start?: string
+          call_window_end?: string
+          use_destination_time_zone?: boolean
+          default_time_zone?: string
+          time_zone_overrides?: Json
+          allowed_weekdays?: number[]
+          blocked_periods?: Json
+          blocked_dates?: string[]
+          max_attempts_per_day?: number | null
+          max_attempts_per_week?: number | null
+          cap_period?: string
+          consent_required_purposes?: string[]
+          recording_enabled?: boolean
+          disclosure_text?: string
+          objection_action?: string
+          delete_recording_on_objection?: boolean
+          recording_retention_days?: number
+          staff_numbers_bypass?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      calling_policy_history: {
+        Row: {
+          id: number
+          changed_at: string
+          changed_by: string | null
+          old_row: Json | null
+          new_row: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          changed_at?: string
+          changed_by?: string | null
+          old_row?: Json | null
+          new_row?: Json | null
+        }
+        Update: {
+          id?: number
+          changed_at?: string
+          changed_by?: string | null
+          old_row?: Json | null
+          new_row?: Json | null
+        }
+        Relationships: []
+      }
       deals: {
         Row: {
           id: string
@@ -792,6 +890,9 @@ export type Database = {
       }
       call_campaigns: {
         Row: {
+          consent_confirmed: boolean
+          consent_confirmed_at: string | null
+          consent_confirmed_by: string | null
           ai_model: string | null
           ai_provider: string
           ai_voice: string | null
@@ -824,6 +925,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          consent_confirmed?: boolean
+          consent_confirmed_at?: string | null
+          consent_confirmed_by?: string | null
           ai_model?: string | null
           ai_provider?: string
           ai_voice?: string | null
@@ -855,6 +959,9 @@ export type Database = {
           wrapup_seconds?: number
         }
         Update: {
+          consent_confirmed?: boolean
+          consent_confirmed_at?: string | null
+          consent_confirmed_by?: string | null
           ai_model?: string | null
           ai_provider?: string
           ai_voice?: string | null

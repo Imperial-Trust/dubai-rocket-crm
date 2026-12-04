@@ -53,7 +53,7 @@ export function AppLayout({ children, pageTitle, bleed }: AppLayoutProps) {
         {skip}
         <MobileHeader title={pageTitle} />
         <OfflineBanner />
-        <main id="main" className={cn("flex-1 pb-[88px]", !bleed && "p-4")}>
+        <main id="main" className={cn("relative flex-1 pb-[88px]", !bleed && "p-4")}>
           {children}
         </main>
         <MobileTabBar onMore={() => setDrawerOpen(true)} />
@@ -69,7 +69,8 @@ export function AppLayout({ children, pageTitle, bleed }: AppLayoutProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <AppHeader />
         <OfflineBanner />
-        <main id="main" className={cn("min-h-0 flex-1 overflow-y-auto", !bleed && "p-6")}>
+        {/* relative: absolutely positioned helpers (such as Radix Select's hidden native select) stay inside the scroller instead of stretching the page. */}
+        <main id="main" className={cn("relative min-h-0 flex-1 overflow-y-auto", !bleed && "p-6")}>
           {children}
         </main>
       </div>

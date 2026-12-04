@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 import { VoiceSettingsPanel, VoiceConfig } from './VoiceSettingsPanel';
 import { BRIEF_FIELDS, CallCampaign, CampaignPurpose, PURPOSES } from './campaignConfig';
+import { Checkbox } from '@/components/ui/checkbox';
+import { consentPurposes, useCallingPolicy } from '@/hooks/useCallingPolicy';
 
 interface Props {
   open: boolean;
@@ -30,6 +32,10 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
   const [wait, setWait] = useState(60);
   const [wrap, setWrap] = useState(4);
   const [saving, setSaving] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const policy = useCallingPolicy();
+  // Which purposes need consent comes from Settings > Calling policy, not from the code.
+  const needsConsent = consentPurposes(policy.data).includes(purpose);
   const [voice, setVoice] = useState<VoiceConfig>({ provider: 'openai', model: 'gpt-realtime', voice: 'cedar', voiceId: null, style: 'energetic' });
 
   useEffect(() => {
@@ -37,6 +43,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
     setName(campaign?.name ?? '');
     setPurpose(campaign?.purpose ?? 'find_property');
     setCustom(campaign?.purpose_custom ?? '');
+    setConsent(!!(campaign as (CallCampaign & { consent_confirmed?: boolean }) | null | undefined)?.consent_confirmed);
     setBrief(campaign?.brief ?? {});
     setConcurrency(campaign?.concurrency ?? 1);
     setWait(campaign?.wait_seconds ?? 60);
@@ -47,6 +54,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
   const save = async () => {
     if (!name.trim()) return toast.error('Please give the campaign a name');
     if (!user) return;
+    if (needsConsent && !consent) return toast.error('Confirm consent before saving this campaign.');
     setSaving(true);
     const fieldKeys = BRIEF_FIELDS[purpose].map((f) => f.key);
     const cleanBrief = Object.fromEntries(Object.entries(brief).filter(([k, v]) => fieldKeys.includes(k) && v?.trim()));
@@ -59,6 +67,10 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
       wait_seconds: Math.max(0, wait),
       wrapup_seconds: Math.max(1, wrap) * 60,
       ai_provider: voice.provider, ai_model: voice.model, ai_voice: voice.voice, ai_voice_id: voice.voiceId, speaking_style: voice.style,
+      // The database also stamps the time and user, and refuses to run these campaigns without consent.
+      consent_confirmed: needsConsent ? consent : false,
+      consent_confirmed_at: needsConsent && consent ? new Date().toISOString() : null,
+      consent_confirmed_by: needsConsent && consent ? user.id : null,
     };
     const res = campaign
       ? await supabase.from('call_campaigns').update(payload as never).eq('id', campaign.id).select('id').single()
@@ -106,6 +118,16 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
               )}
             </div>
 
+            {needsConsent && (
+              <div className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning-bg p-3">
+                <Checkbox id="campaign-consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} aria-required="true" className="mt-0.5" />
+                <Label htmlFor="campaign-consent" className="text-sm font-normal leading-5">
+                  I confirm these contacts gave consent to be called, or have an existing relationship with us. This is required for owner calls under DLD rules.
+                  <span className="text-destructive"> *</span>
+                </Label>
+              </div>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-2">
               {BRIEF_FIELDS[purpose].map((f) => (
                 <div key={f.key} className={cn('space-y-1.5', f.long && 'sm:col-span-2')}>
@@ -147,7 +169,7 @@ export function CampaignFormDialog({ open, onOpenChange, campaign, onSaved }: Pr
         </ScrollArea>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={save} disabled={saving || (needsConsent && !consent)}>
             {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
             {campaign ? 'Save changes' : 'Create campaign'}
           </Button>

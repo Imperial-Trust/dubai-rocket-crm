@@ -22,6 +22,7 @@ import { CampaignCallMonitor } from '@/components/campaigns/CampaignCallMonitor'
 import { CallReport } from '@/components/campaigns/CallReport';
 import { VoiceSettingsPanel } from '@/components/campaigns/VoiceSettingsPanel';
 import { ContactPhoneDialog } from '@/components/campaigns/ContactPhoneDialog';
+import { useCallingPolicy } from '@/hooks/useCallingPolicy';
 
 interface Attempt { id: string; contact_id: string; state?: string; interaction_id?: string | null; outcome: string | null; duration_seconds: number | null; summary: string | null; recording_url: string | null; started_at: string; ended_at?: string | null; phone_number?: string | null; error?: string | null }
 
@@ -39,6 +40,9 @@ export default function AICallingCampaign() {
   const [importOpen, setImportOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // Why the last start or resume was refused (for example the consent check in the database).
+  const [startError, setStartError] = useState<string | null>(null);
+  const policy = useCallingPolicy();
   const [live, setLive] = useState<LiveInteraction[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [nextCount, setNextCount] = useState(100);
@@ -129,7 +133,14 @@ export default function AICallingCampaign() {
     if (status === 'completed') patch.completed_at = new Date().toISOString();
     const { error } = await supabase.from('call_campaigns').update(patch as never).eq('id', camp.id);
     setBusy(null);
-    if (error) toast.error(error.message); else { toast.success(`Campaign ${status === 'completed' ? 'stopped' : status}`); load(); }
+    if (error) {
+      if (status === 'running') setStartError(error.message);
+      toast.error(error.message);
+    } else {
+      setStartError(null);
+      toast.success(`Campaign ${status === 'completed' ? 'stopped' : status}`);
+      load();
+    }
   };
 
   // Re-queue chosen contacts: fresh attempt count, no retry wait, campaign switched back on.
@@ -156,12 +167,13 @@ export default function AICallingCampaign() {
       const patch: Record<string, unknown> = { status: 'running', completed_at: null, backend_error: null, backend_error_at: null, session_call_limit: eligible.length, session_calls_made: 0 };
       if (!(camp as any).started_at) patch.started_at = new Date().toISOString();
       const r = await supabase.from('call_campaigns').update(patch as never).eq('id', camp.id);
-      if (r.error) { setBusy(null); toast.error(r.error.message); return; }
+      if (r.error) { setBusy(null); setStartError(r.error.message); toast.error(r.error.message); return; }
+      setStartError(null);
     }
     setBusy(null);
     if (error) { toast.error(error.message); return; }
     const skipped = ids.length - eligible.length;
-    toast.success(`${eligible.length} number${eligible.length > 1 ? 's' : ''} queued to call again${skipped ? ` (${skipped} skipped)` : ''}. Adam will dial within about a minute.`);
+    toast.success(`${eligible.length} number${eligible.length > 1 ? 's' : ''} queued to call again${skipped ? ` (${skipped} skipped)` : ''}. Adam calls ${eligible.length > 1 ? 'them' : 'it'} as soon as the calling hours and the daily and weekly call limits allow, so some may wait until a later day.`);
     setSelected(new Set());
     load();
   };
@@ -209,6 +221,14 @@ export default function AICallingCampaign() {
             {['running', 'paused'].includes(camp.status) && <Button variant="destructive" onClick={() => setStatus('completed')} disabled={!!busy}><Square className="me-1 h-4 w-4" />Stop</Button>}
           </div>
         </div>
+        {startError && (
+          <div role="alert" className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex-1"><p className="font-medium">The campaign could not start</p><p>{startError}</p>
+              <p className="mt-1 text-xs">If consent is missing, use Edit to confirm it, then start again.</p></div>
+            <Button size="sm" variant="ghost" onClick={() => setStartError(null)} aria-label="Dismiss">✕</Button>
+          </div>
+        )}
         {(camp as any).backend_error && (
           <div className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -228,7 +248,12 @@ export default function AICallingCampaign() {
         {camp.status === 'running' && (camp as any).session_call_limit && (
           <p className="text-sm font-medium">This session: {(camp as any).session_calls_made ?? 0} of {(camp as any).session_call_limit} calls made — pauses automatically after that.</p>
         )}
-        <p className="text-xs text-muted-foreground">Adam only starts calls between 9:00 AM and 6:00 PM UAE time (approved test numbers can be called anytime). Use "Call again" to redial any contact. Opted-out and do-not-contact numbers are skipped automatically.</p>
+        <p className="text-xs text-muted-foreground">
+          {policy.data
+            ? `Adam only starts calls between ${policy.data.call_window_start.slice(0, 5)} and ${policy.data.call_window_end.slice(0, 5)} ${policy.data.use_destination_time_zone ? "in each number's local time" : `(${policy.data.default_time_zone})`}, at most ${policy.data.max_attempts_per_day ?? 'unlimited'} a day and ${policy.data.max_attempts_per_week ?? 'unlimited'} a week per number. `
+            : 'Adam only starts calls within the calling hours and call limits set in Settings > Calling policy. '}
+          Use "Call again" to redial any contact. Opted-out and do-not-contact numbers are skipped automatically.
+        </p>
 
         <VoiceSettingsPanel
           value={{ provider: (camp as any).ai_provider ?? 'openai', model: (camp as any).ai_model ?? null, voice: (camp as any).ai_voice ?? null, voiceId: (camp as any).ai_voice_id ?? null, style: (camp as any).speaking_style ?? 'energetic' }}

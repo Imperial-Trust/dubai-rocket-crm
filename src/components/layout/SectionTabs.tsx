@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Bell, Building2, FileText, HelpCircle, Link as LinkIcon, Mail, MessageCircle, Phone, User, Users } from "lucide-react";
+import { Bell, Building2, FileText, PhoneCall, HelpCircle, Link as LinkIcon, Mail, MessageCircle, Phone, User, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/i18n";
@@ -37,11 +37,12 @@ export function CampaignsTabs() {
 /** Settings sections. Team and Integrations are for admins. */
 export function SettingsTabs() {
   const { t } = useI18n();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isManager } = useAuth();
   const items = [
     { to: "/settings", label: t("settings.general"), icon: User, end: true },
     { to: "/settings/notifications", label: t("settings.notifications"), icon: Bell },
     { to: "/settings/templates", label: t("settings.templates"), icon: FileText },
+    ...(isAdmin || isManager ? [{ to: "/settings/calling-policy", label: t("settings.callingPolicy"), icon: PhoneCall }] : []),
     ...(isAdmin
       ? [
           { to: "/settings/company", label: t("settings.company"), icon: Building2 },
